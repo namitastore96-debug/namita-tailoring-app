@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>নিউ নমিতা লেডিস টেলার - ERP ম্যানেজমেন্ট সিস্টেম</title>
+  <title>নিউ নমিতা লেডিস টেলার - ERP ম্যানেজমেন্ট সিস্টেম — আপডেটেড</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
@@ -2948,6 +2948,22 @@
         const sample = item.samplePhoto || (item.photos && item.photos[0]) || item.photo || '';
         const catalogs = Array.isArray(item.catalogPhotos) ? item.catalogPhotos : [];
         const matchedPhone = findMatchingKarigarPhone(item.tailor);
+        const categoryLabels = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+        const safeText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+        const savedCategories = item.measurementCategories && typeof item.measurementCategories === 'object'
+          ? item.measurementCategories : {};
+        const categoryBlocks = Object.entries(savedCategories).filter(([, values]) =>
+          values && typeof values === 'object' && Object.keys(values).length
+        ).map(([cat, values]) => `
+          <section class="rounded-lg border border-indigo-200 bg-indigo-50/60 p-2.5 space-y-1">
+            <h5 class="text-base sm:text-lg font-extrabold text-indigo-950">[${safeText(categoryLabels[cat] || cat)}]</h5>
+            <p class="text-sm text-slate-800 whitespace-pre-wrap">${Object.entries(values).map(([key, value]) =>
+              `<span class="inline-block mr-2">${safeText(key)}: <b>${safeText(value)}</b></span>`
+            ).join('')}</p>
+          </section>
+        `).join('');
         return `
           <div class="border rounded-xl p-4 bg-slate-50 space-y-3">
             <div class="flex flex-wrap justify-between gap-2">
@@ -2963,7 +2979,7 @@
               <p class="text-xs font-bold text-amber-800">কাস্টমারের আসল স্যাম্পল ছবি</p>
               ${sample ? `<img src="${sample}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - স্যাম্পল')" class="w-28 h-28 object-cover rounded-lg border cursor-zoom-in">` : '<p class="text-xs text-slate-400">স্যাম্পল ছবি দেওয়া হয়নি</p>'}
               <p class="text-xs font-bold text-slate-700">এই পোশাকের নিজস্ব মাপ</p>
-              <p class="text-sm text-indigo-950 whitespace-pre-wrap">${item.measText || 'মাপ উল্লেখ করা হয়নি'}</p>
+              ${categoryBlocks || `<p class="text-sm text-indigo-950 whitespace-pre-wrap">${safeText(item.measText || 'মাপ উল্লেখ করা হয়নি')}</p>`}
               ${item.designNo ? `<p class="text-xs">ডিজাইন নম্বর: <b>${item.designNo}</b></p>` : ''}
               ${item.extraNotes ? `<p class="text-xs">নোট: ${item.extraNotes}</p>` : ''}
             </div>
@@ -3033,24 +3049,75 @@
       };
     }
 
-    function acceptHomeDeliveryRequest(id) {
+    function buildOutForDeliveryMessage(delivery) {
+      const amount = Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0;
+      return `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'}*\\n` +
+        `প্রিয় ${delivery.name || 'কাস্টমার'}, আপনার অর্ডারটি *Out for Delivery*।\\n` +
+        `মেমো/অর্ডার আইডি: *#${delivery.memoNo || delivery.orderId || '-'}*\\n` +
+        `ডেলিভারি বয়: *${delivery.deliveryBoy || '-'}*\\n` +
+        `ঠিকানা: ${delivery.address || '-'}\\n` +
+        `পণ্যের বকেয়া: ₹${Number(delivery.orderDueAmount) || 0}\\n` +
+        `ডেলিভারি চার্জ: ₹${Number(delivery.charge) || 0}\\n` +
+        `মোট সংগ্রহযোগ্য: *₹${amount.toFixed(2)}*\\n` +
+        `ধন্যবাদ।`;
+    }
+
+    function makeWhatsAppUrl(phoneRaw, message) {
+      let phone = String(phoneRaw || '').replace(/\\D/g, '');
+      if (phone.length === 10) phone = '91' + phone;
+      return phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
+        : `https://wa.me/?text=${encodeURIComponent(message)}`;
+    }
+
+    async function acceptHomeDeliveryRequest(id) {
       const boySel = document.getElementById(`hd-boy-${id}`);
       const deliveryBoy = boySel ? boySel.value : '';
       if (!deliveryBoy) return alert('⚠️ অনুগ্রহ করে ডেলিভারি বয় সিলেক্ট করুন।');
 
-      let updatedRec = null;
-      homeDeliveries = homeDeliveries.map(d => {
-        if (d.id !== id) return d;
-        updatedRec = { ...d, deliveryBoy, status: 'Accepted', updatedAtIso: new Date().toISOString() };
-        return updatedRec;
-      });
+      const originalRec = homeDeliveries.find(d => d.id === id);
+      if (!originalRec) return alert('হোম ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+
+      // Open a blank tab during the direct click so the browser does not block WhatsApp
+      // after the asynchronous Firestore write has completed.
+      const waWindow = window.open('about:blank', '_blank');
+      const updatedRec = {
+        ...originalRec,
+        deliveryBoy,
+        status: 'Accepted',
+        dispatchStatus: 'Out for Delivery',
+        dispatchedAtIso: new Date().toISOString(),
+        updatedAtIso: new Date().toISOString()
+      };
+
+      homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
       localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
-      if (updatedRec && typeof window.__syncHomeDeliveryToFirebase === 'function') {
-        window.__syncHomeDeliveryToFirebase(updatedRec);
+
+      try {
+        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') {
+          throw new Error('Firebase sync function unavailable');
+        }
+        await window.__syncHomeDeliveryToFirebase(updatedRec);
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+
+        const message = buildOutForDeliveryMessage(updatedRec);
+        if (waWindow && !waWindow.closed) {
+          waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
+        } else {
+          // If popup permission is denied, retain the normal WhatsApp action as a fallback.
+          openWhatsAppDirect(updatedRec.phone, message);
+        }
+        alert(`✅ অর্ডারটি Out for Delivery করা হয়েছে। ডেলিভারি বয়: ${deliveryBoy}\\nWhatsApp-এ প্রস্তুত মেসেজ খুলেছে—গ্রাহককে পাঠাতে Send চাপুন।`);
+      } catch (err) {
+        if (waWindow && !waWindow.closed) waWindow.close();
+        console.error(err);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? originalRec : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('❌ ডেলিভারি Dispatch/ডাটাবেস আপডেট হয়নি। Firebase Rules ও ইন্টারনেট পরীক্ষা করুন।');
       }
-      updateHomeDeliveryNotifications();
-      renderHomeDeliveries();
-      alert(`✅ হোম ডেলিভারি Accept করা হয়েছে! ডেলিভারি বয়: ${deliveryBoy}`);
     }
 
     function cancelHomeDeliveryRequest(id) {
@@ -3070,15 +3137,27 @@
       alert('❌ হোম ডেলিভারি রিকোয়েস্ট Cancel করা হয়েছে এবং কাস্টমার স্ট্যাটাসে আপডেট হয়েছে।');
     }
 
-    function deleteHomeDeliveryRecord(id) {
+    async function deleteHomeDeliveryRecord(id) {
       if (!confirm('এই হোম ডেলিভারি রেকর্ডটি ডিলিট করতে চান?')) return;
-      homeDeliveries = homeDeliveries.filter(d => d.id !== id);
-      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
-      if (typeof window.__deleteHomeDeliveryFromFirebase === 'function') {
-        window.__deleteHomeDeliveryFromFirebase(id);
+      const previousRows = homeDeliveries.slice();
+      try {
+        if (typeof window.__deleteHomeDeliveryFromFirebase !== 'function') {
+          throw new Error('Firebase delete function unavailable');
+        }
+        // Remove from Firestore first. Do not show a false successful delete.
+        await window.__deleteHomeDeliveryFromFirebase(id);
+        homeDeliveries = homeDeliveries.filter(d => d.id !== id);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+      } catch (err) {
+        console.error('Home delivery delete failed:', err);
+        homeDeliveries = previousRows;
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('❌ Firebase থেকে রেকর্ড ডিলিট হয়নি। ইন্টারনেট ও Firestore Rules পরীক্ষা করুন।');
       }
-      updateHomeDeliveryNotifications();
-      renderHomeDeliveries();
     }
 
     function shareHomeDeliveryWhatsApp(id) {
@@ -3155,7 +3234,7 @@
                 </div>
                 <p class="text-xs text-slate-700">📍 ঠিকানা: <b>${d.address}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${d.charge}</b></p>
                 <p class="text-xs text-slate-600">
-                  বিল: <b>₹${d.totalBill || 0}</b> • জমা: <b>₹${d.advance || 0}</b> • অর্ডার বাকি: <b class="text-rose-600">₹${d.orderDueAmount ?? d.dueAmount ?? 0}</b> • মোট সংগ্রহ: <b class="text-rose-700">₹${d.totalDueAmount ?? d.dueAmount ?? 0}</b>
+                  বিল: <b>₹${d.totalBill || 0}</b> • অগ্রিম: <b>₹${d.advance || 0}</b> • পণ্যের বকেয়া: <b class="text-rose-600">₹${d.orderDueAmount ?? d.dueAmount ?? 0}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${Number(d.charge) || 0}</b> • <span class="text-rose-800">মোট সংগ্রহযোগ্য: <b>₹${d.totalDueAmount ?? d.dueAmount ?? 0}</b></span>
                   ${d.deliveryDate ? ` • ডেলিভারি তারিখ: <b>${d.deliveryDate}</b>` : ''}
                 </p>
                 ${d.itemsText ? `<p class="text-xs text-indigo-950 font-semibold">👗 আইটেম: ${d.itemsText}</p>` : ''}
@@ -3414,7 +3493,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
-      getFirestore, collection, addDoc, onSnapshot,
+      getFirestore, collection, onSnapshot,
       doc, setDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, runTransaction
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -3478,30 +3557,28 @@
     };
 
     window.__deleteHomeDeliveryFromFirebase = async function(hdId) {
-      try {
-        await deleteDoc(doc(homeDeliveryCol, hdId));
-      } catch (err) {
-        console.warn("Home delivery delete warning:", err);
-      }
+      // Let Firestore errors reach the caller so the UI cannot pretend deletion succeeded.
+      await deleteDoc(doc(homeDeliveryCol, hdId));
+      return true;
     };
 
     onSnapshot(homeDeliveryCol, (snap) => {
-      const fbDeliveries = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const mergedMap = new Map();
-      homeDeliveries.forEach(h => mergedMap.set(h.id, h));
-      fbDeliveries.forEach(fh => {
-        const prev = mergedMap.get(fh.id) || {};
-        const prevTime = prev.updatedAtIso ? new Date(prev.updatedAtIso).getTime() : 0;
-        const fbTime = fh.updatedAtIso ? new Date(fh.updatedAtIso).getTime() : 0;
-        mergedMap.set(fh.id, fbTime >= prevTime ? { ...prev, ...fh } : prev);
-      });
-      homeDeliveries = Array.from(mergedMap.values()).sort((a, b) =>
+      // Firestore is the source of truth. Never merge local-only rows into this snapshot:
+      // doing so resurrects deleted Pending Request records and their notification badges.
+      homeDeliveries = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) =>
         (b.updatedAtIso || b.id || '').localeCompare(a.updatedAtIso || a.id || '')
       );
       localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
       if (typeof updateHomeDeliveryNotifications === "function") updateHomeDeliveryNotifications();
       if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
       if (activeDeliveryPortalMember) renderDeliveryBoyPortal(activeDeliveryPortalMember);
+    }, (err) => {
+      console.error("Home delivery Firestore listener failed:", err);
+      const badge = document.getElementById("firebase-status-badge");
+      if (badge) {
+        badge.className = "mt-3 inline-block bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full font-semibold";
+        badge.innerText = "হোম ডেলিভারি ডাটাবেস সংযোগে সমস্যা ⚠️";
+      }
     });
 
     window.__completeDeliveryBoyFirebase = async function(deliveryId, enteredOtp, collectedAmount, member) {
@@ -3747,9 +3824,12 @@
       btn.innerText = "সেভ হচ্ছে...";
 
       try {
-        const memoNo = await computeNextMemoNumber();
+        // Allocate the memo number and create the order in one atomic Firestore
+        // transaction (one commit instead of a counter transaction followed by addDoc).
+        const maxExisting = savedOrders.reduce((max, o) => Math.max(max, Number(o.memoNo) || 0), 0);
+        const docRef = doc(ordersCol);
+        let memoNo;
         const orderObj = {
-          memoNo,
           custName,
           custPhone,
           custAddress,
@@ -3765,8 +3845,14 @@
           createdAt: serverTimestamp()
         };
 
-        const docRef = await addDoc(ordersCol, orderObj);
-        const createdOrder = { id: docRef.id, ...orderObj };
+        await runTransaction(db, async (tx) => {
+          const counterSnap = await tx.get(counterDocRef);
+          const currentCounter = counterSnap.exists() ? (Number(counterSnap.data().lastMemoNo) || 0) : 0;
+          memoNo = Math.max(currentCounter, maxExisting) + 1;
+          tx.set(counterDocRef, { lastMemoNo: memoNo }, { merge: true });
+          tx.set(docRef, { ...orderObj, memoNo });
+        });
+        const createdOrder = { id: docRef.id, ...orderObj, memoNo };
 
         if (typeof syncCustomerDirectory === "function") {
           syncCustomerDirectory(custName, custPhone, custAddress);
