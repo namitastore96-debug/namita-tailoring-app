@@ -367,21 +367,33 @@
               </div>
             </div>
 
-            <!-- 11 Measurements -->
-            <h4 class="font-bold text-sm text-indigo-900 mb-3">১১টি সুনির্দিষ্ট মাপের ঘর (ইঞ্চিতে):</h4>
-            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mb-6">
-              <div><label class="text-[11px] font-medium">১. ঝুল</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="ঝুল"></div>
-              <div><label class="text-[11px] font-medium">২. বডি</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="বডি"></div>
-              <div><label class="text-[11px] font-medium">৩. পেট</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="পেট"></div>
-              <div><label class="text-[11px] font-medium">৪. কোমর</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="কোমর"></div>
-              <div><label class="text-[11px] font-medium">৫. সিট</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="সিট"></div>
-              <div><label class="text-[11px] font-medium">৬. পুট</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="পুট"></div>
-              <div><label class="text-[11px] font-medium">৭. হাত</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="হাত"></div>
-              <div><label class="text-[11px] font-medium">৮. মোহরি</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="মোহরি"></div>
-              <div><label class="text-[11px] font-medium">৯. সামনে গলা</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="সামনে গলা"></div>
-              <div><label class="text-[11px] font-medium">১০. পিছন গলা</label><input type="text" class="w-full border rounded p-1.5 text-sm m-field" data-name="পিছন গলা"></div>
-              <div class="col-span-2"><label class="text-[11px] font-medium">১১. অতিরিক্ত নোট</label><input type="text" class="w-full border rounded p-1.5 text-sm" id="extra-notes" placeholder="বিশেষ নির্দেশনা"></div>
+            <!-- Three independent measurement categories; no popup -->
+            <div class="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 p-3 space-y-3">
+              <p class="font-bold text-sm text-indigo-950">📏 মাপের ধরন নির্বাচন করুন (প্রতিটি আইটেমের জন্য আলাদা)</p>
+              <div class="flex flex-wrap gap-5 text-sm">
+                <label class="inline-flex items-center gap-2 font-semibold"><input type="checkbox" id="use-body-measurements" onchange="toggleMeasurementSections()"> বডি মাপ</label>
+                <label class="inline-flex items-center gap-2 font-semibold"><input type="checkbox" id="use-blouse-measurements" onchange="toggleMeasurementSections()"> ব্লাউজ মাপ</label>
+                <label class="inline-flex items-center gap-2 font-semibold"><input type="checkbox" id="use-churidar-measurements" onchange="toggleMeasurementSections()"> চুরিদার মাপ</label>
+              </div>
             </div>
+            <!-- One permanent measurement grid: exactly the same 10 fields for every selected category -->
+            <div id="fixed-measurements-section" class="mb-5 rounded-xl border border-indigo-200 bg-white p-3">
+              <h4 class="font-bold text-sm text-indigo-900 mb-3">📏 নির্দিষ্ট মাপের ঘর — মাপ (ইঞ্চিতে)</h4>
+              <p class="text-xs text-slate-500 mb-3">বডি মাপ / ব্লাউজ মাপ / চুরিদার মাপের checkbox নির্বাচন করুন। ঘরগুলোর সংখ্যা ও অবস্থান সবসময় একই থাকবে।</p>
+              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+                <div><label class="text-[11px] font-medium">১. ঝুল</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="ঝুল"></div>
+                <div><label class="text-[11px] font-medium">২. বডি</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="বডি"></div>
+                <div><label class="text-[11px] font-medium">৩. পেট</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="পেট"></div>
+                <div><label class="text-[11px] font-medium">৪. কোমর</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="কোমর"></div>
+                <div><label class="text-[11px] font-medium">৫. সিট</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="সিট"></div>
+                <div><label class="text-[11px] font-medium">৬. পুট</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="পুট"></div>
+                <div><label class="text-[11px] font-medium">৭. হাত</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="হাত"></div>
+                <div><label class="text-[11px] font-medium">৮. মোহরি</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="মোহরি"></div>
+                <div><label class="text-[11px] font-medium">৯. সামনে গলা</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="সামনে গলা"></div>
+                <div><label class="text-[11px] font-medium">১০. পিছন গলা</label><input type="text" class="w-full border rounded p-1.5 text-sm fixed-m-field" data-name="পিছন গলা"></div>
+              </div>
+            </div>
+            <div class="mb-6"><label class="text-[11px] font-medium">অতিরিক্ত নোট / বিশেষ নির্দেশনা</label><input type="text" class="w-full border rounded p-2 text-sm" id="extra-notes" placeholder="বিশেষ নির্দেশনা"></div>
 
             <!-- Images, Pico & Interlock Price -->
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-6 p-4 bg-slate-50 rounded-xl border">
@@ -706,6 +718,11 @@
             </div>
 
             <div id="delivery-boy-tracking" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
+              <h4 class="font-bold text-emerald-950">💰 ডেলিভারি বয়ের ক্যাশ জমা ও হিসাব মিলানো</h4>
+              <p class="text-xs text-slate-700">সম্পন্ন ডেলিভারির সংগ্রহ করা টাকা দোকানে বুঝে নিয়ে প্রকৃত জমার পরিমাণ লিখে হিসাব মিলান।</p>
+              <div id="delivery-cash-settlement" class="space-y-2"></div>
+            </div>
             <div id="home-delivery-list" class="space-y-4 text-sm"></div>
           </div>
         </section>
@@ -1317,7 +1334,8 @@
             <span class="px-3 py-1 rounded-full text-xs font-bold border ${statusBadgeColor}">${statusLabel}</span>
           </div>
           <p>ডেলিভারি তারিখ: <b>${found.deliveryDate}</b></p>
-          <p>মোট বিল: <b>₹${found.totalBill}</b> • জমা: <b>₹${found.advance}</b> • বাকি: <b class="text-rose-600">₹${found.dueAmount}</b></p>
+          <p>মোট বিল: <b>₹${found.totalBill}</b> • জমা: <b>₹${found.advance}</b> • অর্ডার বাকি: <b>₹${found.dueAmount}</b></p>
+          ${existingReq ? `<p class="text-rose-700">ডেলিভারি চার্জ: <b>₹${Number(existingReq.charge)||0}</b> • হোম ডেলিভারিসহ মোট বাকি: <b>₹${Math.max(0, Number(existingReq.dueAmount)||0)}</b></p>` : ''}
 
           <div class="pt-3 border-t space-y-2.5 bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-100">
             <p class="font-bold text-indigo-950 text-xs sm:text-sm">🛵 হোম ডেলিভারি রিকোয়েস্ট ও স্ট্যাটাস</p>
@@ -1348,7 +1366,9 @@
         charge: Number(charge) || 0,
         totalBill: Number(matchedOrder.totalBill) || 0,
         advance: Number(matchedOrder.advance) || 0,
-        dueAmount: Number(matchedOrder.dueAmount) || 0,
+        orderDueAmount: Number(matchedOrder.dueAmount) || 0,
+        dueAmount: Math.max(0, (Number(matchedOrder.dueAmount) || 0) + (Number(charge) || 0)),
+        totalDueAmount: Math.max(0, (Number(matchedOrder.dueAmount) || 0) + (Number(charge) || 0)),
         deliveryDate: matchedOrder.deliveryDate || '',
         workStatus: matchedOrder.delivered ? 'ডেলিভারি সম্পন্ন' : (matchedOrder.workStatus || 'কাজ চলছে (Processing)'),
         itemsText: extracted.itemsText,
@@ -1484,8 +1504,9 @@
         <div class="p-3 bg-white rounded-xl border space-y-2">
           <div class="flex flex-wrap justify-between gap-2">
             <div><b>${d.name || '-'}</b> • ${d.phone || '-'}<p class="text-xs text-indigo-800 font-bold">মেমো #${d.memoNo || '-'} • ${d.address || ''}</p></div>
-            <span class="text-xs font-bold text-rose-700">বাকি ₹${Number(d.dueAmount)||0}</span>
+            <span class="text-xs font-bold text-rose-700">চার্জ ₹${Number(d.charge)||0} • মোট আদায় ₹${Number(d.dueAmount)||0}</span>
           </div>
+          <p class="text-xs text-slate-700">অর্ডার বাকি: ₹${Number(d.orderDueAmount ?? d.dueAmount)||0} • ডেলিভারি চার্জ: ₹${Number(d.charge)||0} • মোট সংগ্রহ: ₹${Number(d.dueAmount)||0}</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input id="boyOtp-${d.id}" class="border rounded-lg px-2 py-2 text-sm" placeholder="কাস্টমারের OTP">
             <input id="boyCash-${d.id}" type="number" min="0" step="0.01" class="border rounded-lg px-2 py-2 text-sm" placeholder="Collected Amount ₹" value="${Number(d.dueAmount)||0}">
@@ -1510,7 +1531,7 @@
       const collected = Number(cashEl?.value);
       if (!otp || otp !== String(delivery.memoOtp || '')) return alert('কাস্টমারের OTP সঠিক নয়।');
       if (!Number.isFinite(collected) || collected < 0) return alert('সংগৃহীত টাকার পরিমাণ সঠিকভাবে লিখুন।');
-      if (collected > (Number(delivery.dueAmount) || 0)) return alert('সংগৃহীত টাকা অর্ডারের বকেয়ার চেয়ে বেশি।');
+      if (collected > (Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0)) return alert('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি।');
       if (typeof window.__completeDeliveryBoyFirebase !== 'function') return alert('ডাটাবেস সংযোগ তৈরি হয়নি। পরে আবার চেষ্টা করুন।');
       try {
         await window.__completeDeliveryBoyFirebase(id, otp, collected, activeDeliveryPortalMember);
@@ -1706,6 +1727,12 @@
       renderNewOrderCatalogPreviews();
     }
 
+    function toggleMeasurementSections() {
+      // Category checkboxes only decide which labels are saved; the same fixed 10 inputs stay visible.
+      const fixedSection = document.getElementById('fixed-measurements-section');
+      if (fixedSection) fixedSection.classList.remove('hidden');
+    }
+
     function resetItemFormInputs() {
       editingCartIndex = -1;
       document.getElementById('cart-edit-indicator').classList.add('hidden');
@@ -1723,7 +1750,9 @@
       document.getElementById('preview-catalog-photos').innerHTML = '';
       uploadedSampleBase64 = '';
       uploadedCatalogBase64List = [];
-      document.querySelectorAll('.m-field').forEach(inp => inp.value = '');
+      document.querySelectorAll('.m-field, .body-m-field, .blouse-m-field, .churidar-m-field, .fixed-m-field').forEach(inp => inp.value = '');
+      ['body','blouse','churidar'].forEach(cat => { document.getElementById(`use-${cat}-measurements`).checked = false; });
+      toggleMeasurementSections();
     }
 
     function addToCart() {
@@ -1744,10 +1773,32 @@
         return;
       }
 
-      const measurements = {};
-      document.querySelectorAll('.m-field').forEach(inp => {
-        measurements[inp.dataset.name] = inp.value.trim();
-      });
+      const useBodyMeasurements = !!document.getElementById('use-body-measurements').checked;
+      const useBlouseMeasurements = !!document.getElementById('use-blouse-measurements').checked;
+      const useChuridarMeasurements = !!document.getElementById('use-churidar-measurements').checked;
+      if (!useBodyMeasurements && !useBlouseMeasurements && !useChuridarMeasurements) {
+        alert('বডি মাপ, ব্লাউজ মাপ অথবা চুরিদার মাপ—অন্তত একটি নির্বাচন করুন।');
+        return;
+      }
+      const readFixedMeasurementFields = () => {
+        const values = {};
+        document.querySelectorAll('.fixed-m-field').forEach(inp => {
+          const v = inp.value.trim();
+          if (v) values[inp.dataset.name] = v;
+        });
+        return values;
+      };
+      const fixedMeasurements = readFixedMeasurementFields();
+      // Same fixed inputs are recorded under each checked category with its own category label.
+      const bodyMeasurements = useBodyMeasurements ? {...fixedMeasurements} : {};
+      const blouseMeasurements = useBlouseMeasurements ? {...fixedMeasurements} : {};
+      const churidarMeasurements = useChuridarMeasurements ? {...fixedMeasurements} : {};
+      const measurementCategories = {};
+      if (useBodyMeasurements) measurementCategories.body = bodyMeasurements;
+      if (useBlouseMeasurements) measurementCategories.blouse = blouseMeasurements;
+      if (useChuridarMeasurements) measurementCategories.churidar = churidarMeasurements;
+      // Keep the legacy measurements property for compatibility with older screens/data.
+      const measurements = blouseMeasurements;
 
       const cartItemObj = {
         garment,
@@ -1761,6 +1812,13 @@
         designNo,
         extraNotes,
         measurements,
+        bodyMeasurements,
+        blouseMeasurements,
+        churidarMeasurements,
+        measurementCategories,
+        useBodyMeasurements,
+        useBlouseMeasurements,
+        useChuridarMeasurements,
         samplePhoto: uploadedSampleBase64 || '',
         catalogPhotos: [...uploadedCatalogBase64List]
       };
@@ -1799,9 +1857,20 @@
       document.getElementById('pico-price').value = item.picoPrice || '';
       document.getElementById('interlock-price').value = item.interlockPrice || '';
 
-      document.querySelectorAll('.m-field').forEach(inp => {
-        inp.value = (item.measurements && item.measurements[inp.dataset.name]) || '';
+      const savedCats = item.measurementCategories || {
+        ...(item.bodyMeasurements && Object.keys(item.bodyMeasurements).length ? {body:item.bodyMeasurements} : {}),
+        ...(item.measurements && Object.keys(item.measurements).length ? {blouse:item.measurements} : {}),
+        ...(item.churidarMeasurements && Object.keys(item.churidarMeasurements).length ? {churidar:item.churidarMeasurements} : {})
+      };
+      ['body','blouse','churidar'].forEach(cat => {
+        const cb = document.getElementById(`use-${cat}-measurements`);
+        cb.checked = Object.prototype.hasOwnProperty.call(savedCats, cat);
       });
+      const firstSavedCategory = savedCats.body || savedCats.blouse || savedCats.churidar || item.measurements || {};
+      document.querySelectorAll('.fixed-m-field').forEach(inp => {
+        inp.value = firstSavedCategory[inp.dataset.name] || '';
+      });
+      toggleMeasurementSections();
 
       uploadedSampleBase64 = item.samplePhoto || '';
       const sampImg = document.getElementById('preview-sample-photo');
@@ -1889,9 +1958,16 @@
     function autoAppendOrderToPhotoMeasurements(order) {
       const items = Array.isArray(order.items) ? order.items : [];
       items.forEach((item, idx) => {
-        const measurementsText = Object.entries(item.measurements || {})
-          .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
-          .map(([key, value]) => `${key}: ${value}`).join(', ');
+        const categories = item.measurementCategories || {
+          ...(item.bodyMeasurements && Object.keys(item.bodyMeasurements).length ? {body:item.bodyMeasurements} : {}),
+          ...(item.measurements && Object.keys(item.measurements).length ? {blouse:item.measurements} : {}),
+          ...(item.churidarMeasurements && Object.keys(item.churidarMeasurements).length ? {churidar:item.churidarMeasurements} : {})
+        };
+        const categoryNames = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+        const measurementsText = Object.entries(categories).map(([cat, values]) => {
+          const details = Object.entries(values || {}).filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([key, value]) => `${key}: ${value}`).join(', ');
+          return details ? `${categoryNames[cat] || cat}: ${details}` : '';
+        }).filter(Boolean).join('\n');
         const recordId = `pm_${order.id || Date.now()}_${idx}`;
         if (photoMeasurements.some(pm => pm.id === recordId)) return;
         photoMeasurements.unshift({
@@ -1905,6 +1981,7 @@
           address: order.custAddress || '',
           tailor: item.tailor || 'কারিগর',
           measText: measurementsText || item.extraNotes || 'মাপ উল্লেখ করা হয়নি',
+          measurementCategories: categories,
           samplePhoto: item.samplePhoto || '',
           catalogPhotos: Array.isArray(item.catalogPhotos) ? item.catalogPhotos : [],
           photos: item.samplePhoto ? [item.samplePhoto] : [],
@@ -2946,7 +3023,9 @@
         memoOtp: d.memoOtp || matched?.memoOtp || '',
         totalBill: d.totalBill || matched?.totalBill || 0,
         advance: d.advance || matched?.advance || 0,
+        orderDueAmount: (d.orderDueAmount !== undefined && d.orderDueAmount !== null) ? d.orderDueAmount : (matched?.dueAmount || 0),
         dueAmount: (d.dueAmount !== undefined && d.dueAmount !== null) ? d.dueAmount : (matched?.dueAmount || 0),
+        totalDueAmount: (d.totalDueAmount !== undefined && d.totalDueAmount !== null) ? d.totalDueAmount : (Number(matched?.dueAmount)||0) + (Number(d.charge)||0),
         deliveryDate: d.deliveryDate || matched?.deliveryDate || '',
         workStatus: matched ? (matched.delivered ? 'ডেলিভারি সম্পন্ন' : (matched.workStatus || 'কাজ চলছে (Processing)')) : (d.workStatus || ''),
         itemsText: d.itemsText || extracted.itemsText,
@@ -3019,6 +3098,7 @@
     function renderHomeDeliveries() {
       const box = document.getElementById('home-delivery-list');
       if (!box) return;
+      renderDeliveryCashSettlement();
 
       const trackingBox = document.getElementById('delivery-boy-tracking');
       if (trackingBox) {
@@ -3075,7 +3155,7 @@
                 </div>
                 <p class="text-xs text-slate-700">📍 ঠিকানা: <b>${d.address}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${d.charge}</b></p>
                 <p class="text-xs text-slate-600">
-                  বিল: <b>₹${d.totalBill || 0}</b> • জমা: <b>₹${d.advance || 0}</b> • বাকি: <b class="text-rose-600">₹${d.dueAmount || 0}</b>
+                  বিল: <b>₹${d.totalBill || 0}</b> • জমা: <b>₹${d.advance || 0}</b> • অর্ডার বাকি: <b class="text-rose-600">₹${d.orderDueAmount ?? d.dueAmount ?? 0}</b> • মোট সংগ্রহ: <b class="text-rose-700">₹${d.totalDueAmount ?? d.dueAmount ?? 0}</b>
                   ${d.deliveryDate ? ` • ডেলিভারি তারিখ: <b>${d.deliveryDate}</b>` : ''}
                 </p>
                 ${d.itemsText ? `<p class="text-xs text-indigo-950 font-semibold">👗 আইটেম: ${d.itemsText}</p>` : ''}
@@ -3352,6 +3432,7 @@
     const ordersCol = collection(db, "erp_orders");
     const membersCol = collection(db, "erp_members");
     const homeDeliveryCol = collection(db, "erp_home_deliveries");
+    const deliverySettlementCol = collection(db, "erp_delivery_settlements");
     const counterDocRef = doc(db, "erp_counters", "memo_counter");
 
     let savedOrders = [];
@@ -3437,20 +3518,24 @@
         const orderRef = delivery.orderId ? doc(db, 'erp_orders', delivery.orderId) : null;
         let remainingDue = Math.max(0, Number(delivery.dueAmount) || 0);
         let customerName = delivery.name || '';
+        let appliedToOrder = 0;
         if (orderRef) {
           const orderSnap = await tx.get(orderRef);
           if (!orderSnap.exists()) throw new Error('মূল অর্ডার পাওয়া যায়নি');
           const order = orderSnap.data();
-          const currentDue = Math.max(0, Number(order.dueAmount) || 0);
-          if (collectedAmount > currentDue) throw new Error('সংগৃহীত টাকা বর্তমান বকেয়ার চেয়ে বেশি');
-          remainingDue = Math.max(0, currentDue - collectedAmount);
+          const currentOrderDue = Math.max(0, Number(order.dueAmount) || 0);
+          const totalDeliveryDue = Math.max(0, Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0);
+          if (collectedAmount > totalDeliveryDue) throw new Error('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি');
+          appliedToOrder = Math.min(collectedAmount, currentOrderDue);
+          remainingDue = Math.max(0, totalDeliveryDue - collectedAmount);
           customerName = order.custName || customerName;
           tx.update(orderRef, {
-            advance: (Number(order.advance) || 0) + collectedAmount,
-            dueAmount: remainingDue,
+            advance: (Number(order.advance) || 0) + appliedToOrder,
+            dueAmount: Math.max(0, currentOrderDue - appliedToOrder),
             delivered: true,
             workStatus: 'ডেলিভারি সম্পন্ন',
             deliveryCollectedAmount: collectedAmount,
+            deliveryCharge: Number(delivery.charge) || 0,
             deliveryCompletedBy: `${member.name} (${member.phone})`,
             deliveryCompletedAt: serverTimestamp()
           });
@@ -3465,12 +3550,58 @@
           updatedAtIso: new Date().toISOString(),
           dueAmount: remainingDue
         });
-        return { remainingDue, customerName, orderId: delivery.orderId || '' };
+        return { remainingDue, customerName, orderId: delivery.orderId || '', appliedToOrder };
       });
-      if (collectedAmount > 0 && result.orderId && typeof recordCustomerDuePaymentLog === 'function') {
-        recordCustomerDuePaymentLog(result.orderId, result.customerName, collectedAmount, result.remainingDue);
+      if (result.appliedToOrder > 0 && result.orderId && typeof recordCustomerDuePaymentLog === 'function') {
+        recordCustomerDuePaymentLog(result.orderId, result.customerName, result.appliedToOrder, result.remainingDue);
       }
       return true;
+    };
+
+    function renderDeliveryCashSettlement() {
+      const box = document.getElementById('delivery-cash-settlement');
+      if (!box) return;
+      const completed = homeDeliveries.filter(d => d.status === 'Completed' && !d.settlementId);
+      const groups = new Map();
+      completed.forEach(d => {
+        const key = d.deliveryBoy || d.completedBy || 'নির্ধারিত বয় নেই';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(d);
+      });
+      box.innerHTML = [...groups.entries()].map(([boy, rows], i) => {
+        const expected = rows.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
+        const ids = rows.map(d => d.id).join('|');
+        return `<div class="bg-white border rounded-lg p-3 space-y-2"><div class="flex flex-wrap justify-between gap-2"><b>${boy}</b><span class="text-xs">সম্পন্ন ডেলিভারি: ${rows.length} • প্রত্যাশিত ক্যাশ: ₹${expected.toFixed(2)}</span></div><div class="flex flex-wrap gap-2"><input id="settle-actual-${i}" type="number" min="0" step="0.01" value="${expected.toFixed(2)}" class="border rounded-lg px-3 py-2 text-sm flex-1" placeholder="প্রকৃত জমা টাকা"><button type="button" onclick="settleDeliveryCash(${i}, '${ids}')" class="bg-emerald-700 text-white rounded-lg px-4 py-2 text-sm font-bold">দোকানে জমা ও মিলান</button></div></div>`;
+      }).join('') || '<p class="text-xs text-slate-500">জমা দেওয়ার জন্য কোনো অমীমাংসিত সম্পন্ন ডেলিভারি নেই।</p>';
+      window.__deliverySettlementRows = [...groups.entries()].map(([boy, rows]) => ({boy, rows}));
+    }
+
+    window.settleDeliveryCash = async function(index, idsText) {
+      const group = window.__deliverySettlementRows?.[index];
+      if (!group) return alert('সেটেলমেন্টের তথ্য পাওয়া যায়নি।');
+      const actual = Number(document.getElementById(`settle-actual-${index}`)?.value);
+      const ids = String(idsText || '').split('|').filter(Boolean);
+      const rows = group.rows.filter(d => ids.includes(d.id));
+      const expected = rows.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
+      if (!Number.isFinite(actual) || actual < 0) return alert('প্রকৃত জমার টাকা সঠিকভাবে লিখুন।');
+      if (Math.abs(actual - expected) > 0.009 && !confirm(`প্রত্যাশিত ₹${expected.toFixed(2)}, প্রকৃত জমা ₹${actual.toFixed(2)}। পার্থক্যসহ সেটেলমেন্ট সংরক্ষণ করবেন?`)) return;
+      try {
+        const settlementId = 'ds_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+        const payload = {id:settlementId, deliveryBoy:group.boy, deliveryIds:rows.map(d=>d.id), deliveryCount:rows.length, expectedCash:expected, actualCash:actual, difference:actual-expected, settledAtIso:new Date().toISOString(), settledBy:'Shop Admin'};
+        await setDoc(doc(deliverySettlementCol, settlementId), payload);
+        for (const d of rows) {
+          const updated = {...d, settlementId, settlementActualCash:actual, settlementAtIso:payload.settledAtIso, updatedAtIso:payload.settledAtIso};
+          await setDoc(doc(homeDeliveryCol, d.id), updated, {merge:true});
+        }
+        homeDeliveries = homeDeliveries.map(d => ids.includes(d.id) ? {...d, settlementId, settlementAtIso:payload.settledAtIso} : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        renderDeliveryCashSettlement();
+        renderHomeDeliveries();
+        alert(`সেটেলমেন্ট সংরক্ষিত। প্রত্যাশিত ₹${expected.toFixed(2)}, জমা ₹${actual.toFixed(2)}।`);
+      } catch(err) {
+        console.error(err);
+        alert('সেটেলমেন্ট সংরক্ষণ হয়নি। Firebase Rules-এ erp_delivery_settlements read/write অনুমতি পরীক্ষা করুন।');
+      }
     };
 
     async function computeNextMemoNumber() {
