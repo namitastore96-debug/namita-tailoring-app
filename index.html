@@ -921,11 +921,11 @@
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp Cloud API Access Token</label>
-                <input type="password" id="wa-access-token" placeholder="EAA..." class="w-full border rounded-lg px-3 py-2 text-sm">
+                <input type="password" id="wa-access-token" name="wa_cloud_access_token" placeholder="EAA..." autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" class="w-full border rounded-lg px-3 py-2 text-sm">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number ID</label>
-                <input type="text" id="wa-phone-number-id" placeholder="123456789012345" class="w-full border rounded-lg px-3 py-2 text-sm">
+                <input type="text" id="wa-phone-number-id" name="wa_cloud_phone_number_id" placeholder="123456789012345" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" class="w-full border rounded-lg px-3 py-2 text-sm">
               </div>
               <button type="button" onclick="saveErpSettings()" class="bg-indigo-700 hover:bg-indigo-800 text-white px-5 py-2.5 rounded-xl text-sm font-bold">
                 সেটিংস সেভ করুন
@@ -1230,16 +1230,23 @@
       const items = Array.isArray(order?.items) ? order.items : [];
       const photos = [];
       const itemSummaries = [];
+      const addPhoto = (value, label) => {
+        const src = typeof value === 'string' ? value : (value?.src || value?.url || value?.dataUrl || value?.image || '');
+        if (!src || typeof src !== 'string') return;
+        if (!photos.some(p => p.src === src)) photos.push({ src, label: label || 'মেমো ছবি' });
+      };
       items.forEach((it, idx) => {
-        if (it.samplePhoto) {
-          photos.push({ src: it.samplePhoto, label: `${it.garment || 'আইটেম'} - কাস্টমার স্যাম্পল ছবি #${idx + 1}` });
-        }
+        addPhoto(it.samplePhoto || it.sampleImage || it.photo, `${it.garment || 'আইটেম'} - কাস্টমার স্যাম্পল ছবি #${idx + 1}`);
+        const catalogs = [it.catalogPhotos, it.catalogImages, it.designPhotos, it.referencePhotos, it.photos].flatMap(v => Array.isArray(v) ? v : (v ? [v] : []));
+        catalogs.forEach((photo, pIdx) => addPhoto(photo, `${it.garment || 'আইটেম'} - ক্যাটালগ ছবি ${pIdx + 1}`));
         itemSummaries.push(
           `${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' (' + it.designNo + ')' : ''} — ₹${it.price || 0}` +
           `${it.picoChecked ? ' [পিকো ₹' + (it.picoPrice || 0) + ']' : ''}` +
           `${it.interlockChecked ? ' [ইন্টারলক ₹' + (it.interlockPrice || 0) + ']' : ''}`
         );
       });
+      const orderLevelPhotos = [order?.catalogPhotos, order?.catalogImages, order?.samplePhotos, order?.memoPhotos].flatMap(v => Array.isArray(v) ? v : (v ? [v] : []));
+      orderLevelPhotos.forEach((photo, idx) => addPhoto(photo, `অর্ডার ক্যাটালগ/স্যাম্পল ছবি ${idx + 1}`));
       return { photos, itemsText: itemSummaries.join(', ') || 'আইটেম তথ্য নেই' };
     }
 
@@ -1275,7 +1282,7 @@
         (normalizePhoneKey(d.phone) === phoneKey && String(d.memoNo || '') === String(found.memoNo || ''))
       );
 
-      const statusLabel = (found.delivered || existingReq?.status === 'Completed')
+      const statusLabel = (found.delivered || existingReq?.status === 'Completed' || existingReq?.customerStatus === 'Delivery Completed')
         ? 'ডেলিভারি কমপ্লিট (Delivery Completed) ✅'
         : (found.workStatus || 'কাজ চলছে (Processing)');
 
@@ -1287,7 +1294,7 @@
 
       let hdStatusBlock = '';
       if (existingReq) {
-        const isCompleted = existingReq.status === 'Completed' || !!found.delivered;
+        const isCompleted = existingReq.status === 'Completed' || existingReq.customerStatus === 'Delivery Completed' || !!found.delivered;
         const isOutForDelivery = existingReq.dispatchStatus === 'Out for Delivery';
         const isAccepted = existingReq.status === 'Accepted';
         const isCancelled = existingReq.status === 'Cancelled';
@@ -1365,7 +1372,7 @@
       const extracted = extractOrderPhotosAndDetails(matchedOrder);
 
       return {
-        id: existingId || ('hd_' + Date.now()),
+        id: existingId || ('hd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)),
         orderId: matchedOrder.id || orderId || '',
         memoNo: matchedOrder.memoNo || memoNo || '',
         memoOtp: matchedOrder.memoOtp || '',
@@ -1397,8 +1404,14 @@
         return;
       }
 
-      const payload = buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge);
-      homeDeliveries.unshift(payload);
+      const existing = homeDeliveries.find(d => d.orderId === orderId || (normalizePhoneKey(d.phone) === normalizePhoneKey(custPhone) && String(d.memoNo || '') === String(memoNo || '')));
+      if (existing && existing.status !== 'Cancelled') {
+        alert('এই মেমোর জন্য ইতিমধ্যে একটি হোম ডেলিভারি রিকোয়েস্ট রয়েছে। স্ট্যাটাস প্যানেলে বর্তমান অবস্থা দেখুন।');
+        checkCustomerOrderByOtp();
+        return;
+      }
+      const payload = buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge, existing?.id || null);
+      homeDeliveries = existing ? homeDeliveries.map(d => d.id === existing.id ? payload : d) : [payload, ...homeDeliveries];
       localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
       try {
         if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
@@ -1411,7 +1424,7 @@
         homeDeliveries = homeDeliveries.filter(d => d.id !== payload.id);
         localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
         updateHomeDeliveryNotifications();
-        alert('❌ রিকোয়েস্ট ডাটাবেসে জমা হয়নি। ইন্টারনেট/Firebase Rules পরীক্ষা করে আবার চেষ্টা করুন।');
+        alert('❌ রিকোয়েস্ট Firebase erp_home_deliveries-এ জমা হয়নি। ইন্টারনেট, Firebase project config এবং Firestore Rules-এ collection read/write অনুমতি পরীক্ষা করুন।\nকারণ: ' + (err?.message || 'অজানা Firebase error'));
         return;
       }
       checkCustomerOrderByOtp();
@@ -1538,7 +1551,7 @@
       if (!delivery || !activeDeliveryPortalMember) return alert('ডেলিভারি রেকর্ড পাওয়া যায়নি।');
       const otp = (otpEl?.value || '').trim();
       const collected = Number(cashEl?.value);
-      if (!otp || otp !== String(delivery.deliveryOtp || delivery.memoOtp || '')) return alert('ডেলিভারি OTP সঠিক নয়।');
+      if (!otp || !delivery.deliveryOtp || otp !== String(delivery.deliveryOtp)) return alert('ডেলিভারি OTP সঠিক নয়। দোকান থেকে Out for Delivery করার পর পাঠানো OTP দিন।');
       if (delivery.dispatchStatus !== 'Out for Delivery') return alert('দোকান থেকে Out for Delivery না করা পর্যন্ত ডেলিভারি সম্পন্ন করা যাবে না।');
       if (!Number.isFinite(collected) || collected < 0) return alert('সংগৃহীত টাকার পরিমাণ সঠিকভাবে লিখুন।');
       if (collected > (Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0)) return alert('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি।');
@@ -2937,24 +2950,53 @@
       const autoPhone = findMatchingKarigarPhone(item.tailor);
       const karigarPhone = autoPhone || prompt('কারিগরের WhatsApp নম্বর দিন:', '');
       if (!karigarPhone) return;
+      const safeFilePart = String(item.name || 'Customer').replace(/[^a-z0-9-_]/gi, '_').slice(0,40);
+      const fileName = `Karigar-Design-${safeFilePart}.png`;
       try {
         const imgDataUrl = await generateKarigarImageDataUrl(item);
         const response = await fetch(imgDataUrl);
         const blob = await response.blob();
-        const file = new File([blob], `Karigar-Design-${item.name || 'Card'}.png`, { type: 'image/png' });
-        const text = `${erpConfig.shopName || 'New Namita Ladies Tailor'} — কারিগর মাপ ও ডিজাইন কার্ড\nকাস্টমার: ${item.name || '-'}\nফোন: ${item.phone || '-'}\nমাপ/নোট: ${item.measText || item.notes || '-'}\nকারিগর: ${item.tailor || '-'}`;
-        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ title: 'কারিগর মাপ ও ডিজাইন কার্ড', text, files: [file] });
-          return;
+        const file = new File([blob], fileName, { type: 'image/png' });
+        const text = `${erpConfig.shopName || 'New Namita Ladies Tailor'} — কারিগর মাপ ও ডিজাইন কার্ড
+কাস্টমার: ${item.name || '-'}
+ফোন: ${item.phone || '-'}
+বডি মাপ: ${item.measText || item.measurements || '-'}
+নোট: ${item.extraNotes || item.notes || '-'}
+কারিগর: ${item.tailor || '-'}`;
+
+        // Prefer native file sharing only where the browser confirms file support.
+        if (navigator.share && navigator.canShare) {
+          try {
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ title: 'কারিগর মাপ ও ডিজাইন কার্ড', text, files: [file] });
+              return;
+            }
+          } catch (shareError) {
+            // Desktop Web Share may reject even after canShare; continue to safe fallback below.
+            console.warn('Native share unavailable; using download fallback:', shareError);
+          }
         }
-        // Desktop browsers often cannot attach a file to wa.me. Download the full card and open WhatsApp with its details.
-        triggerDownloadDataUrl(imgDataUrl, `Karigar-Design-${item.name || 'Card'}.png`);
-        const waText = `${text}\n\nসম্পূর্ণ মাপ ও ডিজাইন কার্ডের PNG ছবি ডাউনলোড হয়েছে। WhatsApp চ্যাটে 📎 Attach > Gallery/Photos থেকে ছবিটি যুক্ত করে পাঠান।`;
+
+        let copiedToClipboard = false;
+        if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) {
+          try {
+            await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+            copiedToClipboard = true;
+          } catch (clipboardError) {
+            console.warn('Image clipboard copy unavailable:', clipboardError);
+          }
+        }
+        triggerDownloadDataUrl(imgDataUrl, fileName);
+        const waText = `${text}
+
+সম্পূর্ণ ডিজাইন কার্ডের PNG ছবি ডাউনলোড হয়েছে.${copiedToClipboard ? ' ছবিটি ক্লিপবোর্ডেও কপি করা হয়েছে।' : ''}
+WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`;
         if (typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(karigarPhone, waText);
-        alert('সম্পূর্ণ ডিজাইন কার্ড তৈরি হয়েছে। WhatsApp-এ ছবি সংযুক্ত করার Share অপশন থাকলে সরাসরি শেয়ার হবে; না হলে ডাউনলোড হওয়া PNG ছবিটি WhatsApp-এ Attach করে পাঠান।');
+        else window.open(makeWhatsAppUrl(karigarPhone, waText), '_blank', 'noopener');
+        alert(`সম্পূর্ণ কারিগর ডিজাইন কার্ড তৈরি হয়েছে। PNG ডাউনলোড করা হয়েছে${copiedToClipboard ? ' এবং ক্লিপবোর্ডেও কপি হয়েছে' : ''}। WhatsApp চ্যাট খুলে ছবিটি Attach করে পাঠান।`);
       } catch (err) {
         console.error('Karigar card share failed:', err);
-        alert('কারিগর ডিজাইন কার্ড তৈরি/শেয়ার করা যায়নি: ' + (err?.message || 'অজানা সমস্যা'));
+        alert('কারিগর ডিজাইন কার্ড তৈরি করা যায়নি: ' + (err?.message || 'অজানা সমস্যা'));
       }
     }
 
@@ -3056,19 +3098,28 @@
         (normalizePhoneKey(o.custPhone) === normalizePhoneKey(d.phone) && String(o.memoNo || '') === String(d.memoNo || ''))
       );
       const extracted = matched ? extractOrderPhotosAndDetails(matched) : { photos: [], itemsText: '' };
+      const ownPhotos = Array.isArray(d.memoPhotos) ? d.memoPhotos : [];
+      const mergedPhotos = [...ownPhotos, ...extracted.photos].filter((p, idx, arr) => {
+        const src = typeof p === 'string' ? p : (p?.src || p?.url || p?.dataUrl || '');
+        return src && arr.findIndex(x => (typeof x === 'string' ? x : (x?.src || x?.url || x?.dataUrl || '')) === src) === idx;
+      }).map((p, idx) => typeof p === 'string' ? {src:p, label:`মেমো ছবি ${idx + 1}`} : p);
+      const completed = d.status === 'Completed' || !!matched?.delivered;
       return {
         ...d,
+        name: d.name || matched?.custName || '',
+        phone: d.phone || matched?.custPhone || '',
+        address: d.address || matched?.custAddress || '',
         memoNo: d.memoNo || matched?.memoNo || '',
         memoOtp: d.memoOtp || matched?.memoOtp || '',
-        totalBill: d.totalBill || matched?.totalBill || 0,
-        advance: d.advance || matched?.advance || 0,
+        totalBill: d.totalBill ?? matched?.totalBill ?? 0,
+        advance: d.advance ?? matched?.advance ?? 0,
         orderDueAmount: (d.orderDueAmount !== undefined && d.orderDueAmount !== null) ? d.orderDueAmount : (matched?.dueAmount || 0),
         dueAmount: (d.dueAmount !== undefined && d.dueAmount !== null) ? d.dueAmount : (matched?.dueAmount || 0),
         totalDueAmount: (d.totalDueAmount !== undefined && d.totalDueAmount !== null) ? d.totalDueAmount : (Number(matched?.dueAmount)||0) + (Number(d.charge)||0),
         deliveryDate: d.deliveryDate || matched?.deliveryDate || '',
-        workStatus: matched ? (matched.delivered ? 'ডেলিভারি সম্পন্ন' : (matched.workStatus || 'কাজ চলছে (Processing)')) : (d.workStatus || ''),
+        workStatus: completed ? 'ডেলিভারি সম্পন্ন' : (matched?.workStatus || d.workStatus || 'কাজ চলছে (Processing)'),
         itemsText: d.itemsText || extracted.itemsText,
-        memoPhotos: (Array.isArray(d.memoPhotos) && d.memoPhotos.length) ? d.memoPhotos : extracted.photos
+        memoPhotos: mergedPhotos
       };
     }
 
@@ -3216,7 +3267,8 @@
           const completed = homeDeliveries.filter(d => d.status === 'Completed' && d.deliveryBoy && (d.deliveryBoy.includes(b.phone) || d.deliveryBoy.includes(b.name)));
           const cash = completed.reduce((sum,d)=>sum+(Number(d.cashCollected)||0),0);
           const pendingCash = assigned.reduce((sum,d)=>sum+(Number(d.dueAmount)||0),0);
-          return `<div class="p-3 rounded-xl border bg-indigo-50"><b>${b.name}</b><p class="text-xs text-slate-600">${b.phone}</p><p class="text-sm mt-1">চলমান অর্ডার: <b>${assigned.length}</b> • সম্পন্ন: <b>${completed.length}</b></p><p class="text-sm">জমা নেওয়া ক্যাশ: <b>₹${cash}</b></p><p class="text-sm text-rose-700">এখনও সংগ্রহযোগ্য: <b>₹${pendingCash}</b></p></div>`;
+          const shopDepositDue = completed.filter(d => !d.settlementId).reduce((sum,d)=>sum+(Number(d.cashCollected)||0),0);
+          return `<div class="p-3 rounded-xl border bg-indigo-50"><b>${b.name}</b><p class="text-xs text-slate-600">${b.phone}</p><p class="text-sm mt-1">চলমান অর্ডার: <b>${assigned.length}</b> • সম্পন্ন: <b>${completed.length}</b></p><p class="text-sm">কাস্টমারের কাছ থেকে সংগ্রহ: <b>₹${cash.toFixed(2)}</b></p><p class="text-sm text-rose-700">দোকানে জমা বাকি: <b>₹${shopDepositDue.toFixed(2)}</b></p><p class="text-xs text-slate-600">কাস্টমারের কাছ থেকে আরও সংগ্রহযোগ্য: ₹${pendingCash.toFixed(2)}</p></div>`;
         }).join('') || '<p class="text-xs text-slate-500">ডেলিভারি বয় অ্যাকাউন্ট তৈরি করলে ট্র্যাকিং এখানে দেখা যাবে।</p>';
       }
 
@@ -3600,6 +3652,9 @@
       if (typeof updateHomeDeliveryNotifications === "function") updateHomeDeliveryNotifications();
       if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
       if (activeDeliveryPortalMember) renderDeliveryBoyPortal(activeDeliveryPortalMember);
+      const customerPhone = document.getElementById('custPortalPhone')?.value || '';
+      const customerOtp = document.getElementById('custPortalOtp')?.value || '';
+      if (customerPhone && customerOtp && typeof checkCustomerOrderByOtp === 'function') checkCustomerOrderByOtp();
     }, (err) => {
       console.error("Home delivery Firestore listener failed:", err);
       const badge = document.getElementById("firebase-status-badge");
@@ -3615,51 +3670,56 @@
         const deliverySnap = await tx.get(deliveryRef);
         if (!deliverySnap.exists()) throw new Error('Delivery record not found');
         const delivery = { id: deliverySnap.id, ...deliverySnap.data() };
-        if (String(delivery.deliveryOtp || delivery.memoOtp || '') !== String(enteredOtp || '')) throw new Error('OTP mismatch');
+        if (!delivery.deliveryOtp || String(delivery.deliveryOtp) !== String(enteredOtp || '')) throw new Error('ডেলিভারি OTP সঠিক নয় বা তৈরি হয়নি।');
         if (delivery.dispatchStatus !== 'Out for Delivery') throw new Error('দোকান থেকে Out for Delivery করা হয়নি');
         if (delivery.deliveryBoy && !(delivery.deliveryBoy.includes(member.phone) || delivery.deliveryBoy.includes(member.name))) {
           throw new Error('এই ডেলিভারি আপনার নামে নির্ধারিত নয়');
         }
         if (delivery.status !== 'Accepted') throw new Error('ডেলিভারি Accepted অবস্থায় নেই');
         const orderRef = delivery.orderId ? doc(db, 'erp_orders', delivery.orderId) : null;
-        let remainingDue = Math.max(0, Number(delivery.dueAmount) || 0);
+        const totalDeliveryDue = Math.max(0, Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0);
+        const paid = Number(collectedAmount);
+        if (!Number.isFinite(paid) || paid < 0) throw new Error('সংগৃহীত টাকার পরিমাণ সঠিক নয়');
+        if (paid > totalDeliveryDue + 0.009) throw new Error(`সংগৃহীত টাকা মোট বকেয়া ₹${totalDeliveryDue.toFixed(2)}-এর বেশি হতে পারবে না`);
+        let remainingDue = Math.max(0, totalDeliveryDue - paid);
         let customerName = delivery.name || '';
         let appliedToOrder = 0;
+        let remainingOrderDue = Math.max(0, (Number(delivery.orderDueAmount ?? delivery.dueAmount) || 0) - paid);
         if (orderRef) {
           const orderSnap = await tx.get(orderRef);
           if (!orderSnap.exists()) throw new Error('মূল অর্ডার পাওয়া যায়নি');
           const order = orderSnap.data();
           const currentOrderDue = Math.max(0, Number(order.dueAmount) || 0);
-          const totalDeliveryDue = Math.max(0, Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0);
-          if (collectedAmount > totalDeliveryDue) throw new Error('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি');
-          appliedToOrder = Math.min(collectedAmount, currentOrderDue);
-          remainingDue = Math.max(0, totalDeliveryDue - collectedAmount);
+          appliedToOrder = Math.min(paid, currentOrderDue);
+          remainingOrderDue = Math.max(0, currentOrderDue - appliedToOrder);
           customerName = order.custName || customerName;
           tx.update(orderRef, {
             advance: (Number(order.advance) || 0) + appliedToOrder,
-            dueAmount: Math.max(0, currentOrderDue - appliedToOrder),
+            dueAmount: remainingOrderDue,
             delivered: true,
             workStatus: 'ডেলিভারি সম্পন্ন',
-            deliveryCollectedAmount: collectedAmount,
+            deliveryCollectedAmount: paid,
             deliveryCharge: Number(delivery.charge) || 0,
             deliveryCompletedBy: `${member.name} (${member.phone})`,
-            deliveryCompletedAt: serverTimestamp()
+            deliveryCompletedAt: serverTimestamp(),
+            deliveryCompletedAtIso: new Date().toISOString()
           });
-        } else if (collectedAmount > remainingDue) {
-          throw new Error('সংগৃহীত টাকা বকেয়ার চেয়ে বেশি');
         }
         tx.update(deliveryRef, {
           status: 'Completed',
-          cashCollected: collectedAmount,
+          customerStatus: 'Delivery Completed',
+          deliveryCompletedAtIso: new Date().toISOString(),
+          cashCollected: paid,
           collectedAtIso: new Date().toISOString(),
           completedBy: `${member.name} (${member.phone})`,
           updatedAtIso: new Date().toISOString(),
+          orderDueAmount: remainingOrderDue,
           dueAmount: remainingDue
         });
-        return { remainingDue, customerName, orderId: delivery.orderId || '', appliedToOrder };
+        return { remainingDue, remainingOrderDue, customerName, orderId: delivery.orderId || '', appliedToOrder };
       });
       if (result.appliedToOrder > 0 && result.orderId && typeof recordCustomerDuePaymentLog === 'function') {
-        recordCustomerDuePaymentLog(result.orderId, result.customerName, result.appliedToOrder, result.remainingDue);
+        recordCustomerDuePaymentLog(result.orderId, result.customerName, result.appliedToOrder, result.remainingOrderDue ?? result.remainingDue);
       }
       return true;
     };
@@ -3751,24 +3811,51 @@
       const ids = String(idsText || '').split('|').filter(Boolean);
       const rows = group.rows.filter(d => ids.includes(d.id));
       const expected = rows.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
+      if (!rows.length) return alert('এই ডেলিভারি বয়ের কোনো বকেয়া কালেকশন পাওয়া যায়নি।');
       if (!Number.isFinite(actual) || actual < 0) return alert('প্রকৃত জমার টাকা সঠিকভাবে লিখুন।');
-      if (Math.abs(actual - expected) > 0.009 && !confirm(`প্রত্যাশিত ₹${expected.toFixed(2)}, প্রকৃত জমা ₹${actual.toFixed(2)}। পার্থক্যসহ সেটেলমেন্ট সংরক্ষণ করবেন?`)) return;
+      if (Math.abs(actual - expected) > 0.009 && !confirm(`প্রত্যাশিত ₹${expected.toFixed(2)}, প্রকৃত জমা ₹${actual.toFixed(2)}। পার্থক্যটি হিসাবের খাতায় রেখে কালেকশন ক্লিয়ার করবেন?`)) return;
       try {
         const settlementId = 'ds_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
-        const payload = {id:settlementId, deliveryBoy:group.boy, deliveryIds:rows.map(d=>d.id), deliveryCount:rows.length, expectedCash:expected, actualCash:actual, difference:actual-expected, settledAtIso:new Date().toISOString(), settledBy:'Shop Admin'};
-        await setDoc(doc(deliverySettlementCol, settlementId), payload);
-        for (const d of rows) {
-          const updated = {...d, settlementId, settlementActualCash:actual, settlementAtIso:payload.settledAtIso, updatedAtIso:payload.settledAtIso};
-          await setDoc(doc(homeDeliveryCol, d.id), updated, {merge:true});
-        }
-        homeDeliveries = homeDeliveries.map(d => ids.includes(d.id) ? {...d, settlementId, settlementAtIso:payload.settledAtIso} : d);
+        const settledAtIso = new Date().toISOString();
+        const settlementRef = doc(deliverySettlementCol, settlementId);
+        const deliveryRefs = rows.map(d => doc(homeDeliveryCol, d.id));
+        await runTransaction(db, async (tx) => {
+          const freshRows = [];
+          for (const ref of deliveryRefs) {
+            const snap = await tx.get(ref);
+            if (!snap.exists()) throw new Error('একটি ডেলিভারি রেকর্ড আর পাওয়া যাচ্ছে না। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।');
+            const data = {id:snap.id, ...snap.data()};
+            if (data.status !== 'Completed' || data.settlementId) throw new Error('একটি ডেলিভারি ইতিমধ্যে সেটেল হয়েছে বা Completed নয়। পেজ রিফ্রেশ করুন।');
+            freshRows.push(data);
+          }
+          const freshExpected = freshRows.reduce((sum,d)=>sum+(Number(d.cashCollected)||0),0);
+          tx.set(settlementRef, {
+            id:settlementId, deliveryBoy:group.boy, deliveryIds:freshRows.map(d=>d.id),
+            deliveryCount:freshRows.length, expectedCash:freshExpected, actualCash:actual,
+            difference:actual-freshExpected, settledAtIso, settledBy:'Shop Admin',
+            collectionOutstanding:0, status:'Settled'
+          });
+          freshRows.forEach((d, i) => tx.update(deliveryRefs[i], {
+            settlementId, settlementActualCash:actual, settlementAtIso:settledAtIso,
+            shopCashSettled:true, shopCashOutstanding:0, updatedAtIso:settledAtIso
+          }));
+        });
+        homeDeliveries = homeDeliveries.map(d => ids.includes(d.id) ? {
+          ...d, settlementId, settlementActualCash:actual, settlementAtIso,
+          shopCashSettled:true, shopCashOutstanding:0
+        } : d);
         localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
         renderDeliveryCashSettlement();
         renderHomeDeliveries();
-        alert(`সেটেলমেন্ট সংরক্ষিত। প্রত্যাশিত ₹${expected.toFixed(2)}, জমা ₹${actual.toFixed(2)}।`);
+        const difference = actual - expected;
+        alert(`✅ ${group.boy}-এর ক্যাশ কালেকশন জমা সম্পন্ন।
+প্রত্যাশিত: ₹${expected.toFixed(2)}
+দোকানে জমা: ₹${actual.toFixed(2)}
+দোকানে জমা বাকি: ₹0.00
+${Math.abs(difference)>0.009 ? `হিসাবের পার্থক্য: ₹${difference.toFixed(2)} (রেকর্ডে সংরক্ষিত)` : 'হিসাব সম্পূর্ণ মিলেছে।'}`);
       } catch(err) {
-        console.error(err);
-        alert('সেটেলমেন্ট সংরক্ষণ হয়নি। Firebase Rules-এ erp_delivery_settlements read/write অনুমতি পরীক্ষা করুন।');
+        console.error('Delivery cash settlement failed:', err);
+        alert('সেটেলমেন্ট সংরক্ষণ হয়নি: ' + (err?.message || 'Firebase error') + '\nFirebase Rules-এ erp_delivery_settlements এবং erp_home_deliveries read/write অনুমতি পরীক্ষা করুন।');
       }
     };
 
@@ -3811,6 +3898,9 @@
       if (typeof renderDateWiseHistory === "function") renderDateWiseHistory();
       if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
       if (activeDeliveryPortalMember) renderDeliveryBoyPortal(activeDeliveryPortalMember);
+      const customerPhone = document.getElementById('custPortalPhone')?.value || '';
+      const customerOtp = document.getElementById('custPortalOtp')?.value || '';
+      if (customerPhone && customerOtp && typeof checkCustomerOrderByOtp === 'function') checkCustomerOrderByOtp();
 
       const mode = new URLSearchParams(window.location.search).get("portal");
       const phoneParam = new URLSearchParams(window.location.search).get("phone");
