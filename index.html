@@ -181,6 +181,7 @@
           <button type="button" onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg bg-indigo-800 font-semibold transition">📊 ড্যাশবোর্ড ও লাইভ সামারি</button>
           <button type="button" onclick="switchTab('new-order')" id="nav-new-order" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition">✂️ নতুন অর্ডার ও মাপ</button>
           <button type="button" onclick="switchTab('orders-list')" id="nav-orders-list" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition">📋 অর্ডার, মেমো ও WhatsApp</button>
+          <button type="button" onclick="switchTab('customer-directory')" id="nav-customer-directory" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition">👤 কাস্টমার তালিকা ও ম্যানেজমেন্ট</button>
           <button type="button" onclick="openNext7DaysDeliveries()" id="nav-upcoming-7days" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition flex items-center justify-between">
             <span>📅 আগামী ৭ দিনের ডেলিভারি</span>
             <span id="sidebar-7d-badge" class="bg-amber-400 text-slate-950 text-[10px] px-2 py-0.5 rounded-full font-bold">0</span>
@@ -237,6 +238,7 @@
         <button type="button" onclick="switchTab('dashboard')" class="px-3 py-1.5 rounded-lg bg-indigo-800 whitespace-nowrap font-semibold">📊 ড্যাশবোর্ড</button>
         <button type="button" onclick="switchTab('new-order')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">✂️ নতুন অর্ডার</button>
         <button type="button" onclick="switchTab('orders-list')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📋 মেমো ও WhatsApp</button>
+        <button type="button" onclick="switchTab('customer-directory')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">👤 কাস্টমার তালিকা</button>
         <button type="button" onclick="openNext7DaysDeliveries()" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📅 ৭ দিনের ডেলিভারি</button>
         <button type="button" onclick="switchTab('customer-photo-measurements')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📏 মাপ ছবি সহ</button>
         <button type="button" onclick="switchTab('shop-delivery')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">🛍️ ডেলিভারি ও OTP</button>
@@ -495,6 +497,24 @@
           </div>
         </section>
 
+        <!-- CUSTOMER DIRECTORY MANAGEMENT -->
+        <section id="tab-customer-directory" class="erp-tab hidden space-y-6">
+          <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+              <div>
+                <h3 class="text-lg font-bold text-slate-800">👤 কাস্টমার তালিকা ও ম্যানেজমেন্ট</h3>
+                <p class="text-xs text-slate-500">সেভ করা কাস্টমারের নাম, ফোন ও ঠিকানা দেখুন, ফোন নম্বর সংশোধন বা কাস্টমার ডিরেক্টরি থেকে মুছুন। পুরোনো অর্ডার/হিসাব মুছে যাবে না।</p>
+              </div>
+              <div class="rounded-xl bg-indigo-50 border border-indigo-200 px-4 py-3 text-center min-w-32">
+                <div class="text-xs font-bold text-indigo-700">মোট কাস্টমার</div>
+                <div id="customer-directory-total" class="text-2xl font-extrabold text-indigo-950">0</div>
+              </div>
+            </div>
+            <input id="customer-directory-manage-search" type="search" oninput="renderCustomerDirectoryManager()" placeholder="নাম বা ফোন নম্বর দিয়ে খুঁজুন..." class="w-full border rounded-lg px-3 py-2 text-sm">
+            <div id="customer-directory-manager-list" class="space-y-2"></div>
+          </div>
+        </section>
+
         <!-- 3. ORDERS LIST & STATUS / READY WHATSAPP + UPCOMING 7 DAYS -->
         <section id="tab-orders-list" class="erp-tab hidden space-y-6">
           <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
@@ -612,12 +632,13 @@
               <input type="text" id="kLedgerName" placeholder="কারিগরের নাম *" class="border rounded-lg px-3 py-2 text-sm bg-white" required />
               <input type="tel" id="kLedgerPhone" placeholder="ফোন নম্বর *" class="border rounded-lg px-3 py-2 text-sm bg-white" required />
               <input type="text" id="kLedgerWork" placeholder="কাজ / কাঁচামালের বিবরণ" class="border rounded-lg px-3 py-2 text-sm bg-white" />
+              <input type="number" id="kLedgerDue" placeholder="মোট কাজের টাকা (₹) *" min="0" oninput="previewKarigarLedgerDue()" class="border rounded-lg px-3 py-2 text-sm bg-white" required />
               <input type="number" id="kLedgerPaid" placeholder="জমা / দেওয়া টাকা (₹)" min="0" class="border rounded-lg px-3 py-2 text-sm bg-white" />
-              <input type="number" id="kLedgerDue" placeholder="বকেয়া মজুরি / ডিউ (₹) *" min="0" class="border rounded-lg px-3 py-2 text-sm bg-white" required />
               <button type="submit" class="bg-indigo-700 hover:bg-indigo-800 text-white font-bold rounded-lg px-4 py-2 text-sm">
                 + সেভ ও যুক্ত করুন
               </button>
             </form>
+            <p id="kLedgerDuePreview" class="text-xs font-bold text-indigo-900 bg-indigo-50 rounded-lg px-3 py-2">হিসাব: মোট কাজ ₹০ − জমা ₹০ = বাকি ₹০</p>
 
             <!-- Raw Material Purchase Calculator for Karigar -->
             <div class="p-4 rounded-xl bg-purple-50 border border-purple-200 space-y-3">
@@ -662,12 +683,14 @@
               <input type="text" id="sLedgerName" placeholder="সাপ্লায়ারের নাম *" class="border rounded-lg px-3 py-2 text-sm bg-white" required />
               <input type="tel" id="sLedgerPhone" placeholder="ফোন নম্বর *" class="border rounded-lg px-3 py-2 text-sm bg-white" required />
               <input type="text" id="sLedgerItems" placeholder="কাঁচামাল / বিবরণ" class="border rounded-lg px-3 py-2 text-sm bg-white" />
+              <input type="number" id="sLedgerDue" placeholder="মোট বিল / কেনাকাটার টাকা (₹) *" min="0" oninput="previewSupplierLedgerDue()" class="border rounded-lg px-3 py-2 text-sm bg-white" required />
               <input type="number" id="sLedgerPaid" placeholder="জমা / দেওয়া টাকা (₹)" min="0" class="border rounded-lg px-3 py-2 text-sm bg-white" />
-              <input type="number" id="sLedgerDue" placeholder="বকেয়া বিল / ডিউ (₹) *" min="0" class="border rounded-lg px-3 py-2 text-sm bg-white" required />
+              <label class="text-xs flex items-center gap-2 text-emerald-800"><input type="checkbox" id="sLedgerWhatsApp" checked> WhatsApp মেসেজ পাঠাবো</label>
               <button type="submit" class="bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg px-4 py-2 text-sm">
                 + সেভ ও যুক্ত করুন
               </button>
             </form>
+            <p id="sLedgerDuePreview" class="text-xs font-bold text-purple-900 bg-purple-50 rounded-lg px-3 py-2">হিসাব: মোট বিল ₹০ − জমা ₹০ = বাকি ₹০</p>
 
             <!-- Raw Material Purchase Calculator for Supplier -->
             <div class="p-4 rounded-xl bg-indigo-50 border border-indigo-200 space-y-3">
@@ -677,6 +700,7 @@
                 <input type="text" id="sMatDesc" placeholder="কাঁচামাল (যেমন: ব্লাউজ পিস, ফলস)" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="number" id="sMatTotalOut" oninput="previewSupplierMatDue()" placeholder="মোট টাকা বের হয়েছে (₹)" min="0" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="number" id="sMatPaidNow" oninput="previewSupplierMatDue()" placeholder="জমা কত দিলাম (₹)" min="0" class="border rounded-lg px-3 py-2 text-sm bg-white">
+                <label class="text-xs flex items-center gap-2 text-emerald-800"><input type="checkbox" id="sMatWhatsApp" checked> WhatsApp মেসেজ পাঠাবো</label>
                 <button type="button" onclick="saveSupplierRawMaterial()" class="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-4 py-2 rounded-lg text-sm">
                   কাঁচামাল সেভ করুন
                 </button>
@@ -688,6 +712,7 @@
               <span class="text-sm font-bold text-emerald-950">নাম ও ফোন নম্বর দিয়ে সাপ্লায়ার বকেয়া পরিশোধ:</span>
               <select id="paySupplierSelect" class="border rounded-lg px-3 py-2 text-sm bg-white flex-1 min-w-[220px]"></select>
               <input type="number" id="paySupplierAmt" placeholder="পরিশোধের টাকা (₹)" min="1" class="border rounded-lg px-3 py-2 text-sm bg-white w-40" />
+              <label class="text-xs flex items-center gap-2 text-emerald-800"><input type="checkbox" id="paySupplierWhatsApp" checked> WhatsApp মেসেজ পাঠাবো</label>
               <button type="button" onclick="settleSupplierBySelect()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-sm">
                 বকেয়া পরিশোধ করুন
               </button>
@@ -718,10 +743,20 @@
             </div>
 
             <div id="delivery-boy-tracking" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            <div class="flex flex-wrap items-center gap-2 rounded-xl border bg-slate-50 p-3">
+              <label for="hd-history-date" class="text-sm font-bold text-slate-700">📅 তারিখ অনুযায়ী হোম ডেলিভারি হিস্ট্রি:</label>
+              <input type="date" id="hd-history-date" onchange="renderHomeDeliveries()" class="border rounded-lg px-3 py-2 text-sm bg-white">
+              <button type="button" onclick="document.getElementById('hd-history-date').value='';renderHomeDeliveries()" class="bg-slate-700 hover:bg-slate-800 text-white rounded-lg px-3 py-2 text-xs font-bold">সব তারিখ দেখুন</button>
+            </div>
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
               <h4 class="font-bold text-emerald-950">💰 ডেলিভারি বয়ের ক্যাশ জমা ও হিসাব মিলানো</h4>
               <p class="text-xs text-slate-700">সম্পন্ন ডেলিভারির সংগ্রহ করা টাকা দোকানে বুঝে নিয়ে প্রকৃত জমার পরিমাণ লিখে হিসাব মিলান।</p>
               <div id="delivery-cash-settlement" class="space-y-2"></div>
+            </div>
+            <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-3 space-y-2">
+              <h4 class="font-bold text-indigo-950">🛵 ডেলিভারি বয়ের পারিশ্রমিক ও পেমেন্ট খাতা</h4>
+              <p class="text-xs text-slate-700">প্রতি পিসের চার্জ স্টাফ ও পারমিশন কন্ট্রোল থেকে সেট করুন। এখানে সম্পন্ন ডেলিভারির সংখ্যা, মোট পারিশ্রমিক, আগে দেওয়া টাকা, বাকি টাকা দেখুন এবং পরিশোধ সেভ করুন।</p>
+              <div id="delivery-boy-payments" class="space-y-3"></div>
             </div>
             <div id="home-delivery-list" class="space-y-4 text-sm"></div>
           </div>
@@ -739,23 +774,23 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200">
+              <div class="p-4 rounded-2xl bg-indigo-50 border-2 border-indigo-300 shadow-sm hover:shadow-md transition">
                 <p class="text-xs font-bold text-indigo-700">মোট অর্ডার বিল</p>
                 <p id="rep-total-bill" class="text-2xl font-bold text-indigo-950 mt-1">₹ ০</p>
               </div>
-              <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+              <div class="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-300 shadow-sm hover:shadow-md transition">
                 <p class="text-xs font-bold text-emerald-700">মোট কালেকশন (অগ্রিম + বকেয়া জমা)</p>
                 <p id="rep-total-collected" class="text-2xl font-bold text-emerald-950 mt-1">₹ ০</p>
               </div>
-              <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+              <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-sm hover:shadow-md transition">
                 <p class="text-xs font-bold text-amber-700">মোট কাস্টমার বকেয়া</p>
                 <p id="rep-customer-due" class="text-2xl font-bold text-amber-950 mt-1">₹ ০</p>
               </div>
-              <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200">
+              <div class="p-4 rounded-2xl bg-rose-50 border-2 border-rose-300 shadow-sm hover:shadow-md transition">
                 <p class="text-xs font-bold text-rose-700">মোট কারিগর খরচ (পরিশোধিত + বকেয়া)</p>
                 <p id="rep-karigar-cost" class="text-2xl font-bold text-rose-950 mt-1">₹ ০</p>
               </div>
-              <div class="p-4 rounded-2xl bg-purple-50 border border-purple-200">
+              <div class="p-4 rounded-2xl bg-purple-50 border-2 border-purple-300 shadow-sm hover:shadow-md transition">
                 <p class="text-xs font-bold text-purple-700">মোট কাঁচামাল / সাপ্লায়ার খরচ</p>
                 <p id="rep-supplier-cost" class="text-2xl font-bold text-purple-950 mt-1">₹ ০</p>
               </div>
@@ -830,6 +865,10 @@
                   <option value="ডেলিভারি বয়">ডেলিভারি বয়</option>
                   <option value="দোকানের স্টাফ">দোকানের স্টাফ</option>
                 </select>
+                <label class="text-xs font-bold text-indigo-900 sm:col-span-2 md:col-span-2">🛵 প্রতি পিস ডেলিভারি পারিশ্রমিক (₹)
+                  <input type="number" id="staff-delivery-rate" min="0" step="0.01" value="0" placeholder="যেমন: ২০" class="w-full border-2 border-indigo-300 rounded-lg px-3 py-2 mt-1 text-sm bg-white">
+                  <span class="block font-normal text-slate-500 mt-1">শুধু ডেলিভারি বয়ের জন্য প্রযোজ্য।</span>
+                </label>
               </div>
 
               <div class="border-t pt-3">
@@ -976,6 +1015,7 @@
       'dashboard': '📊 বিজনেস ড্যাশবোর্ড ও লাইভ সামারি',
       'new-order': '✂️ নতুন অর্ডার ও মাপ',
       'orders-list': '📋 অর্ডার, মেমো, স্ট্যাটাস ও WhatsApp',
+      'customer-directory': '👤 কাস্টমার তালিকা ও ম্যানেজমেন্ট',
       'customer-photo-measurements': '📏🖼️ কাস্টমার মাপ ছবি সহ',
       'shop-delivery': '🛍️ দোকান ডেলিভারি ও OTP',
       'dues-ledger': '💰 বকেয়া পেমেন্ট খাতা',
@@ -1141,6 +1181,11 @@
         customerDirectory.unshift({ name: cleanName, phone: cleanPhone, address: cleanAddr });
       }
       localStorage.setItem('nlt_cust_dir_v7', JSON.stringify(customerDirectory));
+      // Keep the customer directory shared across desktop and mobile devices.
+      if (typeof window.__syncCustomerDirectoryToFirebase === 'function') {
+        window.__syncCustomerDirectoryToFirebase({ name: cleanName, phone: cleanPhone, address: cleanAddr });
+      }
+      if (typeof filterCustomerSuggestions === 'function') filterCustomerSuggestions();
     }
 
     function filterCustomerSuggestions() {
@@ -1179,6 +1224,73 @@
       if (addrInp) addrInp.value = c.address || '';
       document.getElementById('customer-directory-search').value = `${c.name} (${c.phone})`;
       document.getElementById('customer-suggestion-dropdown').classList.add('hidden');
+    }
+
+    function customerTextSafe(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    function renderCustomerDirectoryManager() {
+      const totalEl = document.getElementById('customer-directory-total');
+      const listEl = document.getElementById('customer-directory-manager-list');
+      if (!totalEl || !listEl) return;
+      const unique = new Map();
+      (customerDirectory || []).forEach(c => {
+        const key = normalizePhoneKey(c.phone) || String(c.name || '').trim().toLowerCase();
+        if (key) unique.set(key, { ...unique.get(key), ...c });
+      });
+      const rows = Array.from(unique.values()).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+      totalEl.textContent = String(rows.length);
+      const q = (document.getElementById('customer-directory-manage-search')?.value || '').trim().toLowerCase();
+      const filtered = rows.filter(c => !q || String(c.name||'').toLowerCase().includes(q) || String(c.phone||'').toLowerCase().includes(q));
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="p-5 text-center text-sm text-slate-400">কোনো কাস্টমার পাওয়া যায়নি।</div>';
+        return;
+      }
+      listEl.innerHTML = filtered.map((c) => {
+        const key = normalizePhoneKey(c.phone) || String(c.name||'').toLowerCase();
+        const idx = rows.findIndex(x => (normalizePhoneKey(x.phone) || String(x.name||'').toLowerCase()) === key);
+        return `<div class="border rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0"><div class="font-bold text-slate-800">${customerTextSafe(c.name || 'নাম নেই')}</div><div class="text-sm text-indigo-700">📞 ${customerTextSafe(c.phone || '-')}</div><div class="text-xs text-slate-500">${customerTextSafe(c.address || '')}</div></div>
+          <div class="flex gap-2 shrink-0"><button type="button" onclick="editDirectoryCustomer(${idx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-3 py-2 rounded-lg text-xs font-bold">✏️ এডিট</button><button type="button" onclick="deleteDirectoryCustomer(${idx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-3 py-2 rounded-lg text-xs font-bold">🗑️ ডিলিট</button></div>
+        </div>`;
+      }).join('');
+      window.__customerDirectoryManagerRows = rows;
+    }
+
+    async function editDirectoryCustomer(index) {
+      const c = (window.__customerDirectoryManagerRows || [])[index];
+      if (!c) return;
+      const name = prompt('কাস্টমারের নাম:', c.name || '');
+      if (name === null) return;
+      const phone = prompt('কাস্টমারের মোবাইল নম্বর:', c.phone || '');
+      if (phone === null) return;
+      const address = prompt('কাস্টমারের ঠিকানা:', c.address || '');
+      if (address === null) return;
+      if (!String(name).trim() || !normalizePhoneKey(phone)) return alert('সঠিক কাস্টমারের নাম ও ফোন নম্বর দিন।');
+      try {
+        if (typeof window.__updateCustomerDirectoryInFirebase === 'function') await window.__updateCustomerDirectoryInFirebase(c, { name: String(name).trim(), phone: String(phone).trim(), address: String(address).trim() });
+        const oldKey = normalizePhoneKey(c.phone);
+        customerDirectory = customerDirectory.filter(x => normalizePhoneKey(x.phone) !== oldKey);
+        customerDirectory.unshift({ name: String(name).trim(), phone: String(phone).trim(), address: String(address).trim() });
+        localStorage.setItem('nlt_cust_dir_v7', JSON.stringify(customerDirectory));
+        renderCustomerDirectoryManager();
+        alert('✅ কাস্টমারের তথ্য আপডেট হয়েছে। পুরোনো অর্ডারের তথ্য অপরিবর্তিত থাকবে।');
+      } catch (e) { console.error(e); alert('কাস্টমার আপডেট হয়নি। Firebase Rules/নেটওয়ার্ক পরীক্ষা করুন।'); }
+    }
+
+    async function deleteDirectoryCustomer(index) {
+      const c = (window.__customerDirectoryManagerRows || [])[index];
+      if (!c) return;
+      if (!confirm(`${c.name || 'এই কাস্টমার'}-কে কাস্টমার তালিকা থেকে মুছবেন? পুরোনো অর্ডার ও হিসাব মুছবে না।`)) return;
+      try {
+        if (typeof window.__deleteCustomerDirectoryFromFirebase === 'function') await window.__deleteCustomerDirectoryFromFirebase(c);
+        const key = normalizePhoneKey(c.phone);
+        customerDirectory = customerDirectory.filter(x => normalizePhoneKey(x.phone) !== key);
+        localStorage.setItem('nlt_cust_dir_v7', JSON.stringify(customerDirectory));
+        renderCustomerDirectoryManager();
+        alert('✅ কাস্টমার তালিকা থেকে মুছে দেওয়া হয়েছে। পুরোনো অর্ডার সংরক্ষিত আছে।');
+      } catch (e) { console.error(e); alert('কাস্টমার ডিলিট হয়নি। Firebase Rules/নেটওয়ার্ক পরীক্ষা করুন।'); }
     }
 
     function getPortalMode() {
@@ -1617,8 +1729,9 @@
       if (tabId === 'portal-links') renderPortalLinks();
       if (tabId === 'shop-delivery' && typeof renderShopDelivery === 'function') renderShopDelivery();
       if (tabId === 'orders-list' && typeof renderOrdersList === 'function') renderOrdersList();
+      if (tabId === 'customer-directory') renderCustomerDirectoryManager();
       if (tabId === 'customer-photo-measurements') renderPhotoMeasurements();
-      if (tabId === 'home-delivery') renderHomeDeliveries();
+      if (tabId === 'home-delivery') { renderHomeDeliveries(); if (typeof renderDeliveryBoyPayments === 'function') renderDeliveryBoyPayments(); }
       if (tabId === 'dues-ledger' && typeof populateDueSelect === 'function') {
         populateDueSelect();
         renderCustomerDueHistory();
@@ -2344,12 +2457,13 @@
       const username = (document.getElementById('staff-username')?.value || '').trim() || phone;
       const password = document.getElementById('staff-password').value.trim();
       const role = document.getElementById('staff-role').value;
+      const deliveryRatePerPiece = role === 'ডেলিভারি বয়' ? Math.max(0, Number(document.getElementById('staff-delivery-rate').value) || 0) : 0;
       const permissions = Array.from(document.querySelectorAll('.perm-chk:checked')).map(c => c.value);
 
       let savedObj;
       if (editId) {
         const existing = portalMembers.find(m => m.id === editId) || { active: true };
-        savedObj = { ...existing, id: editId, name, username, phone, password, role, permissions };
+        savedObj = { ...existing, id: editId, name, username, phone, password, role, permissions, deliveryRatePerPiece };
         portalMembers = portalMembers.map(m => m.id === editId ? savedObj : m);
         document.getElementById('editMemberId').value = '';
         document.getElementById('saveMemberBtn').innerText = 'অ্যাকাউন্ট ও পারমিশন সেভ করুন';
@@ -2362,6 +2476,7 @@
           password,
           role,
           permissions,
+          deliveryRatePerPiece,
           active: true
         };
         portalMembers.unshift(savedObj);
@@ -2372,6 +2487,7 @@
         window.__syncMemberToFirebase(savedObj);
       }
       e.target.reset();
+      document.getElementById('staff-delivery-rate').value = '0';
       renderPortalMembers();
       renderHomeDeliveries();
       alert('✅ অ্যাকাউন্ট ও পারমিশন সেভ হয়েছে!');
@@ -2386,6 +2502,7 @@
       document.getElementById('staff-phone').value = m.phone;
       document.getElementById('staff-password').value = m.password;
       document.getElementById('staff-role').value = m.role;
+      document.getElementById('staff-delivery-rate').value = Number(m.deliveryRatePerPiece || 0);
       const perms = m.permissions || [];
       document.querySelectorAll('.perm-chk').forEach(chk => {
         chk.checked = perms.includes(chk.value);
@@ -2447,6 +2564,7 @@
               <div>
                 <h4 class="font-bold text-slate-800">${m.name}</h4>
                 <p class="text-xs text-slate-500">আইডি: ${m.username || m.phone} • 📞 ${m.phone} • ${m.role}</p>
+                ${m.role === 'ডেলিভারি বয়' ? `<p class="text-sm font-bold text-indigo-800 mt-1">প্রতি পিস পারিশ্রমিক: ₹${Number(m.deliveryRatePerPiece || 0).toFixed(2)}</p>` : ''}
                 <p class="text-xs text-indigo-800 mt-0.5">পাসওয়ার্ড: <b>${m.password}</b></p>
               </div>
               <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${m.active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
@@ -2508,20 +2626,39 @@
       localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
     }
 
+    function previewKarigarLedgerDue() {
+      const total = Number(document.getElementById('kLedgerDue').value) || 0;
+      const paid = Number(document.getElementById('kLedgerPaid').value) || 0;
+      const due = Math.max(0, total - paid);
+      const el = document.getElementById('kLedgerDuePreview');
+      if (el) el.textContent = `হিসাব: মোট কাজ ₹${total} − জমা ₹${paid} = বাকি ₹${due}`;
+    }
+    document.getElementById('kLedgerPaid').addEventListener('input', previewKarigarLedgerDue);
+
     document.getElementById('karigarLedgerForm').addEventListener('submit', (e) => {
       e.preventDefault();
+      const totalWork = Number(document.getElementById('kLedgerDue').value) || 0;
+      const paidNow = Number(document.getElementById('kLedgerPaid').value) || 0;
+      if (paidNow > totalWork) return alert('জমা টাকা মোট কাজের টাকার চেয়ে বেশি হতে পারে না।');
       mergeOrAddKarigarRecord(
         document.getElementById('kLedgerName').value.trim(),
         document.getElementById('kLedgerPhone').value.trim(),
         document.getElementById('kLedgerWork').value.trim(),
-        Number(document.getElementById('kLedgerPaid').value) || 0,
-        Number(document.getElementById('kLedgerDue').value) || 0,
+        paidNow,
+        Math.max(0, totalWork - paidNow),
         new Date().toISOString().slice(0, 10)
       );
+      const kName = document.getElementById('kLedgerName').value.trim();
+      const kPhone = document.getElementById('kLedgerPhone').value.trim();
+      const kWork = document.getElementById('kLedgerWork').value.trim();
+      const kDue = Math.max(0, totalWork - paidNow);
       e.target.reset();
       renderKarigarLedger();
       recalculateAllReports();
       renderDateWiseHistory();
+      if (typeof window.__openWhatsAppDirect === 'function' && kPhone) {
+        window.__openWhatsAppDirect(kPhone, `*${erpConfig.shopName}*\nকারিগর: *${kName}*\nকাজ: ${kWork || '-'}\nমোট কাজের টাকা: ₹${totalWork}\nএখন জমা: ₹${paidNow}\nআগেরসহ বাকি হিসাব: ₹${kDue}\nহিসাবটি দেখে নেবেন।`);
+      }
     });
 
     function previewKarigarMatDue() {
@@ -2558,6 +2695,8 @@
       const amt = Number(document.getElementById('payKarigarAmt').value) || 0;
       if (!id || amt <= 0) return alert('কারিগর ও পরিশোধের টাকা দিন।');
       const dNow = new Date().toISOString().slice(0, 10);
+      const paidKarigar = karigarRecords.find(k => k.id === id);
+      const karigarPaidNow = Math.min(Number(paidKarigar?.due || 0), amt);
       karigarRecords = karigarRecords.map(k => {
         if (k.id !== id) return k;
         const actualPay = Math.min(Number(k.due || 0), amt);
@@ -2567,6 +2706,7 @@
       });
       localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
       document.getElementById('payKarigarAmt').value = '';
+      if (paidKarigar && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(paidKarigar.phone, `*${erpConfig.shopName}*\nকারিগর: *${paidKarigar.name}*\nআজ কাজ/পুরনো বকেয়া বাবদ পরিশোধ: ₹${karigarPaidNow}\nপরিশোধের পর বাকি: ₹${Math.max(0,(Number(paidKarigar.due)||0)-karigarPaidNow)}\nধন্যবাদ।`);
       renderKarigarLedger();
       recalculateAllReports();
       renderDateWiseHistory();
@@ -2686,16 +2826,26 @@
       localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
     }
 
+    function previewSupplierLedgerDue() {
+      const total = Number(document.getElementById('sLedgerDue').value) || 0;
+      const paid = Number(document.getElementById('sLedgerPaid').value) || 0;
+      const due = Math.max(0, total - paid);
+      const el = document.getElementById('sLedgerDuePreview');
+      if (el) el.textContent = `হিসাব: মোট বিল ₹${total} − জমা ₹${paid} = বাকি ₹${due}`;
+    }
+    document.getElementById('sLedgerPaid').addEventListener('input', previewSupplierLedgerDue);
+
     document.getElementById('supplierLedgerForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      mergeOrAddSupplierRecord(
-        document.getElementById('sLedgerName').value.trim(),
-        document.getElementById('sLedgerPhone').value.trim(),
-        document.getElementById('sLedgerItems').value.trim(),
-        Number(document.getElementById('sLedgerPaid').value) || 0,
-        Number(document.getElementById('sLedgerDue').value) || 0,
-        new Date().toISOString().slice(0, 10)
-      );
+      const totalBill = Number(document.getElementById('sLedgerDue').value) || 0;
+      const paidNow = Number(document.getElementById('sLedgerPaid').value) || 0;
+      if (paidNow > totalBill) return alert('জমা টাকা মোট বিলের চেয়ে বেশি হতে পারে না।');
+      const supplierName = document.getElementById('sLedgerName').value.trim();
+      const supplierPhone = document.getElementById('sLedgerPhone').value.trim();
+      const supplierItems = document.getElementById('sLedgerItems').value.trim();
+      mergeOrAddSupplierRecord(supplierName, supplierPhone, supplierItems, paidNow, Math.max(0, totalBill - paidNow), new Date().toISOString().slice(0, 10));
+      const sendSupplierMsg = document.getElementById('sLedgerWhatsApp')?.checked;
+      if (sendSupplierMsg && supplierPhone && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(supplierPhone, `*${erpConfig.shopName}*\nসাপ্লায়ার: *${supplierName}*\nমাল/বিবরণ: ${supplierItems || '-'}\nমোট বিল: ₹${totalBill}\nএখন জমা: ₹${paidNow}\nবাকি: ₹${Math.max(0,totalBill-paidNow)}\nধন্যবাদ।`);
       e.target.reset();
       renderSupplierLedger();
       recalculateAllReports();
@@ -2721,6 +2871,7 @@
       const dNow = new Date().toISOString().slice(0, 10);
 
       mergeOrAddSupplierRecord(s.name, s.phone, `${desc} (মোট ₹${outAmt}, জমা ₹${paidAmt}, বাকি ডিউ ₹${remDue})`, paidAmt, remDue, dNow);
+      if (document.getElementById('sMatWhatsApp')?.checked && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(s.phone, `*${erpConfig.shopName}*\nসাপ্লায়ার: *${s.name}*\nমাল কেনা: ${desc}\nমোট: ₹${outAmt}\nজমা: ₹${paidAmt}\nবাকি: ₹${remDue}`);
       document.getElementById('sMatDesc').value = '';
       document.getElementById('sMatTotalOut').value = '';
       document.getElementById('sMatPaidNow').value = '';
@@ -2736,6 +2887,7 @@
       const amt = Number(document.getElementById('paySupplierAmt').value) || 0;
       if (!id || amt <= 0) return alert('সাপ্লায়ার ও পরিশোধের টাকা দিন।');
       const dNow = new Date().toISOString().slice(0, 10);
+      const paidSupplier = supplierRecords.find(s => s.id === id);
       supplierRecords = supplierRecords.map(s => {
         if (s.id !== id) return s;
         const actualPay = Math.min(Number(s.due || 0), amt);
@@ -2745,6 +2897,7 @@
       });
       localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
       document.getElementById('paySupplierAmt').value = '';
+      if (document.getElementById('paySupplierWhatsApp')?.checked && paidSupplier && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(paidSupplier.phone, `*${erpConfig.shopName}*\nসাপ্লায়ার: *${paidSupplier.name}*\nআজ জমা/পরিশোধ: ₹${Math.min(Number(paidSupplier.due)||0,amt)}\nপরিশোধের পর বাকি: ₹${Math.max(0,(Number(paidSupplier.due)||0)-amt)}\nধন্যবাদ।`);
       renderSupplierLedger();
       recalculateAllReports();
       renderDateWiseHistory();
@@ -3304,6 +3457,7 @@
         }
       }
 
+      try { renderDeliveryBoyPayments(); } catch (err) { console.error('Delivery boy payment render failed:', err); }
       const allMembers = [...(portalMembers || [])];
       (window.__erpFirebaseMembers || []).forEach(fm => {
         if (!allMembers.some(m => m.id === fm.id || normalizePhoneKey(m.phone) === normalizePhoneKey(fm.phone))) allMembers.push(fm);
@@ -3313,9 +3467,17 @@
         ? boys.map(b => `<option value="${safe(b.name)} (${safe(b.phone)})">${safe(b.name)} (${safe(b.phone)})</option>`).join('')
         : `<option value="">আগে স্টাফ কন্ট্রোল থেকে ডেলিভারি বয় তৈরি করুন</option>`;
 
-      const rows = Array.isArray(homeDeliveries) ? homeDeliveries : [];
+      const allRows = Array.isArray(homeDeliveries) ? homeDeliveries : [];
+      const selectedHistoryDate = document.getElementById('hd-history-date')?.value || '';
+      const rows = selectedHistoryDate ? allRows.filter(d => {
+        const rawDate = d.createdAtIso || d.requestedAt || d.createdDate || d.date || d.createdAt || d.deliveryDate || '';
+        const dateValue = rawDate && typeof rawDate === 'object' && typeof rawDate.toDate === 'function'
+          ? rawDate.toDate().toISOString().slice(0, 10)
+          : String(rawDate).slice(0, 10);
+        return dateValue === selectedHistoryDate || String(d.deliveryDate || '').slice(0, 10) === selectedHistoryDate;
+      }) : allRows;
       if (!rows.length) {
-        box.innerHTML = `<p class="text-slate-400 text-center py-6 border rounded-xl bg-slate-50">এখনো কোনো হোম ডেলিভারি রিকোয়েস্ট আসেনি। কাস্টমার স্ট্যাটাস পোর্টাল থেকে রিকোয়েস্ট পাঠালে এখানে সমস্ত ডিটেলস ও ছবি দেখাবে।</p>`;
+        box.innerHTML = `<p class="text-slate-400 text-center py-6 border rounded-xl bg-slate-50">এই তারিখে কোনো হোম ডেলিভারি রেকর্ড পাওয়া যায়নি। তারিখ পরিবর্তন করুন অথবা “সব তারিখ দেখুন” চাপুন।</p>`;
         return;
       }
 
@@ -3644,11 +3806,63 @@
     const db = getFirestore(app);
     const ordersCol = collection(db, "erp_orders");
     const membersCol = collection(db, "erp_members");
+    const customerDirectoryCol = collection(db, "erp_customer_directory");
     const homeDeliveryCol = collection(db, "erp_home_deliveries");
     const deliverySettlementCol = collection(db, "erp_delivery_settlements");
     const counterDocRef = doc(db, "erp_counters", "memo_counter");
     // One shared settings document is the source of truth for every device.
     const erpSettingsDocRef = doc(db, "erp_settings", "main");
+
+
+    // Shared customer directory: one record per normalized phone number.
+    window.__syncCustomerDirectoryToFirebase = async function(customer) {
+      const phoneDigits = String(customer?.phone || '').replace(/\D/g, '');
+      if (!phoneDigits) return false;
+      const key = phoneDigits.length > 10 ? phoneDigits.slice(-10) : phoneDigits;
+      await setDoc(doc(customerDirectoryCol, key), {
+        name: String(customer?.name || '').trim(),
+        phone: String(customer?.phone || '').trim(),
+        address: String(customer?.address || '').trim(),
+        updatedAtIso: new Date().toISOString()
+      }, { merge: true });
+      return true;
+    };
+    window.__updateCustomerDirectoryInFirebase = async function(oldCustomer, updatedCustomer) {
+      const getKey = (v) => { const d = String(v?.phone || '').replace(/\D/g, ''); return d.length > 10 ? d.slice(-10) : d; };
+      const oldKey = getKey(oldCustomer), newKey = getKey(updatedCustomer);
+      if (!newKey) throw new Error('Invalid customer phone');
+      await setDoc(doc(customerDirectoryCol, newKey), {
+        name: String(updatedCustomer.name || '').trim(),
+        phone: String(updatedCustomer.phone || '').trim(),
+        address: String(updatedCustomer.address || '').trim(),
+        updatedAtIso: new Date().toISOString()
+      }, { merge: true });
+      if (oldKey && oldKey !== newKey) await deleteDoc(doc(customerDirectoryCol, oldKey));
+      return true;
+    };
+    window.__deleteCustomerDirectoryFromFirebase = async function(customer) {
+      const digits = String(customer?.phone || '').replace(/\D/g, '');
+      const key = digits.length > 10 ? digits.slice(-10) : digits;
+      if (key) await deleteDoc(doc(customerDirectoryCol, key));
+      return true;
+    };
+    onSnapshot(customerDirectoryCol, (snap) => {
+      const remoteCustomers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const merged = new Map();
+      (customerDirectory || []).forEach(c => {
+        const key = String(c.phone || c.id || c.name || '').replace(/\D/g, '') || String(c.name || '').toLowerCase();
+        if (key) merged.set(key, c);
+      });
+      remoteCustomers.forEach(c => {
+        const key = String(c.phone || c.id || c.name || '').replace(/\D/g, '') || String(c.name || '').toLowerCase();
+        if (key) merged.set(key, { ...(merged.get(key) || {}), ...c });
+      });
+      customerDirectory = Array.from(merged.values());
+      localStorage.setItem('nlt_cust_dir_v7', JSON.stringify(customerDirectory));
+      const search = document.getElementById('customer-directory-search');
+      if (search && document.activeElement === search) filterCustomerSuggestions();
+      if (typeof renderCustomerDirectoryManager === 'function') renderCustomerDirectoryManager();
+    }, (err) => console.error('Customer directory Firestore listener failed:', err));
 
     window.__saveErpConfigToFirebase = async function(config) {
       await setDoc(erpSettingsDocRef, {
@@ -3798,6 +4012,114 @@
       return true;
     };
 
+    // Delivery-boy per-piece fee and periodic wage settlement.
+    // Per-piece rates are stored on the staff member (and synced with Firebase).
+    // Payment history remains in this browser's localStorage in this version.
+    function renderDeliveryBoyPayments() {
+      const box = document.getElementById('delivery-boy-payments');
+      if (!box) return;
+      const members = [...(portalMembers || []), ...(window.__erpFirebaseMembers || [])];
+      const unique = new Map();
+      members.filter(m => m && m.role === 'ডেলিভারি বয়' && m.active !== false)
+        .forEach(m => unique.set(normalizePhoneKey(m.phone) || m.id, { ...(unique.get(normalizePhoneKey(m.phone) || m.id) || {}), ...m }));
+      const boys = [...unique.values()];
+      const legacyRates = JSON.parse(localStorage.getItem('nlt_delivery_boy_rates_v1') || '{}');
+      const pays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
+      const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      box.innerHTML = boys.map((b, i) => {
+        const key = normalizePhoneKey(b.phone) || b.id;
+        const rate = Number(b.deliveryRatePerPiece ?? legacyRates[key] ?? 0);
+        const history = pays.filter(x => x.boyKey === key).slice(-5).reverse();
+        return `<div class="bg-white border-2 border-indigo-200 rounded-xl p-3 sm:p-4 space-y-3">
+          <div class="flex flex-wrap justify-between gap-2 items-center">
+            <div><b class="text-base text-slate-900">${esc(b.name)}</b><p class="text-xs text-slate-500">📞 ${esc(b.phone)} • ডেলিভারি বয়</p></div>
+            <span class="rounded-full bg-indigo-100 text-indigo-900 px-3 py-1 text-xs font-bold">প্রতি পিস ₹${rate.toFixed(2)}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <label class="text-xs font-bold">প্রতি পিস পারিশ্রমিক (₹)<input id="db-rate-${i}" type="number" min="0" step="0.01" value="${rate}" class="w-full border-2 border-indigo-300 rounded-lg p-2 mt-1 text-base"></label>
+            <label class="text-xs font-bold">হিসাবের সময়সীমা<select id="db-period-${i}" class="w-full border rounded-lg p-2 mt-1 text-sm"><option value="15">গত ১৫ দিন</option><option value="30" selected>গত ১ মাস (৩০ দিন)</option></select></label>
+            <label class="text-xs font-bold">এখন যে টাকা দেবেন (₹)<input id="db-paid-${i}" type="number" min="0" step="0.01" class="w-full border-2 border-emerald-300 rounded-lg p-2 mt-1 text-base" placeholder="পরিশোধের টাকা"></label>
+          </div>
+          <div id="db-summary-${i}" class="rounded-lg bg-indigo-50 border border-indigo-200 p-3 text-sm font-bold text-indigo-950">হিসাব তৈরি হচ্ছে...</div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="previewDeliveryBoyPay(${i})" class="bg-indigo-700 text-white rounded-lg px-4 py-2.5 text-sm font-bold">হিসাব দেখুন</button>
+            <button type="button" onclick="saveDeliveryBoyPay(${i})" class="bg-emerald-700 text-white rounded-lg px-4 py-2.5 text-sm font-bold">✓ টাকা পরিশোধ ও সেভ করুন</button>
+          </div>
+          <div class="border-t pt-2 text-xs text-slate-600"><b>সাম্প্রতিক পেমেন্ট:</b> ${history.length ? history.map(x=>`${esc(new Date(x.date).toLocaleDateString('bn-IN'))}: ₹${Number(x.amount).toFixed(2)} (${esc(x.periodLabel || '')})`).join(' • ') : 'এখনও কোনো পেমেন্ট দেওয়া হয়নি।'}</div>
+        </div>`;
+      }).join('') || '<div class="rounded-xl border-2 border-dashed border-indigo-300 bg-white p-4 text-sm text-slate-600">এখনও কোনো সক্রিয় ডেলিভারি বয় নেই। প্রথমে <b>স্টাফ ও পারমিশন কন্ট্রোল</b> থেকে ডেলিভারি বয়ের নাম, ফোন নম্বর ও প্রতি পিস পারিশ্রমিক দিয়ে অ্যাকাউন্ট তৈরি করুন। তারপর এখানে তাঁর হিসাব দেখা যাবে।</div>';
+      window.__deliveryBoyPayRows = boys.map(b => ({...b, key: normalizePhoneKey(b.phone) || b.id}));
+      boys.forEach((b,i) => {
+        const r = document.getElementById(`db-rate-${i}`), p = document.getElementById(`db-period-${i}`);
+        if (r) r.addEventListener('input', () => previewDeliveryBoyPay(i));
+        if (p) p.addEventListener('change', () => previewDeliveryBoyPay(i));
+        previewDeliveryBoyPay(i);
+      });
+    }
+
+    window.previewDeliveryBoyPay = function(i) {
+      const b = window.__deliveryBoyPayRows?.[i]; if (!b) return;
+      const rate = Math.max(0, Number(document.getElementById(`db-rate-${i}`)?.value) || 0);
+      const days = Number(document.getElementById(`db-period-${i}`)?.value) || 30;
+      const since = Date.now() - days * 86400000;
+      const matchesBoy = d => {
+        const assigned = String(d.deliveryBoy || d.completedBy || '');
+        const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+        const assignedPhone = assigned.replace(/\D/g, '');
+        return (phone && assignedPhone.includes(phone)) || (b.name && assigned.includes(String(b.name)));
+      };
+      const rows = homeDeliveries.filter(d => String(d.status || '').toLowerCase() === 'completed' && matchesBoy(d) &&
+        new Date(d.collectedAtIso || d.updatedAtIso || d.createdAtIso || 0).getTime() >= since);
+      const count = rows.length, total = count * rate;
+      const paidRows = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]')
+        .filter(x => x.boyKey === b.key && new Date(x.date).getTime() >= since);
+      const already = paidRows.reduce((a,x) => a + (Number(x.amount) || 0), 0);
+      const due = Math.max(0, total - already);
+      const el = document.getElementById(`db-summary-${i}`);
+      if (el) el.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">সম্পন্ন ডেলিভারি</span><b class="text-lg">${count}টি</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">প্রতি পিস চার্জ</span><b class="text-lg">₹${rate.toFixed(2)}</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">মোট পারিশ্রমিক</span><b class="text-lg">₹${total.toFixed(2)}</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">আগে পরিশোধ</span><b class="text-lg">₹${already.toFixed(2)}</b></div>
+      </div><p class="mt-2 text-base text-emerald-800">এখন বাকি পারিশ্রমিক: ₹${due.toFixed(2)}</p><p class="text-[11px] font-normal text-slate-600">হিসাবের সময়: ${days === 15 ? 'গত ১৫ দিন' : 'গত ১ মাস (৩০ দিন)'}</p>`;
+      return {b,rate,days,count,total,already,due};
+    };
+
+    window.saveDeliveryBoyPay = function(i) {
+      const x = window.previewDeliveryBoyPay(i); if (!x) return;
+      const amount = Number(document.getElementById(`db-paid-${i}`)?.value);
+      if (!Number.isFinite(amount) || amount <= 0) return alert('যে টাকা পরিশোধ করবেন, সেই টাকার পরিমাণ লিখুন।');
+      if (amount > x.due + 0.009) return alert(`এখন বাকি পারিশ্রমিক ₹${x.due.toFixed(2)}। এর বেশি দেওয়া যাবে না।`);
+      const member = portalMembers.find(m => (normalizePhoneKey(m.phone) || m.id) === x.b.key);
+      if (member) {
+        member.deliveryRatePerPiece = x.rate;
+        localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
+        if (typeof window.__syncMemberToFirebase === 'function') window.__syncMemberToFirebase(member);
+      }
+      const rates = JSON.parse(localStorage.getItem('nlt_delivery_boy_rates_v1') || '{}');
+      rates[x.b.key] = x.rate;
+      localStorage.setItem('nlt_delivery_boy_rates_v1', JSON.stringify(rates));
+      const pays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
+      const date = new Date().toISOString(); const label = x.days === 15 ? '১৫ দিন' : '১ মাস';
+      const remainingAfterPayment = Math.max(0, x.due - amount);
+      const paymentDate = new Date(date).toLocaleDateString('bn-IN');
+      const paymentId = 'DBP-' + Date.now();
+      pays.push({id:paymentId,boyKey:x.b.key,boyName:x.b.name,phone:x.b.phone,amount,deliveryCount:x.count,rate:x.rate,periodDays:x.days,periodLabel:label,date,remainingAfterPayment});
+      localStorage.setItem('nlt_delivery_boy_payments_v1', JSON.stringify(pays));
+      document.getElementById(`db-paid-${i}`).value = '';
+
+      // WhatsApp receipt opens pre-filled; press Send in WhatsApp to deliver it.
+      const receiptMessage = `*${erpConfig.shopName}*\nডেলিভারি বয়ের পারিশ্রমিক পরিশোধের রসিদ\n━━━━━━━━━━━━━━━━\nনাম: *${x.b.name}*\nফোন: ${x.b.phone || '-'}\nরসিদ নম্বর: ${paymentId}\nতারিখ: ${paymentDate}\nহিসাবের সময়: ${label}\nসম্পন্ন ডেলিভারি: *${x.count}টি*\nপ্রতি পিস পারিশ্রমিক: ₹${x.rate.toFixed(2)}\nমোট পারিশ্রমিক: ₹${x.total.toFixed(2)}\nআগে পরিশোধ: ₹${x.already.toFixed(2)}\nআজ পরিশোধ করেছেন: *₹${amount.toFixed(2)}*\n━━━━━━━━━━━━━━━━\n*এই টাকা দেওয়ার পর আপনার এখনও পাওনা: ₹${remainingAfterPayment.toFixed(2)}*\nহিসাবটি মিলিয়ে দেখে নেবেন।\nধন্যবাদ।`;
+
+      renderDeliveryBoyPayments();
+      if (typeof window.__openWhatsAppDirect === 'function') {
+        window.__openWhatsAppDirect(x.b.phone, receiptMessage);
+        alert('পেমেন্ট সেভ হয়েছে। ডেলিভারি বয়ের WhatsApp-এ হিসাবের মেসেজ তৈরি হয়েছে। WhatsApp খুললে Send চাপলেই মেসেজ চলে যাবে।');
+      } else {
+        alert('পেমেন্ট সেভ হয়েছে, কিন্তু WhatsApp খোলার ফাংশন পাওয়া যায়নি।');
+      }
+    };
+
     // Admin cash deposit reconciliation: supports partial deposits and keeps the balance pending.
     window.renderDeliveryCashSettlement = function() {
       const box = document.getElementById('delivery-cash-settlement');
@@ -3935,6 +4257,13 @@
       window.__erpOrdersLoading = false;
       savedOrders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       window.__erpSavedOrders = savedOrders;
+      // Backfill the shared customer directory from all saved orders, not device-local storage.
+      savedOrders.forEach(o => {
+        const n = o.custName || o.customerName || o.name || '';
+        const ph = o.custPhone || o.customerPhone || o.phone || '';
+        const ad = o.custAddress || o.customerAddress || o.address || '';
+        if ((n || ph) && !customerDirectory.some(c => normalizePhoneKey(c.phone) && normalizePhoneKey(c.phone) === normalizePhoneKey(ph))) syncCustomerDirectory(n, ph, ad);
+      });
       updateDashboard();
       renderOrdersList();
       renderShopDelivery();
