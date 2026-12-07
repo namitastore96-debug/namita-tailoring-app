@@ -2116,6 +2116,7 @@
     }
 
     function autoAppendOrderToPhotoMeasurements(order) {
+      if (!order || !order.id) return;
       const items = Array.isArray(order.items) ? order.items : [];
       items.forEach((item, idx) => {
         const categories = item.measurementCategories || {
@@ -2124,34 +2125,47 @@
           ...(item.churidarMeasurements && Object.keys(item.churidarMeasurements).length ? {churidar:item.churidarMeasurements} : {})
         };
         const categoryNames = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
-        const measurementsText = Object.entries(categories).map(([cat, values]) => {
+        const measurementsText = Object.entries(categories || {}).map(([cat, values]) => {
           const details = Object.entries(values || {}).filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([key, value]) => `${key}: ${value}`).join(', ');
           return details ? `${categoryNames[cat] || cat}: ${details}` : '';
         }).filter(Boolean).join('\n');
-        const recordId = `pm_${order.id || Date.now()}_${idx}`;
-        if (photoMeasurements.some(pm => pm.id === recordId)) return;
-        photoMeasurements.unshift({
+        const recordId = `pm_${order.id}_${idx}`;
+        const samplePhoto = item.samplePhoto || item.sampleImage || item.photo || '';
+        const catalogPhotos = Array.isArray(item.catalogPhotos) ? item.catalogPhotos : (Array.isArray(item.catalogImages) ? item.catalogImages : []);
+        const record = {
           id: recordId,
-          orderId: order.id || '',
+          orderId: order.id,
           memoNo: order.memoNo || '',
           itemIndex: idx + 1,
-          garment: item.garment || 'পোশাক',
-          name: order.custName,
-          phone: order.custPhone,
-          address: order.custAddress || '',
+          garment: item.garment || item.name || 'পোশাক',
+          name: order.custName || order.customerName || '',
+          phone: order.custPhone || order.customerPhone || '',
+          address: order.custAddress || order.customerAddress || '',
           tailor: item.tailor || 'কারিগর',
           measText: measurementsText || item.extraNotes || 'মাপ উল্লেখ করা হয়নি',
-          measurementCategories: categories,
-          samplePhoto: item.samplePhoto || '',
-          catalogPhotos: Array.isArray(item.catalogPhotos) ? item.catalogPhotos : [],
-          photos: item.samplePhoto ? [item.samplePhoto] : [],
-          photo: item.samplePhoto || '',
+          measurementCategories: categories || {},
+          samplePhoto,
+          catalogPhotos,
+          photos: samplePhoto ? [samplePhoto] : [],
+          photo: samplePhoto,
           extraNotes: item.extraNotes || '',
-          designNo: item.designNo || ''
-        });
+          designNo: item.designNo || '',
+          orderCreatedAt: order.createdAt?.toDate ? order.createdAt.toDate().toISOString() : (order.createdAt || order.createdAtIso || '')
+        };
+        const existingIndex = photoMeasurements.findIndex(pm => pm.id === recordId);
+        if (existingIndex >= 0) photoMeasurements[existingIndex] = { ...photoMeasurements[existingIndex], ...record };
+        else photoMeasurements.unshift(record);
       });
-      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
-      renderPhotoMeasurements();
+      try { localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements)); }
+      catch (storageErr) { console.warn('Measurement photo cache is full; cloud orders will rebuild this history on reload.', storageErr); }
+      if (typeof renderPhotoMeasurements === 'function') renderPhotoMeasurements();
+    }
+
+    function syncSavedOrdersToPhotoMeasurements(orders) {
+      (Array.isArray(orders) ? orders : []).forEach(order => {
+        try { autoAppendOrderToPhotoMeasurements(order); }
+        catch (err) { console.warn('Customer measurement history sync skipped:', err); }
+      });
     }
 
     function loadImageElement(src) {
@@ -3147,6 +3161,7 @@
         String(item.garment || '').toLowerCase().includes(q)
       );
       const box = document.getElementById('photo-measurements-grid');
+      if (!box) return;
       box.innerHTML = list.length ? list.map(item => {
         const sample = item.samplePhoto || (item.photos && item.photos[0]) || item.photo || '';
         const catalogs = Array.isArray(item.catalogPhotos) ? item.catalogPhotos : [];
@@ -4037,7 +4052,7 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <label class="text-xs font-bold">প্রতি পিস পারিশ্রমিক (₹)<input id="db-rate-${i}" type="number" min="0" step="0.01" value="${rate}" class="w-full border-2 border-indigo-300 rounded-lg p-2 mt-1 text-base"></label>
-            <label class="text-xs font-bold">হিসাবের সময়সীমা<select id="db-period-${i}" class="w-full border rounded-lg p-2 mt-1 text-sm"><option value="15">গত ১৫ দিন</option><option value="30" selected>গত ১ মাস (৩০ দিন)</option></select></label>
+            <label class="text-xs font-bold">হিসাবের সময়সীমা<select id="db-period-${i}" class="w-full border rounded-lg p-2 mt-1 text-sm"><option value="0" selected>সব সময়ের মোট হিসাব</option><option value="15">গত ১৫ দিন</option><option value="30">গত ১ মাস (৩০ দিন)</option></select></label>
             <label class="text-xs font-bold">এখন যে টাকা দেবেন (₹)<input id="db-paid-${i}" type="number" min="0" step="0.01" class="w-full border-2 border-emerald-300 rounded-lg p-2 mt-1 text-base" placeholder="পরিশোধের টাকা"></label>
           </div>
           <div id="db-summary-${i}" class="rounded-lg bg-indigo-50 border border-indigo-200 p-3 text-sm font-bold text-indigo-950">হিসাব তৈরি হচ্ছে...</div>
@@ -4060,29 +4075,38 @@
     window.previewDeliveryBoyPay = function(i) {
       const b = window.__deliveryBoyPayRows?.[i]; if (!b) return;
       const rate = Math.max(0, Number(document.getElementById(`db-rate-${i}`)?.value) || 0);
-      const days = Number(document.getElementById(`db-period-${i}`)?.value) || 30;
-      const since = Date.now() - days * 86400000;
+      const days = Math.max(0, Number(document.getElementById(`db-period-${i}`)?.value) || 0);
+      const since = days > 0 ? Date.now() - days * 86400000 : 0;
+      const boyPhone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+      const boyName = String(b.name || '').trim().toLowerCase();
       const matchesBoy = d => {
-        const assigned = String(d.deliveryBoy || d.completedBy || '');
-        const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
-        const assignedPhone = assigned.replace(/\D/g, '');
-        return (phone && assignedPhone.includes(phone)) || (b.name && assigned.includes(String(b.name)));
+        const assigned = [d.deliveryBoy, d.completedBy, d.deliveryBoyPhone, d.completedByPhone].filter(Boolean).join(' ').toLowerCase();
+        const assignedDigits = assigned.replace(/\D/g, '');
+        const phoneMatch = boyPhone && (assignedDigits.includes(boyPhone) || assignedDigits.slice(-10) === boyPhone);
+        const nameMatch = boyName && assigned.includes(boyName);
+        return !!(phoneMatch || nameMatch);
       };
-      const rows = homeDeliveries.filter(d => String(d.status || '').toLowerCase() === 'completed' && matchesBoy(d) &&
-        new Date(d.collectedAtIso || d.updatedAtIso || d.createdAtIso || 0).getTime() >= since);
+      const rows = homeDeliveries.filter(d => {
+        const status = String(d.status || '').trim().toLowerCase();
+        if (status !== 'completed' || !matchesBoy(d)) return false;
+        const completedAt = d.collectedAtIso || d.deliveryCompletedAt?.toDate?.()?.toISOString?.() || d.updatedAtIso || d.createdAtIso || '';
+        const completedTime = completedAt ? new Date(completedAt).getTime() : 0;
+        return !since || (Number.isFinite(completedTime) && completedTime >= since);
+      });
       const count = rows.length, total = count * rate;
-      const paidRows = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]')
-        .filter(x => x.boyKey === b.key && new Date(x.date).getTime() >= since);
+      const allPays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
+      const paidRows = allPays.filter(x => x.boyKey === b.key && (!since || new Date(x.date).getTime() >= since));
       const already = paidRows.reduce((a,x) => a + (Number(x.amount) || 0), 0);
       const due = Math.max(0, total - already);
       const el = document.getElementById(`db-summary-${i}`);
+      const periodLabel = days === 15 ? 'গত ১৫ দিন' : days === 30 ? 'গত ১ মাস (৩০ দিন)' : 'সব সময়';
       if (el) el.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">সম্পন্ন ডেলিভারি</span><b class="text-lg">${count}টি</b></div>
-        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">প্রতি পিস চার্জ</span><b class="text-lg">₹${rate.toFixed(2)}</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">প্রতি ডেলিভারি রেট</span><b class="text-lg">₹${rate.toFixed(2)}</b></div>
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">মোট পারিশ্রমিক</span><b class="text-lg">₹${total.toFixed(2)}</b></div>
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">আগে পরিশোধ</span><b class="text-lg">₹${already.toFixed(2)}</b></div>
-      </div><p class="mt-2 text-base text-emerald-800">এখন বাকি পারিশ্রমিক: ₹${due.toFixed(2)}</p><p class="text-[11px] font-normal text-slate-600">হিসাবের সময়: ${days === 15 ? 'গত ১৫ দিন' : 'গত ১ মাস (৩০ দিন)'}</p>`;
-      return {b,rate,days,count,total,already,due};
+      </div><p class="mt-2 text-base text-emerald-800">এখন বাকি পারিশ্রমিক: ₹${due.toFixed(2)}</p><p class="text-[11px] font-normal text-slate-600">হিসাবের সময়: ${periodLabel}</p>`;
+      return {b,rate,days,count,total,already,due,periodLabel};
     };
 
     window.saveDeliveryBoyPay = function(i) {
@@ -4100,7 +4124,7 @@
       rates[x.b.key] = x.rate;
       localStorage.setItem('nlt_delivery_boy_rates_v1', JSON.stringify(rates));
       const pays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
-      const date = new Date().toISOString(); const label = x.days === 15 ? '১৫ দিন' : '১ মাস';
+      const date = new Date().toISOString(); const label = x.days === 15 ? '১৫ দিন' : (x.days === 30 ? '১ মাস' : 'সব সময়ের হিসাব');
       const remainingAfterPayment = Math.max(0, x.due - amount);
       const paymentDate = new Date(date).toLocaleDateString('bn-IN');
       const paymentId = 'DBP-' + Date.now();
@@ -4303,6 +4327,8 @@
       window.__erpOrdersLoading = false;
       savedOrders = snap.docs.map(d => restoreFirestoreOrder({ id: d.id, ...d.data() }));
       window.__erpSavedOrders = savedOrders;
+      // Rebuild customer measurement/photo history from cloud-saved orders, not only this browser's localStorage.
+      if (typeof syncSavedOrdersToPhotoMeasurements === 'function') syncSavedOrdersToPhotoMeasurements(savedOrders);
       // Backfill the shared customer directory from all saved orders, not device-local storage.
       savedOrders.forEach(o => {
         const n = o.custName || o.customerName || o.name || '';
