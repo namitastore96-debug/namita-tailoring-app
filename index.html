@@ -1013,6 +1013,28 @@
       waToken: '',
       waPhoneId: ''
     };
+    // Cross-device settings are loaded from Firebase before owner login is accepted.
+    window.__erpConfigReady = false;
+    window.__applyRemoteErpConfig = function(remoteConfig) {
+      if (!remoteConfig || typeof remoteConfig !== 'object') return;
+      erpConfig = { ...erpConfig, ...remoteConfig };
+      if (!erpConfig.shopTerms) erpConfig.shopTerms = DEFAULT_TERMS;
+      localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
+      const hint = document.getElementById('hintDefaultPass');
+      if (hint) hint.innerText = erpConfig.ownerPass || '1234';
+      const portalInfo = document.getElementById('portal-shop-info');
+      if (portalInfo) portalInfo.innerText = `${erpConfig.shopName} • ${erpConfig.shopAddress}`;
+      if (document.getElementById('owner-erp-app') && !document.getElementById('owner-erp-app').classList.contains('hidden')) {
+        applyShopConfigUI();
+      }
+      // Refresh an already-open customer portal so the latest delivery charge is shown.
+      const phoneInput = document.getElementById('custPortalPhone');
+      const otpInput = document.getElementById('custPortalOtp');
+      if (getPortalMode() === 'customer' && phoneInput?.value && otpInput?.value &&
+          typeof checkCustomerOrderByOtp === 'function') {
+        checkCustomerOrderByOtp();
+      }
+    };
     if (!erpConfig.shopTerms) erpConfig.shopTerms = DEFAULT_TERMS;
 
     let portalMembers = JSON.parse(localStorage.getItem('nlt_portal_members_v7') || localStorage.getItem('nlt_portal_members_v6') || '[]').map(m => ({
@@ -1212,6 +1234,10 @@
 
     document.getElementById('ownerLoginForm').addEventListener('submit', (e) => {
       e.preventDefault();
+      if (window.__erpConfigReady !== true) {
+        alert('⚠️ Firebase থেকে সর্বশেষ সেটিংস লোড হচ্ছে। ইন্টারনেট সংযোগ পরীক্ষা করে কয়েক সেকেন্ড পরে আবার লগইন করুন।');
+        return;
+      }
       const pass = document.getElementById('loginOwnerPass').value;
       if (pass === (erpConfig.ownerPass || '1234')) {
         sessionStorage.setItem('nlt_owner_auth', '1');
@@ -1278,7 +1304,7 @@
         return;
       }
 
-      const defaultCharge = Number(erpConfig.homeDeliveryCharge) || 50;
+      const defaultCharge = Number.isFinite(Number(erpConfig.homeDeliveryCharge)) ? Number(erpConfig.homeDeliveryCharge) : 50;
       const existingReq = homeDeliveries.find(d =>
         (found.id && d.orderId === found.id) ||
         (normalizePhoneKey(d.phone) === phoneKey && String(d.memoNo || '') === String(found.memoNo || ''))
@@ -3552,8 +3578,8 @@
       document.getElementById('wa-phone-number-id').value = erpConfig.waPhoneId || '';
     }
 
-    function saveErpSettings() {
-      erpConfig = {
+    async function saveErpSettings() {
+      const updatedConfig = {
         shopName: document.getElementById('cfg-shop-name').value.trim() || 'নিউ নমিতা লেডিস টেলার',
         shopPhone: document.getElementById('cfg-shop-phone').value.trim(),
         shopAddress: document.getElementById('cfg-shop-address').value.trim() || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ',
@@ -3563,9 +3589,21 @@
         waToken: document.getElementById('wa-access-token').value.trim(),
         waPhoneId: document.getElementById('wa-phone-number-id').value.trim()
       };
-      localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
-      applyShopConfigUI();
-      alert('✅ দোকানের নাম, ফোন নম্বর, শর্তাবলী, হোম ডেলিভারি চার্জ ও সেটিংস সেভ হয়েছে!');
+
+      try {
+        if (window.__erpConfigReady !== true || typeof window.__saveErpConfigToFirebase !== 'function') {
+          throw new Error('Firebase সেটিংস সংযোগ এখনও প্রস্তুত হয়নি। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।');
+        }
+        // Save to the shared Firestore document first; only then confirm success.
+        await window.__saveErpConfigToFirebase(updatedConfig);
+        erpConfig = { ...erpConfig, ...updatedConfig };
+        localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
+        applyShopConfigUI();
+        alert('✅ পাসওয়ার্ড ও হোম ডেলিভারি চার্জসহ সব সেটিংস Firebase-এ সেভ হয়েছে। এখন সব ডিভাইসে একই সেটিংস কার্যকর হবে।');
+      } catch (err) {
+        console.error('ERP settings cloud save failed:', err);
+        alert('❌ সেটিংস Firebase-এ সেভ হয়নি: ' + (err?.message || 'অজানা সমস্যা') + '\\nFirestore Rules ও ইন্টারনেট সংযোগ পরীক্ষা করুন।');
+      }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -3609,6 +3647,33 @@
     const homeDeliveryCol = collection(db, "erp_home_deliveries");
     const deliverySettlementCol = collection(db, "erp_delivery_settlements");
     const counterDocRef = doc(db, "erp_counters", "memo_counter");
+    // One shared settings document is the source of truth for every device.
+    const erpSettingsDocRef = doc(db, "erp_settings", "main");
+
+    window.__saveErpConfigToFirebase = async function(config) {
+      await setDoc(erpSettingsDocRef, {
+        ...config,
+        updatedAtIso: new Date().toISOString()
+      }, { merge: true });
+      return true;
+    };
+
+    onSnapshot(erpSettingsDocRef, (snap) => {
+      if (snap.exists()) {
+        window.__applyRemoteErpConfig(snap.data());
+      }
+      // If this is a new installation with no cloud settings yet, allow login;
+      // the first Settings save will create the shared document.
+      window.__erpConfigReady = true;
+    }, (err) => {
+      console.error("ERP settings Firestore listener failed:", err);
+      window.__erpConfigReady = false;
+      const badge = document.getElementById("firebase-status-badge");
+      if (badge) {
+        badge.className = "mt-3 inline-block bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full font-semibold";
+        badge.innerText = "সেটিংস Firebase সংযোগে সমস্যা ⚠️";
+      }
+    });
 
     let savedOrders = [];
     window.__erpOrdersLoading = true;
