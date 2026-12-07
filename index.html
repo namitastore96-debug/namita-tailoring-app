@@ -705,7 +705,7 @@
                 <button type="button" onclick="goBackTab()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1 rounded-lg text-xs font-bold border">← ব্যাক</button>
                 <div>
                   <h3 class="text-lg font-bold text-slate-800">🛵 হোম ডেলিভারি ম্যানেজমেন্ট ও রিকোয়েস্ট নোটিফিকেশন</h3>
-                  <p class="text-xs text-slate-500">কাস্টমারের পাঠানো হোম ডেলিভারি রিকোয়েস্টের সমস্ত ডিটেলস ও মেমোর ছবি এখানে দেখুন — ডেলিভারি বয় সিলেক্ট করে Accept/সেন্ড করুন বা Cancel করুন।</p>
+                  <p class="text-xs text-slate-500">কাস্টমারের পাঠানো হোম ডেলিভারি রিকোয়েস্টের সমস্ত ডিটেলস ও মেমোর ছবি এখানে দেখুন — প্রথমে শুধু Accept করুন; পরে ডেলিভারি বয় সিলেক্ট করে “ডেলিভারি বয় পাঠান” চাপুন। Cancel-ও করতে পারবেন।</p>
                 </div>
               </div>
               <span id="hd-pending-summary" class="text-xs font-bold bg-rose-100 text-rose-800 px-3 py-1 rounded-full">পেন্ডিং রিকোয়েস্ট: ০</span>
@@ -1297,14 +1297,17 @@
       let hdStatusBlock = '';
       if (existingReq) {
         const isAccepted = existingReq.status === 'Accepted';
+        const isDispatched = isAccepted && existingReq.dispatchStatus === 'Out for Delivery';
         const isCancelled = existingReq.status === 'Cancelled';
         const reqBadgeClass = isAccepted
           ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
           : (isCancelled ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
 
-        const reqStatusText = isAccepted
-          ? 'হোম ডেলিভারি রিকোয়েস্ট Accept হয়েছে ✅'
-          : (isCancelled ? 'হোম ডেলিভারি রিকোয়েস্ট Cancel হয়েছে ❌' : 'হোম ডেলিভারি রিকোয়েস্ট পেন্ডিং (Pending Request) ⏳');
+        const reqStatusText = isDispatched
+          ? 'আপনার অর্ডারটি ডেলিভারির জন্য পাঠানো হয়েছে — Out for Delivery 🛵'
+          : (isAccepted
+            ? 'আপনার হোম ডেলিভারি রিকোয়েস্ট Accept হয়েছে ✅'
+            : (isCancelled ? 'হোম ডেলিভারি রিকোয়েস্ট Cancel হয়েছে ❌' : 'হোম ডেলিভারি রিকোয়েস্ট পেন্ডিং (Pending Request) ⏳'));
 
         hdStatusBlock = `
           <div class="p-3 rounded-lg bg-white border space-y-1.5 text-xs">
@@ -1313,7 +1316,7 @@
               <span class="px-2.5 py-0.5 rounded-full font-bold border ${reqBadgeClass}">${reqStatusText}</span>
             </div>
             <p class="text-slate-700">ঠিকানা: <b>${existingReq.address}</b> • চার্জ: <b>₹${existingReq.charge}</b></p>
-            ${existingReq.deliveryBoy ? `<p class="text-emerald-800 font-bold">নির্ধারিত ডেলিভারি বয়: ${existingReq.deliveryBoy}</p>` : ''}
+            ${isDispatched && existingReq.deliveryBoy ? `<p class="text-emerald-800 font-bold">🛵 ডেলিভারি বয়: ${existingReq.deliveryBoy}</p><p class="text-emerald-700 font-semibold">আপনার অর্ডারটি এখন ডেলিভারির পথে।</p>` : ''}
             ${isCancelled ? `
               <button type="button" onclick="resubmitCustomerHomeDeliveryRequest('${existingReq.id}', '${found.id}', '${String(found.memoNo || '').replace(/'/g, '')}', '${String(found.custName || '').replace(/'/g, '')}', '${String(found.custPhone || '').replace(/'/g, '')}', '${prefillAddr.replace(/'/g, '')}', ${defaultCharge})" class="mt-1 bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1.5 rounded-lg text-xs">
                 পুনরায় রিকোয়েস্ট পাঠান
@@ -3100,16 +3103,60 @@
         : `https://wa.me/?text=${encodeURIComponent(message)}`;
     }
 
+    function buildDeliveryAcceptedMessage(delivery) {
+      return `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'}*\n` +
+        `প্রিয় ${delivery.name || 'কাস্টমার'}, আপনার হোম ডেলিভারি রিকোয়েস্টটি *Accept* করা হয়েছে। ✅\n` +
+        `মেমো/অর্ডার আইডি: *#${delivery.memoNo || delivery.orderId || '-'}*\n` +
+        `আপনার অর্ডার প্রস্তুত হলে ডেলিভারি বয় ও Out for Delivery-এর তথ্য আলাদা মেসেজে জানানো হবে।\n` +
+        `ধন্যবাদ।`;
+    }
+
     async function acceptHomeDeliveryRequest(id) {
+      const originalRec = homeDeliveries.find(d => d.id === id);
+      if (!originalRec) return alert('হোম ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+      if (originalRec.status === 'Accepted') return alert('এই রিকোয়েস্টটি আগেই Accept করা হয়েছে। এখন ডেলিভারি বয় সিলেক্ট করে পাঠান।');
+
+      const waWindow = window.open('about:blank', '_blank');
+      const updatedRec = {
+        ...originalRec,
+        status: 'Accepted',
+        dispatchStatus: 'Accepted',
+        deliveryBoy: '',
+        dispatchedAtIso: '',
+        acceptedAtIso: new Date().toISOString(),
+        updatedAtIso: new Date().toISOString()
+      };
+
+      homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
+      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      try {
+        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
+        await window.__syncHomeDeliveryToFirebase(updatedRec);
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        const message = buildDeliveryAcceptedMessage(updatedRec);
+        if (waWindow && !waWindow.closed) waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
+        else openWhatsAppDirect(updatedRec.phone, message);
+        alert('✅ কাস্টমারের রিকোয়েস্ট Accept হয়েছে। এখন ডেলিভারি বয় সিলেক্ট করে “ডেলিভারি বয় পাঠান” চাপুন।');
+      } catch (err) {
+        if (waWindow && !waWindow.closed) waWindow.close();
+        console.error(err);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? originalRec : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('❌ Accept/ডাটাবেস আপডেট হয়নি। Firebase Rules ও ইন্টারনেট পরীক্ষা করুন।');
+      }
+    }
+
+    async function dispatchHomeDeliveryRequest(id) {
       const boySel = document.getElementById(`hd-boy-${id}`);
       const deliveryBoy = boySel ? boySel.value : '';
       if (!deliveryBoy) return alert('⚠️ অনুগ্রহ করে ডেলিভারি বয় সিলেক্ট করুন।');
-
       const originalRec = homeDeliveries.find(d => d.id === id);
-      if (!originalRec) return alert('হোম ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+      if (!originalRec || originalRec.status !== 'Accepted') return alert('আগে হোম ডেলিভারি রিকোয়েস্ট Accept করুন।');
+      if (originalRec.dispatchStatus === 'Out for Delivery') return alert('এই অর্ডারটি আগেই ডেলিভারির জন্য পাঠানো হয়েছে।');
 
-      // Open a blank tab during the direct click so the browser does not block WhatsApp
-      // after the asynchronous Firestore write has completed.
       const waWindow = window.open('about:blank', '_blank');
       const updatedRec = {
         ...originalRec,
@@ -3119,26 +3166,17 @@
         dispatchedAtIso: new Date().toISOString(),
         updatedAtIso: new Date().toISOString()
       };
-
       homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
       localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
-
       try {
-        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') {
-          throw new Error('Firebase sync function unavailable');
-        }
+        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
         await window.__syncHomeDeliveryToFirebase(updatedRec);
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
-
         const message = buildOutForDeliveryMessage(updatedRec);
-        if (waWindow && !waWindow.closed) {
-          waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
-        } else {
-          // If popup permission is denied, retain the normal WhatsApp action as a fallback.
-          openWhatsAppDirect(updatedRec.phone, message);
-        }
-        alert(`✅ অর্ডারটি Out for Delivery করা হয়েছে। ডেলিভারি বয়: ${deliveryBoy}\\nWhatsApp-এ প্রস্তুত মেসেজ খুলেছে—গ্রাহককে পাঠাতে Send চাপুন।`);
+        if (waWindow && !waWindow.closed) waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
+        else openWhatsAppDirect(updatedRec.phone, message);
+        alert(`🛵 ${deliveryBoy}-কে ডেলিভারি দেওয়া হয়েছে। কাস্টমারের জন্য Out for Delivery মেসেজ প্রস্তুত হয়েছে—WhatsApp-এ Send চাপুন।`);
       } catch (err) {
         if (waWindow && !waWindow.closed) waWindow.close();
         console.error(err);
@@ -3209,7 +3247,7 @@
       if (!box) return;
 
       try {
-        if (typeof renderDeliveryCashSettlement === 'function') renderDeliveryCashSettlement();
+        if (typeof window.renderDeliveryCashSettlement === 'function') window.renderDeliveryCashSettlement();
       } catch (err) {
         console.error('Delivery cash settlement render failed:', err);
       }
@@ -3299,11 +3337,17 @@
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs font-bold">
                 <div class="flex flex-wrap items-center gap-2">
                   ${d.status !== 'Completed' && d.status !== 'Cancelled' ? `
-                    <select id="hd-boy-${id}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
-                      ${d.deliveryBoy ? `<option value="${safe(d.deliveryBoy)}" selected>${safe(d.deliveryBoy)}</option>` : ''}
-                      ${boyOptionsHtml}
-                    </select>
-                    <button type="button" onclick="acceptHomeDeliveryRequest('${id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg">✅ Accept ও ডেলিভারি বয় দিন</button>
+                    ${d.status !== 'Accepted' ? `
+                      <button type="button" onclick="acceptHomeDeliveryRequest('${id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg">✅ শুধু রিকোয়েস্ট Accept করুন</button>
+                    ` : (d.dispatchStatus === 'Out for Delivery' ? `
+                      <span class="text-emerald-700 font-bold">🛵 Out for Delivery • ${safe(d.deliveryBoy || '')}</span>
+                    ` : `
+                      <select id="hd-boy-${id}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                        ${d.deliveryBoy ? `<option value="${safe(d.deliveryBoy)}" selected>${safe(d.deliveryBoy)}</option>` : ''}
+                        ${boyOptionsHtml}
+                      </select>
+                      <button type="button" onclick="dispatchHomeDeliveryRequest('${id}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg">🛵 ডেলিভারি বয় পাঠান</button>
+                    `)}
                     <button type="button" onclick="cancelHomeDeliveryRequest('${id}')" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg">✖ Cancel</button>
                   ` : `<span class="text-emerald-700 font-bold">${d.status === 'Completed' ? 'ডেলিভারি সম্পন্ন' : 'রিকোয়েস্ট বাতিল'}</span>`}
                 </div>
@@ -3690,7 +3734,7 @@
     };
 
     // Admin cash deposit reconciliation: supports partial deposits and keeps the balance pending.
-    function renderDeliveryCashSettlement() {
+    window.renderDeliveryCashSettlement = function() {
       const box = document.getElementById('delivery-cash-settlement');
       if (!box) return;
       const completed = homeDeliveries.filter(d => {
@@ -3713,14 +3757,15 @@
         const totalDeposited = rows.reduce((sum, d) => sum + (d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount) || 0) : (d.settlementId ? (Number(d.cashCollected) || 0) : 0)), 0);
         const details = rows.map(d => `<div class="flex flex-wrap justify-between gap-2 text-xs border-t pt-1"><span>মেমো #${safe(d.memoNo || '-')} • ${safe(d.name || '')}</span><span>সংগ্রহ ₹${(Number(d.cashCollected)||0).toFixed(2)} • আগে জমা ₹${(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0)).toFixed(2)} • বাকি ₹${Math.max(0,(Number(d.cashCollected)||0)-(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0))).toFixed(2)}</span></div>`).join('');
         return `<div class="bg-white border border-emerald-200 rounded-xl p-3 space-y-2">
-          <div class="flex flex-wrap justify-between gap-2"><b class="text-emerald-950">${safe(boy)}</b><span class="text-xs font-bold text-rose-700">এখন জমা বাকি: ₹${expected.toFixed(2)}</span></div>
+          <div class="flex flex-wrap justify-between gap-2"><b class="text-emerald-950">ডেলিভারি বয়: ${safe(boy)}</b><span class="text-sm font-extrabold text-rose-700">এখন জমা বাকি: ₹${expected.toFixed(2)}</span></div>
+          <div class="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 space-y-2">
+            <label for="settle-actual-${i}" class="block text-sm font-extrabold text-emerald-950">💰 ডেলিভারি বয়ের কাছ থেকে দোকানে যে টাকা বুঝে পেয়েছেন, এখানে লিখুন (₹)</label>
+            <input id="settle-actual-${i}" type="number" min="0.01" max="${expected.toFixed(2)}" step="0.01" value="${expected.toFixed(2)}" class="w-full border-2 border-emerald-600 rounded-lg px-3 py-3 text-lg font-bold bg-white" placeholder="জমা পাওয়া টাকা লিখুন">
+            <button type="button" onclick="settleDeliveryCash(${i})" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg px-4 py-3 text-sm font-extrabold">✓ জমা সাবমিট করুন</button>
+            <p class="text-xs text-emerald-900">সম্পূর্ণ টাকা জমা হলে COMPLETED হবে। আংশিক জমা হলে বাকি টাকা PENDING থাকবে।</p>
+          </div>
           <p class="text-xs text-slate-600">সম্পন্ন ডেলিভারি: ${rows.length} • মোট সংগ্রহ: ₹${totalCollected.toFixed(2)} • আগে জমা: ₹${totalDeposited.toFixed(2)}</p>
           <div class="space-y-1">${details}</div>
-          <div class="flex flex-wrap gap-2 items-center pt-2 border-t">
-            <label for="settle-actual-${i}" class="text-xs font-bold text-slate-700">এখন দোকানে জমা পাওয়া টাকা (₹)</label>
-            <input id="settle-actual-${i}" type="number" min="0.01" max="${expected.toFixed(2)}" step="0.01" value="${expected.toFixed(2)}" class="border rounded-lg px-3 py-2 text-sm flex-1 min-w-[150px]" placeholder="জমা পাওয়া টাকা লিখুন">
-            <button type="button" onclick="settleDeliveryCash(${i})" class="bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg px-4 py-2 text-sm font-bold">জমা সাবমিট করুন</button>
-          </div>
           <p class="text-[11px] text-slate-500">সম্পূর্ণ টাকা জমা হলে স্ট্যাটাস COMPLETED হবে। আংশিক জমা হলে বাকি টাকা পরবর্তী জমা পর্যন্ত Pending থাকবে।</p>
         </div>`;
       }).join('') || `<div class="bg-white border border-dashed border-emerald-300 rounded-xl p-3 space-y-2"><p class="text-sm font-bold text-emerald-900">এখনও কোনো সম্পন্ন ডেলিভারির টাকা জমা বাকি নেই।</p><p class="text-xs text-slate-600">ডেলিভারি বয় OTP দিয়ে ডেলিভারি সম্পন্ন করলে এখানে তাঁর নাম, সংগ্রহ করা টাকা এবং সক্রিয় জমার ইনপুট বক্স স্বয়ংক্রিয়ভাবে দেখা যাবে।</p><label class="block text-xs font-semibold text-slate-500" for="settle-waiting-input">দোকানে জমা পাওয়া টাকা (₹)</label><input id="settle-waiting-input" type="number" disabled placeholder="ডেলিভারি সম্পন্ন হলে ইনপুট সক্রিয় হবে" class="w-full border rounded-lg px-3 py-2 text-sm bg-slate-100"><button type="button" disabled class="bg-slate-300 text-slate-600 rounded-lg px-4 py-2 text-sm font-bold cursor-not-allowed">জমা সাবমিট করুন</button></div>`;
@@ -3786,7 +3831,7 @@
             status: actual + 0.009 >= freshExpected ? 'COMPLETED' : 'PARTIAL'
           });
         });
-        renderDeliveryCashSettlement();
+        window.renderDeliveryCashSettlement();
         renderHomeDeliveries();
         alert(actual + 0.009 >= expected
           ? `সফল! ₹${actual.toFixed(2)} জমা সংরক্ষিত হয়েছে। এই ডেলিভারি বয়ের বকেয়া জমা সম্পূর্ণ। স্ট্যাটাস: COMPLETED।`
