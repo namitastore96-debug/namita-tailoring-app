@@ -4253,9 +4253,55 @@
       el.innerText = maxExisting + 1;
     };
 
+    // Firestore does not allow an array nested inside another array.
+    // Order items are stored in an outer items[] array, so convert each
+    // item's catalogPhotos[] to a keyed object for cloud storage, then
+    // restore it to an array when reading so the existing UI stays compatible.
+    function makeFirestoreSafeOrder(order) {
+      const safe = { ...order };
+      if (Array.isArray(safe.items)) {
+        safe.items = safe.items.map((item) => {
+          const cleanItem = { ...item };
+          if (Array.isArray(cleanItem.catalogPhotos)) {
+            const photos = {};
+            cleanItem.catalogPhotos.forEach((photo, index) => {
+              if (typeof photo === "string" && photo) photos["photo_" + index] = photo;
+            });
+            cleanItem.catalogPhotos = photos;
+          }
+          return cleanItem;
+        });
+      }
+      return safe;
+    }
+
+    function restoreFirestoreOrder(order) {
+      const restored = { ...order };
+      if (Array.isArray(restored.items)) {
+        restored.items = restored.items.map((item) => {
+          const cleanItem = { ...item };
+          if (cleanItem.catalogPhotos && !Array.isArray(cleanItem.catalogPhotos) &&
+              typeof cleanItem.catalogPhotos === "object") {
+            cleanItem.catalogPhotos = Object.keys(cleanItem.catalogPhotos)
+              .sort((a, b) => {
+                const ai = Number(a.replace("photo_", ""));
+                const bi = Number(b.replace("photo_", ""));
+                return ai - bi;
+              })
+              .map(key => cleanItem.catalogPhotos[key])
+              .filter(photo => typeof photo === "string" && photo);
+          } else if (!Array.isArray(cleanItem.catalogPhotos)) {
+            cleanItem.catalogPhotos = [];
+          }
+          return cleanItem;
+        });
+      }
+      return restored;
+    }
+
     onSnapshot(query(ordersCol, orderBy("createdAt", "desc")), (snap) => {
       window.__erpOrdersLoading = false;
-      savedOrders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      savedOrders = snap.docs.map(d => restoreFirestoreOrder({ id: d.id, ...d.data() }));
       window.__erpSavedOrders = savedOrders;
       // Backfill the shared customer directory from all saved orders, not device-local storage.
       savedOrders.forEach(o => {
@@ -4405,7 +4451,7 @@
           const currentCounter = counterSnap.exists() ? (Number(counterSnap.data().lastMemoNo) || 0) : 0;
           memoNo = Math.max(currentCounter, maxExisting) + 1;
           tx.set(counterDocRef, { lastMemoNo: memoNo }, { merge: true });
-          tx.set(docRef, { ...orderObj, memoNo });
+          tx.set(docRef, makeFirestoreSafeOrder({ ...orderObj, memoNo }));
         });
         const createdOrder = { id: docRef.id, ...orderObj, memoNo };
 
