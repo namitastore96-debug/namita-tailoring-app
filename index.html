@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>নিউ নমিতা লেডিস টেলার - ERP ম্যানেজমেন্ট সিস্টেম — আপডেটেড</title>
+  <title>নিউ নমিতা লেডিস টেলার - ERP ম্যানেজমেন্ট সিস্টেম — ফিক্সড</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
@@ -143,7 +143,7 @@
       <!-- Staff / Delivery Boy Login Box -->
       <div id="portal-member-box" class="hidden space-y-5">
         <form id="memberPortalLoginForm" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <input type="tel" id="memberLoginPhone" placeholder="রেজিস্টার্ড ফোন নম্বর" class="border rounded-lg px-3 py-2.5 text-sm" required />
+          <input type="text" id="memberLoginPhone" placeholder="ইউজার আইডি / ফোন নম্বর" autocomplete="username" class="border rounded-lg px-3 py-2.5 text-sm" required />
           <input type="password" id="memberLoginPass" placeholder="পাসওয়ার্ড" class="border rounded-lg px-3 py-2.5 text-sm" required />
           <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg px-4 py-2.5 text-sm">
             লগইন করুন
@@ -820,11 +820,12 @@
               </div>
             </div>
             <form id="staffAccountForm" class="bg-slate-50 p-4 rounded-xl border space-y-4">
-              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
                 <input type="hidden" id="editMemberId" />
                 <input type="text" id="staff-name" placeholder="নাম *" class="border rounded-lg px-3 py-2 text-sm bg-white" required>
+                <input type="text" id="staff-username" placeholder="ইউজার আইডি (না দিলে ফোন নম্বর)" autocomplete="off" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="tel" id="staff-phone" placeholder="ফোন নম্বর *" class="border rounded-lg px-3 py-2 text-sm bg-white" required>
-                <input type="text" id="staff-password" placeholder="পাসওয়ার্ড *" class="border rounded-lg px-3 py-2 text-sm bg-white" required>
+                <input type="password" id="staff-password" placeholder="পাসওয়ার্ড / PIN *" autocomplete="new-password" class="border rounded-lg px-3 py-2 text-sm bg-white" required>
                 <select id="staff-role" class="border rounded-lg px-3 py-2 text-sm bg-white">
                   <option value="ডেলিভারি বয়">ডেলিভারি বয়</option>
                   <option value="দোকানের স্টাফ">দোকানের স্টাফ</option>
@@ -921,11 +922,11 @@
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp Cloud API Access Token</label>
-                <input type="password" id="wa-access-token" name="wa_cloud_access_token" placeholder="EAA..." autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" class="w-full border rounded-lg px-3 py-2 text-sm">
+                <input type="password" id="wa-access-token" placeholder="EAA..." class="w-full border rounded-lg px-3 py-2 text-sm">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number ID</label>
-                <input type="text" id="wa-phone-number-id" name="wa_cloud_phone_number_id" placeholder="123456789012345" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" class="w-full border rounded-lg px-3 py-2 text-sm">
+                <input type="text" id="wa-phone-number-id" placeholder="123456789012345" class="w-full border rounded-lg px-3 py-2 text-sm">
               </div>
               <button type="button" onclick="saveErpSettings()" class="bg-indigo-700 hover:bg-indigo-800 text-white px-5 py-2.5 rounded-xl text-sm font-bold">
                 সেটিংস সেভ করুন
@@ -1230,23 +1231,24 @@
       const items = Array.isArray(order?.items) ? order.items : [];
       const photos = [];
       const itemSummaries = [];
-      const addPhoto = (value, label) => {
-        const src = typeof value === 'string' ? value : (value?.src || value?.url || value?.dataUrl || value?.image || '');
-        if (!src || typeof src !== 'string') return;
-        if (!photos.some(p => p.src === src)) photos.push({ src, label: label || 'মেমো ছবি' });
-      };
       items.forEach((it, idx) => {
-        addPhoto(it.samplePhoto || it.sampleImage || it.photo, `${it.garment || 'আইটেম'} - কাস্টমার স্যাম্পল ছবি #${idx + 1}`);
-        const catalogs = [it.catalogPhotos, it.catalogImages, it.designPhotos, it.referencePhotos, it.photos].flatMap(v => Array.isArray(v) ? v : (v ? [v] : []));
-        catalogs.forEach((photo, pIdx) => addPhoto(photo, `${it.garment || 'আইটেম'} - ক্যাটালগ ছবি ${pIdx + 1}`));
+        const garment = it.garment || it.name || 'আইটেম';
+        const sample = it.samplePhoto || it.sampleImage || it.photo || '';
+        if (sample) photos.push({ src: sample, label: `${garment} - কাস্টমার স্যাম্পল ছবি #${idx + 1}`, type: 'sample' });
+
+        const catalogs = Array.isArray(it.catalogPhotos) ? it.catalogPhotos :
+          (Array.isArray(it.catalogImages) ? it.catalogImages : []);
+        catalogs.forEach((src, cIdx) => {
+          const imageSrc = typeof src === 'string' ? src : (src?.src || src?.url || src?.dataUrl || '');
+          if (imageSrc) photos.push({ src: imageSrc, label: `${garment} - ক্যাটালগ ছবি ${cIdx + 1}`, type: 'catalog' });
+        });
+
         itemSummaries.push(
-          `${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' (' + it.designNo + ')' : ''} — ₹${it.price || 0}` +
+          `${idx + 1}. ${garment}${it.designNo ? ' (' + it.designNo + ')' : ''} — ₹${it.price || 0}` +
           `${it.picoChecked ? ' [পিকো ₹' + (it.picoPrice || 0) + ']' : ''}` +
           `${it.interlockChecked ? ' [ইন্টারলক ₹' + (it.interlockPrice || 0) + ']' : ''}`
         );
       });
-      const orderLevelPhotos = [order?.catalogPhotos, order?.catalogImages, order?.samplePhotos, order?.memoPhotos].flatMap(v => Array.isArray(v) ? v : (v ? [v] : []));
-      orderLevelPhotos.forEach((photo, idx) => addPhoto(photo, `অর্ডার ক্যাটালগ/স্যাম্পল ছবি ${idx + 1}`));
       return { photos, itemsText: itemSummaries.join(', ') || 'আইটেম তথ্য নেই' };
     }
 
@@ -1282,8 +1284,8 @@
         (normalizePhoneKey(d.phone) === phoneKey && String(d.memoNo || '') === String(found.memoNo || ''))
       );
 
-      const statusLabel = (found.delivered || existingReq?.status === 'Completed' || existingReq?.customerStatus === 'Delivery Completed')
-        ? 'ডেলিভারি কমপ্লিট (Delivery Completed) ✅'
+      const statusLabel = found.delivered
+        ? 'ডেলিভারি সম্পন্ন ✅'
         : (found.workStatus || 'কাজ চলছে (Processing)');
 
       const statusBadgeColor = statusLabel.includes('রেডি') || statusLabel.includes('সম্পন্ন') || statusLabel.includes('Accepted')
@@ -1294,22 +1296,15 @@
 
       let hdStatusBlock = '';
       if (existingReq) {
-        const isCompleted = existingReq.status === 'Completed' || existingReq.customerStatus === 'Delivery Completed' || !!found.delivered;
-        const isOutForDelivery = existingReq.dispatchStatus === 'Out for Delivery';
         const isAccepted = existingReq.status === 'Accepted';
         const isCancelled = existingReq.status === 'Cancelled';
-        const reqBadgeClass = (isCompleted || isOutForDelivery || isAccepted)
+        const reqBadgeClass = isAccepted
           ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
           : (isCancelled ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
 
-        // One clear customer-facing state only: Completed overrides every earlier request state.
-        const reqStatusText = isCompleted
-          ? 'ডেলিভারি কমপ্লিট (Delivery Completed) ✅'
-          : (isOutForDelivery
-            ? 'Out for Delivery — আপনার অর্ডার পথে আছে 🛵'
-            : (isAccepted
-              ? 'হোম ডেলিভারি রিকোয়েস্ট Accept হয়েছে ✅'
-              : (isCancelled ? 'হোম ডেলিভারি রিকোয়েস্ট Cancel হয়েছে ❌' : 'হোম ডেলিভারি রিকোয়েস্ট পেন্ডিং (Pending Request) ⏳')));
+        const reqStatusText = isAccepted
+          ? 'হোম ডেলিভারি রিকোয়েস্ট Accept হয়েছে ✅'
+          : (isCancelled ? 'হোম ডেলিভারি রিকোয়েস্ট Cancel হয়েছে ❌' : 'হোম ডেলিভারি রিকোয়েস্ট পেন্ডিং (Pending Request) ⏳');
 
         hdStatusBlock = `
           <div class="p-3 rounded-lg bg-white border space-y-1.5 text-xs">
@@ -1318,9 +1313,7 @@
               <span class="px-2.5 py-0.5 rounded-full font-bold border ${reqBadgeClass}">${reqStatusText}</span>
             </div>
             <p class="text-slate-700">ঠিকানা: <b>${existingReq.address}</b> • চার্জ: <b>₹${existingReq.charge}</b></p>
-            ${existingReq.deliveryBoy && !isCompleted ? `<p class="text-emerald-800 font-bold">নির্ধারিত ডেলিভারি বয়: ${existingReq.deliveryBoy}</p>` : ''}
-            ${isOutForDelivery && !isCompleted ? `<p class="text-emerald-700 font-bold">ডেলিভারি OTP: ${existingReq.deliveryOtp || 'ডিসপ্যাচ তথ্য আপডেট হচ্ছে'}</p>` : ''}
-            ${isCompleted ? `<p class="text-emerald-700 font-bold">আপনার হোম ডেলিভারি সফলভাবে সম্পন্ন হয়েছে।</p>` : ''}
+            ${existingReq.deliveryBoy ? `<p class="text-emerald-800 font-bold">নির্ধারিত ডেলিভারি বয়: ${existingReq.deliveryBoy}</p>` : ''}
             ${isCancelled ? `
               <button type="button" onclick="resubmitCustomerHomeDeliveryRequest('${existingReq.id}', '${found.id}', '${String(found.memoNo || '').replace(/'/g, '')}', '${String(found.custName || '').replace(/'/g, '')}', '${String(found.custPhone || '').replace(/'/g, '')}', '${prefillAddr.replace(/'/g, '')}', ${defaultCharge})" class="mt-1 bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1.5 rounded-lg text-xs">
                 পুনরায় রিকোয়েস্ট পাঠান
@@ -1372,7 +1365,7 @@
       const extracted = extractOrderPhotosAndDetails(matchedOrder);
 
       return {
-        id: existingId || ('hd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)),
+        id: existingId || ('hd_' + Date.now()),
         orderId: matchedOrder.id || orderId || '',
         memoNo: matchedOrder.memoNo || memoNo || '',
         memoOtp: matchedOrder.memoOtp || '',
@@ -1404,14 +1397,8 @@
         return;
       }
 
-      const existing = homeDeliveries.find(d => d.orderId === orderId || (normalizePhoneKey(d.phone) === normalizePhoneKey(custPhone) && String(d.memoNo || '') === String(memoNo || '')));
-      if (existing && existing.status !== 'Cancelled') {
-        alert('এই মেমোর জন্য ইতিমধ্যে একটি হোম ডেলিভারি রিকোয়েস্ট রয়েছে। স্ট্যাটাস প্যানেলে বর্তমান অবস্থা দেখুন।');
-        checkCustomerOrderByOtp();
-        return;
-      }
-      const payload = buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge, existing?.id || null);
-      homeDeliveries = existing ? homeDeliveries.map(d => d.id === existing.id ? payload : d) : [payload, ...homeDeliveries];
+      const payload = buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge);
+      homeDeliveries.unshift(payload);
       localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
       try {
         if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
@@ -1424,7 +1411,7 @@
         homeDeliveries = homeDeliveries.filter(d => d.id !== payload.id);
         localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
         updateHomeDeliveryNotifications();
-        alert('❌ রিকোয়েস্ট Firebase erp_home_deliveries-এ জমা হয়নি। ইন্টারনেট, Firebase project config এবং Firestore Rules-এ collection read/write অনুমতি পরীক্ষা করুন।\nকারণ: ' + (err?.message || 'অজানা Firebase error'));
+        alert('❌ রিকোয়েস্ট ডাটাবেসে জমা হয়নি। ইন্টারনেট/Firebase Rules পরীক্ষা করে আবার চেষ্টা করুন।');
         return;
       }
       checkCustomerOrderByOtp();
@@ -1453,25 +1440,32 @@
     document.getElementById('memberPortalLoginForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const mode = getPortalMode();
-      const inputPhoneKey = normalizePhoneKey(document.getElementById('memberLoginPhone').value || '');
+      const loginValue = (document.getElementById('memberLoginPhone').value || '').trim();
+      const loginKey = loginValue.toLowerCase();
+      const inputPhoneKey = normalizePhoneKey(loginValue);
       const pass = (document.getElementById('memberLoginPass').value || '').trim();
       const expectedRole = mode === 'delivery' ? 'ডেলিভারি বয়' : 'দোকানের স্টাফ';
 
-      const allMembers = [...portalMembers];
-      (window.__erpFirebaseMembers || []).forEach(fm => {
-        if (!allMembers.some(m => m.id === fm.id || normalizePhoneKey(m.phone) === normalizePhoneKey(fm.phone))) {
-          allMembers.push(fm);
-        }
+      const allMembersMap = new Map();
+      [...portalMembers, ...(window.__erpFirebaseMembers || [])].forEach(m => {
+        if (!m) return;
+        const key = m.id || `${normalizePhoneKey(m.phone)}:${String(m.username || '').toLowerCase()}`;
+        allMembersMap.set(key, { ...(allMembersMap.get(key) || {}), ...m });
+      });
+      const allMembers = Array.from(allMembersMap.values());
+
+      const member = allMembers.find(m => {
+        const username = String(m.username || '').trim().toLowerCase();
+        const memberId = String(m.id || '').trim().toLowerCase();
+        const phoneMatches = inputPhoneKey && normalizePhoneKey(m.phone) === inputPhoneKey;
+        const idMatches = loginKey && (username === loginKey || memberId === loginKey);
+        return (phoneMatches || idMatches) &&
+          String(m.password || '').trim() === pass &&
+          String(m.role || '').trim() === expectedRole;
       });
 
-      const member = allMembers.find(m =>
-        normalizePhoneKey(m.phone) === inputPhoneKey &&
-        String(m.password || '').trim() === pass &&
-        String(m.role || '').trim() === expectedRole
-      );
-
       if (!member) {
-        alert('❌ ফোন নম্বর, পাসওয়ার্ড বা ভূমিকা সঠিক নয়। অনুগ্রহ করে সঠিক আইডি/ফোন নম্বর ও পাসওয়ার্ড দিয়ে চেষ্টা করুন।');
+        alert('❌ ইউজার আইডি/ফোন নম্বর, পাসওয়ার্ড বা পোর্টাল সঠিক নয়।');
         return;
       }
       if (member.active === false) {
@@ -1493,7 +1487,7 @@
       if (perms.includes('orders-list') || perms.includes('shop-delivery') || member.role === 'ডেলিভারি বয়') {
         html += `<div class="space-y-2"><h4 class="font-bold text-slate-800">অর্ডার তালিকা:</h4>` +
           (orders.length
-            ? orders.map(o => `<div class="p-2.5 bg-white rounded-lg border flex justify-between gap-2"><span><b>মেমো #${o.memoNo || '-'} • ${o.custName}</b> — ${o.workStatus || 'Processing'} (${o.deliveryDate})</span><span>বাকি: ₹${o.dueAmount}</span></div>`).join('')
+            ? orders.map(o => `<div class="p-2.5 bg-white rounded-lg border flex justify-between gap-2"><span><b>মেমো #${o.memoNo || '-'} • ${o.custName || '-'}</b> — ${o.workStatus || 'Processing'} (${o.deliveryDate || '-'})</span><span>বাকি: ₹${Number(o.dueAmount) || 0}</span></div>`).join('')
             : `<p class="text-slate-500">কোনো অর্ডার ডেটা পাওয়া যায়নি।</p>`) +
           `</div>`;
       }
@@ -1516,7 +1510,7 @@
       const workArea = document.getElementById('memberPermissionWorkArea');
       if (!workArea) return;
       const assigned = homeDeliveries.filter(d =>
-        d.status === 'Accepted' && d.dispatchStatus === 'Out for Delivery' &&
+        d.status === 'Accepted' &&
         d.deliveryBoy &&
         (d.deliveryBoy.includes(member.phone) || d.deliveryBoy.includes(member.name))
       );
@@ -1530,7 +1524,7 @@
           </div>
           <p class="text-xs text-slate-700">অর্ডার বাকি: ₹${Number(d.orderDueAmount ?? d.dueAmount)||0} • ডেলিভারি চার্জ: ₹${Number(d.charge)||0} • মোট সংগ্রহ: ₹${Number(d.dueAmount)||0}</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input id="boyOtp-${d.id}" class="border rounded-lg px-2 py-2 text-sm" placeholder="ডেলিভারি OTP">
+            <input id="boyOtp-${d.id}" class="border rounded-lg px-2 py-2 text-sm" placeholder="কাস্টমারের OTP">
             <input id="boyCash-${d.id}" type="number" min="0" step="0.01" class="border rounded-lg px-2 py-2 text-sm" placeholder="Collected Amount ₹" value="${Number(d.dueAmount)||0}">
           </div>
           <button type="button" onclick="completeDeliveryBoyDelivery('${d.id}')" class="w-full bg-emerald-600 text-white font-bold rounded-lg py-2">OTP ও টাকা যাচাই করে ডেলিভারি সফল করুন</button>
@@ -1551,8 +1545,7 @@
       if (!delivery || !activeDeliveryPortalMember) return alert('ডেলিভারি রেকর্ড পাওয়া যায়নি।');
       const otp = (otpEl?.value || '').trim();
       const collected = Number(cashEl?.value);
-      if (!otp || !delivery.deliveryOtp || otp !== String(delivery.deliveryOtp)) return alert('ডেলিভারি OTP সঠিক নয়। দোকান থেকে Out for Delivery করার পর পাঠানো OTP দিন।');
-      if (delivery.dispatchStatus !== 'Out for Delivery') return alert('দোকান থেকে Out for Delivery না করা পর্যন্ত ডেলিভারি সম্পন্ন করা যাবে না।');
+      if (!otp || otp !== String(delivery.memoOtp || '')) return alert('কাস্টমারের OTP সঠিক নয়।');
       if (!Number.isFinite(collected) || collected < 0) return alert('সংগৃহীত টাকার পরিমাণ সঠিকভাবে লিখুন।');
       if (collected > (Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0)) return alert('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি।');
       if (typeof window.__completeDeliveryBoyFirebase !== 'function') return alert('ডাটাবেস সংযোগ তৈরি হয়নি। পরে আবার চেষ্টা করুন।');
@@ -1567,7 +1560,9 @@
     };
 
     function logoutPortalMember() {
+      activeDeliveryPortalMember = null;
       document.getElementById('memberPortalDashboard').classList.add('hidden');
+      document.getElementById('memberLoginPhone').value = '';
       document.getElementById('memberLoginPass').value = '';
     }
 
@@ -2183,67 +2178,60 @@
     }
 
     async function generateKarigarImageDataUrl(item) {
-      const sample = item.samplePhoto || (Array.isArray(item.photos) && item.photos[0]) || item.photo || '';
-      const catalog = Array.isArray(item.catalogPhotos) && item.catalogPhotos.length
-        ? item.catalogPhotos
-        : (Array.isArray(item.photos) ? item.photos.slice(sample ? 1 : 0) : []);
-      const allPhotos = [sample, ...catalog].filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 5);
       const canvas = document.createElement('canvas');
-      canvas.width = 1100;
-      canvas.height = 1260;
+      canvas.width = 760;
+      canvas.height = 560;
       const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#1e1b4b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 24); ctx.fill();
-      ctx.fillStyle = '#4338ca'; ctx.beginPath(); ctx.roundRect(44, 44, canvas.width - 88, 94, 18); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 34px "Hind Siliguri", sans-serif';
-      ctx.fillText('কারিগর মাপ ও ডিজাইন কার্ড', 72, 103);
-      ctx.font = 'bold 20px "Hind Siliguri", sans-serif';
-      ctx.fillText(`${item.memoNo ? 'মেমো #' + item.memoNo : 'নতুন কাজ'}  •  ${erpConfig.shopName || 'New Namita Ladies Tailor'}`, 690, 102);
 
-      // Customer and work details panel
-      ctx.fillStyle = '#eef2ff'; ctx.beginPath(); ctx.roundRect(52, 164, 996, 206, 16); ctx.fill();
-      ctx.fillStyle = '#1e1b4b'; ctx.font = 'bold 25px "Hind Siliguri", sans-serif';
-      ctx.fillText(`কাস্টমারের নাম: ${item.name || '-'}`, 78, 211);
-      ctx.font = '600 21px "Hind Siliguri", sans-serif'; ctx.fillStyle = '#334155';
-      ctx.fillText(`ফোন: ${item.phone || '-'}`, 78, 253);
-      ctx.fillText(`ঠিকানা: ${item.address || '-'}`, 78, 294);
-      ctx.fillText(`কারিগর: ${item.tailor || '-'}`, 78, 335);
-      ctx.fillText(`পোশাক: ${item.garment || '-'}  •  ডিজাইন নং: ${item.designNo || '-'}`, 560, 253);
-      ctx.fillText(`বিশেষ নোট: ${item.extraNotes || item.notes || '-'}`, 560, 294);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // All uploaded sample/catalog images are laid out in a 3-column grid.
-      const photoY = 398, photoW = 300, photoH = 220, photoGap = 28;
-      for (let i = 0; i < allPhotos.length; i++) {
-        const img = await loadImageElement(allPhotos[i]);
-        const x = 52 + (i % 3) * (photoW + photoGap);
-        const y = photoY + Math.floor(i / 3) * 260;
-        ctx.fillStyle = '#f1f5f9'; ctx.beginPath(); ctx.roundRect(x, y, photoW, photoH, 12); ctx.fill();
-        if (img) {
-          const scale = Math.min((photoW - 12) / img.width, (photoH - 12) / img.height);
-          const w = img.width * scale, h = img.height * scale;
-          ctx.drawImage(img, x + (photoW - w) / 2, y + (photoH - h) / 2, w, h);
-        } else {
-          ctx.fillStyle = '#64748b'; ctx.font = '18px "Hind Siliguri", sans-serif'; ctx.fillText('ছবি লোড হয়নি', x + 70, y + 115);
-        }
-        ctx.fillStyle = i === 0 ? '#92400e' : '#4338ca';
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 22);
+      ctx.fill();
+
+      ctx.fillStyle = '#4338ca';
+      ctx.beginPath();
+      ctx.roundRect(40, 40, canvas.width - 80, 68, 14);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px "Hind Siliguri", sans-serif';
+      ctx.fillText(`কারিগর মাপ ও ডিজাইন কার্ড ${item.memoNo ? '(মেমো #' + item.memoNo + ')' : ''}`, 58, 82);
+
+      const photosArr = Array.isArray(item.photos) && item.photos.length ? item.photos : (item.photo ? [item.photo] : []);
+      const photoImg = await loadImageElement(photosArr[0] || '');
+      if (photoImg) {
+        ctx.drawImage(photoImg, 48, 128, 230, 230);
+      } else {
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(48, 128, 230, 230);
+        ctx.fillStyle = '#64748b';
         ctx.font = 'bold 16px "Hind Siliguri", sans-serif';
-        ctx.fillText(i === 0 ? 'স্যাম্পল ছবি' : `ক্যাটালগ ছবি ${i}`, x + 12, y + photoH + 25);
-      }
-      if (!allPhotos.length) {
-        ctx.fillStyle = '#f1f5f9'; ctx.beginPath(); ctx.roundRect(52, photoY, photoW, photoH, 12); ctx.fill();
-        ctx.fillStyle = '#64748b'; ctx.font = 'bold 20px "Hind Siliguri", sans-serif'; ctx.fillText('কোনো ছবি যুক্ত নেই', 100, photoY + 115);
+        ctx.fillText('ডিজাইন/ছবি নেই', 110, 248);
       }
 
-      const notesY = allPhotos.length > 3 ? 930 : 690;
-      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.roundRect(52, notesY, 996, 210, 14); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#1e1b4b'; ctx.font = 'bold 24px "Hind Siliguri", sans-serif';
-      ctx.fillText('বডি মাপ, ডিজাইন ও বিশেষ নোট', 76, notesY + 42);
-      ctx.fillStyle = '#334155'; ctx.font = '20px "Hind Siliguri", sans-serif';
-      const detailText = item.measText || item.notes || item.extraNotes || 'মাপ/নোট উল্লেখ করা হয়নি';
-      wrapCanvasText(ctx, String(detailText), 78, notesY + 82, 940, 30);
-      ctx.fillStyle = '#64748b'; ctx.font = '16px "Hind Siliguri", sans-serif';
-      ctx.fillText(`${erpConfig.shopName || 'New Namita Ladies Tailor'} • ${erpConfig.shopAddress || ''}`, 58, 1215);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 20px "Hind Siliguri", sans-serif';
+      ctx.fillText(`কাস্টমার: ${item.name}`, 300, 156);
+      ctx.font = '600 16px "Hind Siliguri", sans-serif';
+      ctx.fillStyle = '#475569';
+      ctx.fillText(`ফোন: ${item.phone || '-'}`, 300, 186);
+      ctx.fillText(`কারিগর: ${item.tailor || '-'}`, 300, 214);
+      if (photosArr.length > 1) {
+        ctx.fillStyle = '#6d28d9';
+        ctx.fillText(`মোট ছবি যুক্ত: ${photosArr.length}টি`, 300, 240);
+      }
+
+      ctx.fillStyle = '#1e293b';
+      ctx.font = 'bold 17px "Hind Siliguri", sans-serif';
+      wrapCanvasText(ctx, `মাপ ও বিস্তারিত: ${item.measText || '-'}`, 300, 268, 410, 24);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = '14px "Hind Siliguri", sans-serif';
+      ctx.fillText(`${erpConfig.shopName} • ${erpConfig.shopAddress}`, 48, canvas.height - 46);
+
       return canvas.toDataURL('image/png');
     }
 
@@ -2324,6 +2312,7 @@
       const editId = document.getElementById('editMemberId').value;
       const name = document.getElementById('staff-name').value.trim();
       const phone = document.getElementById('staff-phone').value.trim();
+      const username = (document.getElementById('staff-username')?.value || '').trim() || phone;
       const password = document.getElementById('staff-password').value.trim();
       const role = document.getElementById('staff-role').value;
       const permissions = Array.from(document.querySelectorAll('.perm-chk:checked')).map(c => c.value);
@@ -2331,7 +2320,7 @@
       let savedObj;
       if (editId) {
         const existing = portalMembers.find(m => m.id === editId) || { active: true };
-        savedObj = { ...existing, id: editId, name, phone, password, role, permissions };
+        savedObj = { ...existing, id: editId, name, username, phone, password, role, permissions };
         portalMembers = portalMembers.map(m => m.id === editId ? savedObj : m);
         document.getElementById('editMemberId').value = '';
         document.getElementById('saveMemberBtn').innerText = 'অ্যাকাউন্ট ও পারমিশন সেভ করুন';
@@ -2339,6 +2328,7 @@
         savedObj = {
           id: 'mem_' + Date.now(),
           name,
+          username,
           phone,
           password,
           role,
@@ -2363,6 +2353,7 @@
       if (!m) return;
       document.getElementById('editMemberId').value = m.id;
       document.getElementById('staff-name').value = m.name;
+      document.getElementById('staff-username').value = m.username || m.phone || '';
       document.getElementById('staff-phone').value = m.phone;
       document.getElementById('staff-password').value = m.password;
       document.getElementById('staff-role').value = m.role;
@@ -2426,7 +2417,7 @@
             <div class="flex justify-between items-start">
               <div>
                 <h4 class="font-bold text-slate-800">${m.name}</h4>
-                <p class="text-xs text-slate-500">📞 ${m.phone} • ${m.role}</p>
+                <p class="text-xs text-slate-500">আইডি: ${m.username || m.phone} • 📞 ${m.phone} • ${m.role}</p>
                 <p class="text-xs text-indigo-800 mt-0.5">পাসওয়ার্ড: <b>${m.password}</b></p>
               </div>
               <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${m.active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
@@ -2949,54 +2940,19 @@
       if (!item) return;
       const autoPhone = findMatchingKarigarPhone(item.tailor);
       const karigarPhone = autoPhone || prompt('কারিগরের WhatsApp নম্বর দিন:', '');
-      if (!karigarPhone) return;
-      const safeFilePart = String(item.name || 'Customer').replace(/[^a-z0-9-_]/gi, '_').slice(0,40);
-      const fileName = `Karigar-Design-${safeFilePart}.png`;
-      try {
-        const imgDataUrl = await generateKarigarImageDataUrl(item);
-        const response = await fetch(imgDataUrl);
-        const blob = await response.blob();
-        const file = new File([blob], fileName, { type: 'image/png' });
-        const text = `${erpConfig.shopName || 'New Namita Ladies Tailor'} — কারিগর মাপ ও ডিজাইন কার্ড
-কাস্টমার: ${item.name || '-'}
-ফোন: ${item.phone || '-'}
-বডি মাপ: ${item.measText || item.measurements || '-'}
-নোট: ${item.extraNotes || item.notes || '-'}
-কারিগর: ${item.tailor || '-'}`;
+      const imgDataUrl = await generateKarigarImageDataUrl(item);
+      triggerDownloadDataUrl(imgDataUrl, `Karigar-Design-${item.name}.png`);
 
-        // Prefer native file sharing only where the browser confirms file support.
-        if (navigator.share && navigator.canShare) {
-          try {
-            if (navigator.canShare({ files: [file] })) {
-              await navigator.share({ title: 'কারিগর মাপ ও ডিজাইন কার্ড', text, files: [file] });
-              return;
-            }
-          } catch (shareError) {
-            // Desktop Web Share may reject even after canShare; continue to safe fallback below.
-            console.warn('Native share unavailable; using download fallback:', shareError);
-          }
-        }
+      const text = `*${erpConfig.shopName} — কারিগর মাপ ও ডিজাইন*\n` +
+        `${item.memoNo ? `মেমো নং: *#${item.memoNo}*\n` : ''}` +
+        `কাস্টমার: *${item.name}* (${item.phone || '-'})\n` +
+        `${item.address ? `ঠিকানা: ${item.address}\n` : ''}` +
+        `কারিগর: *${item.tailor || '-'}*\n` +
+        `বিবরণ ও মাপ: ${item.measText}\n` +
+        `(মাপ ও ডিজাইন কার্ড ইমেজ ডাউনলোড হয়েছে — WhatsApp-এ ইমেজটি সংযুক্ত করে পাঠান)`;
 
-        let copiedToClipboard = false;
-        if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) {
-          try {
-            await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
-            copiedToClipboard = true;
-          } catch (clipboardError) {
-            console.warn('Image clipboard copy unavailable:', clipboardError);
-          }
-        }
-        triggerDownloadDataUrl(imgDataUrl, fileName);
-        const waText = `${text}
-
-সম্পূর্ণ ডিজাইন কার্ডের PNG ছবি ডাউনলোড হয়েছে.${copiedToClipboard ? ' ছবিটি ক্লিপবোর্ডেও কপি করা হয়েছে।' : ''}
-WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`;
-        if (typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(karigarPhone, waText);
-        else window.open(makeWhatsAppUrl(karigarPhone, waText), '_blank', 'noopener');
-        alert(`সম্পূর্ণ কারিগর ডিজাইন কার্ড তৈরি হয়েছে। PNG ডাউনলোড করা হয়েছে${copiedToClipboard ? ' এবং ক্লিপবোর্ডেও কপি হয়েছে' : ''}। WhatsApp চ্যাট খুলে ছবিটি Attach করে পাঠান।`);
-      } catch (err) {
-        console.error('Karigar card share failed:', err);
-        alert('কারিগর ডিজাইন কার্ড তৈরি করা যায়নি: ' + (err?.message || 'অজানা সমস্যা'));
+      if (typeof window.__openWhatsAppDirect === 'function') {
+        window.__openWhatsAppDirect(karigarPhone || '', text);
       }
     }
 
@@ -3094,16 +3050,16 @@ WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`
     function enrichHomeDeliveryWithOrder(d) {
       const orders = window.__erpSavedOrders || [];
       const matched = orders.find(o =>
-        (d.orderId && o.id === d.orderId) ||
-        (normalizePhoneKey(o.custPhone) === normalizePhoneKey(d.phone) && String(o.memoNo || '') === String(d.memoNo || ''))
+        (d.orderId && String(o.id) === String(d.orderId)) ||
+        (normalizePhoneKey(o.custPhone) === normalizePhoneKey(d.phone) &&
+          String(o.memoNo || '') === String(d.memoNo || ''))
       );
       const extracted = matched ? extractOrderPhotosAndDetails(matched) : { photos: [], itemsText: '' };
-      const ownPhotos = Array.isArray(d.memoPhotos) ? d.memoPhotos : [];
-      const mergedPhotos = [...ownPhotos, ...extracted.photos].filter((p, idx, arr) => {
-        const src = typeof p === 'string' ? p : (p?.src || p?.url || p?.dataUrl || '');
-        return src && arr.findIndex(x => (typeof x === 'string' ? x : (x?.src || x?.url || x?.dataUrl || '')) === src) === idx;
-      }).map((p, idx) => typeof p === 'string' ? {src:p, label:`মেমো ছবি ${idx + 1}`} : p);
-      const completed = d.status === 'Completed' || !!matched?.delivered;
+      const storedPhotos = Array.isArray(d.memoPhotos) ? d.memoPhotos : [];
+      const normalizedStoredPhotos = storedPhotos.map((p, i) => {
+        if (typeof p === 'string') return { src: p, label: `মেমো ছবি ${i + 1}` };
+        return { ...p, src: p?.src || p?.url || p?.dataUrl || '' };
+      }).filter(p => p.src);
       return {
         ...d,
         name: d.name || matched?.custName || '',
@@ -3113,13 +3069,13 @@ WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`
         memoOtp: d.memoOtp || matched?.memoOtp || '',
         totalBill: d.totalBill ?? matched?.totalBill ?? 0,
         advance: d.advance ?? matched?.advance ?? 0,
-        orderDueAmount: (d.orderDueAmount !== undefined && d.orderDueAmount !== null) ? d.orderDueAmount : (matched?.dueAmount || 0),
-        dueAmount: (d.dueAmount !== undefined && d.dueAmount !== null) ? d.dueAmount : (matched?.dueAmount || 0),
-        totalDueAmount: (d.totalDueAmount !== undefined && d.totalDueAmount !== null) ? d.totalDueAmount : (Number(matched?.dueAmount)||0) + (Number(d.charge)||0),
+        orderDueAmount: d.orderDueAmount ?? matched?.dueAmount ?? 0,
+        dueAmount: d.dueAmount ?? matched?.dueAmount ?? 0,
+        totalDueAmount: d.totalDueAmount ?? (Number(matched?.dueAmount || d.dueAmount) + Number(d.charge || 0)),
         deliveryDate: d.deliveryDate || matched?.deliveryDate || '',
-        workStatus: completed ? 'ডেলিভারি সম্পন্ন' : (matched?.workStatus || d.workStatus || 'কাজ চলছে (Processing)'),
+        workStatus: matched ? (matched.delivered ? 'ডেলিভারি সম্পন্ন' : (matched.workStatus || 'কাজ চলছে (Processing)')) : (d.workStatus || ''),
         itemsText: d.itemsText || extracted.itemsText,
-        memoPhotos: mergedPhotos
+        memoPhotos: normalizedStoredPhotos.length ? normalizedStoredPhotos : extracted.photos
       };
     }
 
@@ -3148,53 +3104,49 @@ WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`
       const boySel = document.getElementById(`hd-boy-${id}`);
       const deliveryBoy = boySel ? boySel.value : '';
       if (!deliveryBoy) return alert('⚠️ অনুগ্রহ করে ডেলিভারি বয় সিলেক্ট করুন।');
+
       const originalRec = homeDeliveries.find(d => d.id === id);
       if (!originalRec) return alert('হোম ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+
+      // Open a blank tab during the direct click so the browser does not block WhatsApp
+      // after the asynchronous Firestore write has completed.
+      const waWindow = window.open('about:blank', '_blank');
       const updatedRec = {
         ...originalRec,
         deliveryBoy,
         status: 'Accepted',
-        dispatchStatus: 'Not Dispatched',
-        deliveryOtp: '',
-        dispatchedAtIso: '',
+        dispatchStatus: 'Out for Delivery',
+        dispatchedAtIso: new Date().toISOString(),
         updatedAtIso: new Date().toISOString()
       };
-      try {
-        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
-        await window.__syncHomeDeliveryToFirebase(updatedRec);
-        homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
-        updateHomeDeliveryNotifications(); renderHomeDeliveries();
-        alert(`✅ হোম ডেলিভারি রিকোয়েস্ট Accept হয়েছে। ডেলিভারি বয়: ${deliveryBoy}\nএখনও Out for Delivery হয়নি; ড্যাশবোর্ড থেকে আলাদা করে Dispatch করতে হবে।`);
-      } catch (err) {
-        console.error(err);
-        alert('❌ Accept আপডেট হয়নি। Firebase Rules ও ইন্টারনেট পরীক্ষা করুন।');
-      }
-    }
 
-    async function dispatchHomeDeliveryRequest(id) {
-      const originalRec = homeDeliveries.find(d => d.id === id);
-      if (!originalRec || originalRec.status !== 'Accepted') return alert('প্রথমে রিকোয়েস্ট Accept করুন।');
-      if (!originalRec.deliveryBoy) return alert('ডেলিভারি বয় নির্ধারণ করা হয়নি।');
-      if (!confirm('এখন Out for Delivery করবেন? কাস্টমারের জন্য নতুন ডেলিভারি OTP তৈরি হবে।')) return;
-      const deliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
-      const updatedRec = { ...originalRec, dispatchStatus: 'Out for Delivery', deliveryOtp, dispatchedAtIso: new Date().toISOString(), updatedAtIso: new Date().toISOString() };
-      const waWindow = window.open('about:blank', '_blank');
+      homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
+      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+
       try {
-        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
+        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') {
+          throw new Error('Firebase sync function unavailable');
+        }
         await window.__syncHomeDeliveryToFirebase(updatedRec);
-        homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
-        updateHomeDeliveryNotifications(); renderHomeDeliveries();
-        const amount = Number(updatedRec.totalDueAmount ?? updatedRec.dueAmount) || 0;
-        const message = `*${erpConfig.shopName || 'New Namita Ladies Tailor'}*\nপ্রিয় ${updatedRec.name || 'কাস্টমার'}, আপনার হোম ডেলিভারি অর্ডারটি এখন *Out for Delivery*।\nমেমো: #${updatedRec.memoNo || '-'}\nডেলিভারি বয়: ${updatedRec.deliveryBoy}\nডেলিভারি OTP: *${deliveryOtp}*\nমোট সংগ্রহযোগ্য: ₹${amount.toFixed(2)}\nডেলিভারি সম্পন্নের সময় এই OTP দিন। ধন্যবাদ।`;
-        if (waWindow && !waWindow.closed) waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
-        else openWhatsAppDirect(updatedRec.phone, message);
-        alert('✅ Out for Delivery করা হয়েছে। কাস্টমারের WhatsApp-এ OTP পাঠানোর মেসেজ খোলা হয়েছে—Send চাপুন।');
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+
+        const message = buildOutForDeliveryMessage(updatedRec);
+        if (waWindow && !waWindow.closed) {
+          waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
+        } else {
+          // If popup permission is denied, retain the normal WhatsApp action as a fallback.
+          openWhatsAppDirect(updatedRec.phone, message);
+        }
+        alert(`✅ অর্ডারটি Out for Delivery করা হয়েছে। ডেলিভারি বয়: ${deliveryBoy}\\nWhatsApp-এ প্রস্তুত মেসেজ খুলেছে—গ্রাহককে পাঠাতে Send চাপুন।`);
       } catch (err) {
         if (waWindow && !waWindow.closed) waWindow.close();
         console.error(err);
-        alert('❌ Dispatch আপডেট হয়নি: ' + (err?.message || 'Firebase error'));
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? originalRec : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('❌ ডেলিভারি Dispatch/ডাটাবেস আপডেট হয়নি। Firebase Rules ও ইন্টারনেট পরীক্ষা করুন।');
       }
     }
 
@@ -3255,97 +3207,117 @@ WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`
     function renderHomeDeliveries() {
       const box = document.getElementById('home-delivery-list');
       if (!box) return;
-      renderDeliveryCashSettlement();
+
+      try {
+        if (typeof renderDeliveryCashSettlement === 'function') renderDeliveryCashSettlement();
+      } catch (err) {
+        console.error('Delivery cash settlement render failed:', err);
+      }
+
+      const safe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
 
       const trackingBox = document.getElementById('delivery-boy-tracking');
       if (trackingBox) {
-        const allMembers = [...portalMembers, ...(window.__erpFirebaseMembers || [])];
-        const uniqueBoys = new Map();
-        allMembers.filter(m => m.role === 'ডেলিভারি বয়' && m.active !== false).forEach(m => uniqueBoys.set(normalizePhoneKey(m.phone), m));
-        trackingBox.innerHTML = Array.from(uniqueBoys.values()).map(b => {
-          const assigned = homeDeliveries.filter(d => d.status === 'Accepted' && d.deliveryBoy && (d.deliveryBoy.includes(b.phone) || d.deliveryBoy.includes(b.name)));
-          const completed = homeDeliveries.filter(d => d.status === 'Completed' && d.deliveryBoy && (d.deliveryBoy.includes(b.phone) || d.deliveryBoy.includes(b.name)));
-          const cash = completed.reduce((sum,d)=>sum+(Number(d.cashCollected)||0),0);
-          const pendingCash = assigned.reduce((sum,d)=>sum+(Number(d.dueAmount)||0),0);
-          const shopDepositDue = completed.filter(d => !d.settlementId).reduce((sum,d)=>sum+(Number(d.cashCollected)||0),0);
-          return `<div class="p-3 rounded-xl border bg-indigo-50"><b>${b.name}</b><p class="text-xs text-slate-600">${b.phone}</p><p class="text-sm mt-1">চলমান অর্ডার: <b>${assigned.length}</b> • সম্পন্ন: <b>${completed.length}</b></p><p class="text-sm">কাস্টমারের কাছ থেকে সংগ্রহ: <b>₹${cash.toFixed(2)}</b></p><p class="text-sm text-rose-700">দোকানে জমা বাকি: <b>₹${shopDepositDue.toFixed(2)}</b></p><p class="text-xs text-slate-600">কাস্টমারের কাছ থেকে আরও সংগ্রহযোগ্য: ₹${pendingCash.toFixed(2)}</p></div>`;
-        }).join('') || '<p class="text-xs text-slate-500">ডেলিভারি বয় অ্যাকাউন্ট তৈরি করলে ট্র্যাকিং এখানে দেখা যাবে।</p>';
+        try {
+          const allMembers = [...(portalMembers || []), ...(window.__erpFirebaseMembers || [])];
+          const uniqueBoys = new Map();
+          allMembers.filter(m => m && m.role === 'ডেলিভারি বয়' && m.active !== false)
+            .forEach(m => uniqueBoys.set(normalizePhoneKey(m.phone) || m.id, m));
+          trackingBox.innerHTML = Array.from(uniqueBoys.values()).map(b => {
+            const assigned = homeDeliveries.filter(d => d.status === 'Accepted' && d.deliveryBoy &&
+              (String(d.deliveryBoy).includes(String(b.phone || '')) || String(d.deliveryBoy).includes(String(b.name || ''))));
+            const completed = homeDeliveries.filter(d => d.status === 'Completed' && d.deliveryBoy &&
+              (String(d.deliveryBoy).includes(String(b.phone || '')) || String(d.deliveryBoy).includes(String(b.name || ''))));
+            const cash = completed.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
+            const pendingCash = assigned.reduce((sum, d) => sum + (Number(d.totalDueAmount ?? d.dueAmount) || 0), 0);
+            return `<div class="p-3 rounded-xl border bg-indigo-50"><b>${safe(b.name)}</b><p class="text-xs text-slate-600">${safe(b.phone)}</p><p class="text-sm mt-1">চলমান অর্ডার: <b>${assigned.length}</b> • সম্পন্ন: <b>${completed.length}</b></p><p class="text-sm">জমা নেওয়া ক্যাশ: <b>₹${cash}</b></p><p class="text-sm text-rose-700">এখনও সংগ্রহযোগ্য: <b>₹${pendingCash}</b></p></div>`;
+          }).join('') || '<p class="text-xs text-slate-500">ডেলিভারি বয় অ্যাকাউন্ট তৈরি করলে ট্র্যাকিং এখানে দেখা যাবে।</p>';
+        } catch (err) {
+          console.error('Delivery boy tracking render failed:', err);
+          trackingBox.innerHTML = '<p class="text-xs text-rose-600">ডেলিভারি বয় ট্র্যাকিং লোড করা যায়নি। কনসোল পরীক্ষা করুন।</p>';
+        }
       }
 
-      const allMembers = [...portalMembers];
+      const allMembers = [...(portalMembers || [])];
       (window.__erpFirebaseMembers || []).forEach(fm => {
-        if (!allMembers.some(m => m.id === fm.id || normalizePhoneKey(m.phone) === normalizePhoneKey(fm.phone))) {
-          allMembers.push(fm);
-        }
+        if (!allMembers.some(m => m.id === fm.id || normalizePhoneKey(m.phone) === normalizePhoneKey(fm.phone))) allMembers.push(fm);
       });
-
-      const boys = allMembers.filter(m => m.role === 'ডেলিভারি বয়' && m.active !== false);
+      const boys = allMembers.filter(m => m && m.role === 'ডেলিভারি বয়' && m.active !== false);
       const boyOptionsHtml = boys.length
-        ? boys.map(b => `<option value="${b.name} (${b.phone})">${b.name} (${b.phone})</option>`).join('')
+        ? boys.map(b => `<option value="${safe(b.name)} (${safe(b.phone)})">${safe(b.name)} (${safe(b.phone)})</option>`).join('')
         : `<option value="">আগে স্টাফ কন্ট্রোল থেকে ডেলিভারি বয় তৈরি করুন</option>`;
 
-      box.innerHTML = homeDeliveries.length ? homeDeliveries.map(raw => {
-        const d = enrichHomeDeliveryWithOrder(raw);
-        const isPending = d.status === 'Pending Request' || d.status === 'Pending';
-        const badgeStyle = (d.status === 'Accepted' || d.status === 'Completed')
-          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-          : (d.status === 'Cancelled' ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
+      const rows = Array.isArray(homeDeliveries) ? homeDeliveries : [];
+      if (!rows.length) {
+        box.innerHTML = `<p class="text-slate-400 text-center py-6 border rounded-xl bg-slate-50">এখনো কোনো হোম ডেলিভারি রিকোয়েস্ট আসেনি। কাস্টমার স্ট্যাটাস পোর্টাল থেকে রিকোয়েস্ট পাঠালে এখানে সমস্ত ডিটেলস ও ছবি দেখাবে।</p>`;
+        return;
+      }
 
-        const photos = Array.isArray(d.memoPhotos) ? d.memoPhotos : [];
-        const photosHtml = photos.length
-          ? `<div class="flex flex-wrap gap-2 pt-2">
-               ${photos.map((p, pIdx) => `
-                 <img src="${p.src}" onclick="openPhotoZoom(this.src, '${(p.label || d.name).replace(/'/g, '')}')" title="${p.label || 'মেমো ছবি'}" class="w-16 h-16 object-cover rounded-lg border-2 border-indigo-200 cursor-zoom-in">
-               `).join('')}
-             </div>`
-          : `<p class="text-[11px] text-slate-400 pt-1">এই মেমোতে কোনো স্যাম্পল বা ক্যাটালগ ছবি যুক্ত নেই।</p>`;
+      try {
+        box.innerHTML = rows.map(raw => {
+          const d = enrichHomeDeliveryWithOrder(raw || {});
+          const id = safe(d.id);
+          const isPending = d.status === 'Pending Request' || d.status === 'Pending';
+          const badgeStyle = (d.status === 'Accepted' || d.status === 'Completed')
+            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+            : (d.status === 'Cancelled' ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
 
-        return `
-          <div class="p-4 border rounded-xl bg-slate-50 space-y-3 ${isPending ? 'border-rose-300 bg-rose-50/40' : ''}">
-            <div class="flex flex-wrap justify-between items-start gap-2">
-              <div class="space-y-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-bold text-slate-900 text-base">${d.name}</span>
-                  ${d.phone ? `<span class="text-xs font-semibold text-indigo-800">📞 ${d.phone}</span>` : ''}
-                  ${d.memoNo ? `<span class="text-xs bg-indigo-900 text-white px-2 py-0.5 rounded font-bold">মেমো #${d.memoNo}</span>` : ''}
-                  ${d.memoOtp ? `<span class="text-xs bg-amber-200 text-amber-950 px-2 py-0.5 rounded font-bold">OTP: ${d.memoOtp}</span>` : ''}
-                  ${d.requestedByCustomer ? `<span class="text-xs bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-bold">কাস্টমার রিকোয়েস্ট</span>` : ''}
+          const photos = Array.isArray(d.memoPhotos) ? d.memoPhotos.filter(p => p && p.src) : [];
+          const photosHtml = photos.length
+            ? `<div class="flex flex-wrap gap-2 pt-2">${photos.map((p, pIdx) => {
+                const src = safe(p.src);
+                const label = safe(p.label || `মেমো ছবি ${pIdx + 1}`);
+                return `<figure class="space-y-1"><img src="${src}" loading="lazy" onclick="openPhotoZoom(this.src, '${label.replace(/'/g, '&#39;')}')" alt="${label}" title="${label}" class="w-20 h-20 object-cover rounded-lg border-2 border-indigo-200 cursor-zoom-in"><figcaption class="text-[10px] text-slate-500">${label}</figcaption></figure>`;
+              }).join('')}</div>`
+            : `<p class="text-[11px] text-slate-400 pt-1">এই অর্ডারের সঙ্গে কোনো স্যাম্পল বা ক্যাটালগ ছবি পাওয়া যায়নি।</p>`;
+
+          return `
+            <div class="p-4 border rounded-xl bg-slate-50 space-y-3 ${isPending ? 'border-rose-300 bg-rose-50/40' : ''}">
+              <div class="flex flex-wrap justify-between items-start gap-2">
+                <div class="space-y-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-bold text-slate-900 text-base">${safe(d.name || 'নাম পাওয়া যায়নি')}</span>
+                    ${d.phone ? `<span class="text-xs font-semibold text-indigo-800">📞 ${safe(d.phone)}</span>` : ''}
+                    ${d.memoNo ? `<span class="text-xs bg-indigo-900 text-white px-2 py-0.5 rounded font-bold">মেমো #${safe(d.memoNo)}</span>` : ''}
+                    ${d.memoOtp ? `<span class="text-xs bg-amber-200 text-amber-950 px-2 py-0.5 rounded font-bold">OTP: ${safe(d.memoOtp)}</span>` : ''}
+                    ${d.requestedByCustomer ? `<span class="text-xs bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-bold">কাস্টমার রিকোয়েস্ট</span>` : ''}
+                  </div>
+                  <p class="text-xs text-slate-700">📍 ঠিকানা: <b>${safe(d.address || 'ঠিকানা দেওয়া হয়নি')}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${Number(d.charge) || 0}</b></p>
+                  <p class="text-xs text-slate-600">
+                    বিল: <b>₹${Number(d.totalBill) || 0}</b> • অগ্রিম: <b>₹${Number(d.advance) || 0}</b> • পণ্যের বকেয়া: <b class="text-rose-600">₹${Number(d.orderDueAmount ?? d.dueAmount) || 0}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${Number(d.charge) || 0}</b> • <span class="text-rose-800">মোট সংগ্রহযোগ্য: <b>₹${Number(d.totalDueAmount ?? d.dueAmount) || 0}</b></span>
+                    ${d.deliveryDate ? ` • ডেলিভারি তারিখ: <b>${safe(d.deliveryDate)}</b>` : ''}
+                  </p>
+                  ${d.itemsText ? `<p class="text-xs text-indigo-950 font-semibold">👗 আইটেম: ${safe(d.itemsText)}</p>` : ''}
+                  ${d.deliveryBoy ? `<p class="text-xs text-emerald-800 font-bold">🛵 নির্ধারিত ডেলিভারি বয়: ${safe(d.deliveryBoy)}</p>` : ''}
+                  ${d.status === 'Completed' ? `<p class="text-xs text-emerald-800 font-bold">✅ ডেলিভারি সম্পন্ন • বয়ের সংগ্রহ: ₹${Number(d.cashCollected) || 0} • দোকানে জমা: ₹${Number(d.cashDepositedAmount) || 0} • জমা বাকি: ₹${Math.max(0,(Number(d.cashCollected)||0)-(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0)))} • ক্যাশ স্ট্যাটাস: ${Math.max(0,(Number(d.cashCollected)||0)-(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0))) <= 0.009 ? 'COMPLETED' : 'PENDING'} • ${safe(d.completedBy || '')}</p>` : ''}
+                  ${photosHtml}
                 </div>
-                <p class="text-xs text-slate-700">📍 ঠিকানা: <b>${d.address}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${d.charge}</b></p>
-                <p class="text-xs text-slate-600">
-                  বিল: <b>₹${d.totalBill || 0}</b> • অগ্রিম: <b>₹${d.advance || 0}</b> • পণ্যের বকেয়া: <b class="text-rose-600">₹${d.orderDueAmount ?? d.dueAmount ?? 0}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${Number(d.charge) || 0}</b> • <span class="text-rose-800">${d.status === 'Completed' ? 'অবশিষ্ট বকেয়া' : 'মোট সংগ্রহযোগ্য'}: <b>₹${d.status === 'Completed' ? (Number(d.dueAmount)||0) : (d.totalDueAmount ?? d.dueAmount ?? 0)}</b></span>
-                  ${d.deliveryDate ? ` • ডেলিভারি তারিখ: <b>${d.deliveryDate}</b>` : ''}
-                </p>
-                ${d.itemsText ? `<p class="text-xs text-indigo-950 font-semibold">👗 আইটেম: ${d.itemsText}</p>` : ''}
-                ${d.deliveryBoy ? `<p class="text-xs text-emerald-800 font-bold">🛵 নির্ধারিত ডেলিভারি বয়: ${d.deliveryBoy}</p>` : ''}
-                ${d.status === 'Completed' ? `<p class="text-xs text-emerald-800 font-bold">✅ ডেলিভারি সম্পন্ন • ডেলিভারির সময় সংগ্রহ: ₹${Number(d.cashCollected)||0} • ${d.completedBy || ''}</p>` : ''}
-                ${d.status === 'Completed' && Number(d.dueAmount) > 0 ? `<div class="mt-2 p-3 rounded-lg border border-amber-300 bg-amber-50 space-y-2"><p class="text-sm font-bold text-amber-900">দোকানে ফেরার পর বকেয়া কালেকশন: ₹${Number(d.dueAmount).toFixed(2)}</p><div class="flex flex-wrap gap-2"><input id="hd-outstanding-${d.id}" type="number" min="0.01" max="${Number(d.dueAmount)}" step="0.01" value="${Number(d.dueAmount).toFixed(2)}" class="border rounded-lg px-3 py-2 text-sm flex-1" placeholder="জমা পাওয়া টাকা ₹"><button type="button" onclick="collectDeliveryOutstanding('${d.id}')" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg px-4 py-2 text-sm">বকেয়া জমা ও ক্লিয়ার</button></div></div>` : (d.status === 'Completed' ? `<p class="text-xs font-bold text-emerald-700">দেখানো ডেলিভারি বকেয়া: ₹0.00 — সম্পূর্ণ ক্লিয়ার</p>` : '')}
-                ${photosHtml}
+                <span class="text-xs font-bold px-3 py-1 rounded-full border ${badgeStyle}">${safe(d.status || 'Pending')}</span>
               </div>
-              <span class="text-xs font-bold px-3 py-1 rounded-full border ${badgeStyle}">${d.status === 'Pending Request' ? 'রিকোয়েস্ট পেন্ডিং' : (d.status === 'Accepted' ? (d.dispatchStatus === 'Out for Delivery' ? 'Out for Delivery' : 'রিকোয়েস্ট Accept হয়েছে') : (d.status === 'Completed' ? 'ডেলিভারি কমপ্লিট' : d.status))}</span>
-            </div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs font-bold">
-              <div class="flex flex-wrap items-center gap-2">
-                ${d.status !== 'Completed' && d.status !== 'Cancelled' ? `<select id="hd-boy-${d.id}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
-                  ${d.deliveryBoy ? `<option value="${d.deliveryBoy}" selected>${d.deliveryBoy}</option>` : ''}
-                  ${boyOptionsHtml}
-                </select>
-                ${d.status !== 'Accepted' ? `<button type="button" onclick="acceptHomeDeliveryRequest('${d.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg">✅ Accept ও ডেলিভারি বয় দিন</button>` : `<span class="text-emerald-700 font-bold">✅ Request Accepted</span>`}
-                ${d.status === 'Accepted' && d.dispatchStatus !== 'Out for Delivery' ? `<button type="button" onclick="dispatchHomeDeliveryRequest('${d.id}')" class="bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 rounded-lg">🛵 Out for Delivery + OTP পাঠান</button>` : ''}
-                ${d.status === 'Accepted' && d.dispatchStatus === 'Out for Delivery' ? `<span class="text-indigo-700 font-bold">🛵 Out for Delivery • OTP পাঠানো হয়েছে</span>` : ''}
-                <button type="button" onclick="cancelHomeDeliveryRequest('${d.id}')" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg">
-                  ✖ Cancel
-                </button>` : `<span class="text-emerald-700 font-bold">${d.status === 'Completed' ? 'ডেলিভারি সম্পন্ন' : 'রিকোয়েস্ট বাতিল'}</span>`}
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs font-bold">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${d.status !== 'Completed' && d.status !== 'Cancelled' ? `
+                    <select id="hd-boy-${id}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                      ${d.deliveryBoy ? `<option value="${safe(d.deliveryBoy)}" selected>${safe(d.deliveryBoy)}</option>` : ''}
+                      ${boyOptionsHtml}
+                    </select>
+                    <button type="button" onclick="acceptHomeDeliveryRequest('${id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg">✅ Accept ও ডেলিভারি বয় দিন</button>
+                    <button type="button" onclick="cancelHomeDeliveryRequest('${id}')" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg">✖ Cancel</button>
+                  ` : `<span class="text-emerald-700 font-bold">${d.status === 'Completed' ? 'ডেলিভারি সম্পন্ন' : 'রিকোয়েস্ট বাতিল'}</span>`}
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="shareHomeDeliveryWhatsApp('${id}')" class="text-emerald-700 hover:underline">WhatsApp</button>
+                  <button type="button" onclick="deleteHomeDeliveryRecord('${id}')" class="text-rose-600 hover:underline">ডিলিট</button>
+                </div>
               </div>
-              <div class="flex gap-2">
-                <button type="button" onclick="shareHomeDeliveryWhatsApp('${d.id}')" class="text-emerald-700 hover:underline">WhatsApp</button>
-                <button type="button" onclick="deleteHomeDeliveryRecord('${d.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('') : `<p class="text-slate-400 text-center py-6 border rounded-xl bg-slate-50">এখনো কোনো হোম ডেলিভারি রিকোয়েস্ট আসেনি। কাস্টমার স্ট্যাটাস পোর্টাল থেকে রিকোয়েস্ট পাঠালে এখানে সমস্ত ডিটেলস ও ছবি দেখাবে।</p>`;
+            </div>`;
+        }).join('');
+      } catch (err) {
+        console.error('Home delivery card rendering failed:', err);
+        box.innerHTML = `<div class="p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-800"><b>হোম ডেলিভারি কার্ড রেন্ডার করা যায়নি।</b><p class="text-xs mt-1">${safe(err?.message || err)}</p><button type="button" onclick="renderHomeDeliveries()" class="mt-2 bg-rose-700 text-white px-3 py-1.5 rounded-lg">আবার লোড করুন</button></div>`;
+      }
     }
 
     // Customer Date-wise Due Log
@@ -3631,6 +3603,8 @@ WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`
 
     // Sync Home Delivery Requests & Status across Firebase & LocalStorage
     window.__syncHomeDeliveryToFirebase = async function(hdObj) {
+      // Base64 photos are intentionally not duplicated into the delivery document (Firestore 1 MiB limit).
+      // renderHomeDeliveries() rehydrates sample/catalog photos from the linked erp_orders document.
       const { memoPhotos, ...lightPayload } = hdObj;
       await setDoc(doc(homeDeliveryCol, hdObj.id), { ...lightPayload, updatedAtIso: new Date().toISOString() }, { merge: true });
       return true;
@@ -3652,9 +3626,6 @@ WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`
       if (typeof updateHomeDeliveryNotifications === "function") updateHomeDeliveryNotifications();
       if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
       if (activeDeliveryPortalMember) renderDeliveryBoyPortal(activeDeliveryPortalMember);
-      const customerPhone = document.getElementById('custPortalPhone')?.value || '';
-      const customerOtp = document.getElementById('custPortalOtp')?.value || '';
-      if (customerPhone && customerOtp && typeof checkCustomerOrderByOtp === 'function') checkCustomerOrderByOtp();
     }, (err) => {
       console.error("Home delivery Firestore listener failed:", err);
       const badge = document.getElementById("firebase-status-badge");
@@ -3670,192 +3641,159 @@ WhatsApp চ্যাটে ছবিটি Attach করে পাঠান।`
         const deliverySnap = await tx.get(deliveryRef);
         if (!deliverySnap.exists()) throw new Error('Delivery record not found');
         const delivery = { id: deliverySnap.id, ...deliverySnap.data() };
-        if (!delivery.deliveryOtp || String(delivery.deliveryOtp) !== String(enteredOtp || '')) throw new Error('ডেলিভারি OTP সঠিক নয় বা তৈরি হয়নি।');
-        if (delivery.dispatchStatus !== 'Out for Delivery') throw new Error('দোকান থেকে Out for Delivery করা হয়নি');
+        if (String(delivery.memoOtp || '') !== String(enteredOtp || '')) throw new Error('OTP mismatch');
         if (delivery.deliveryBoy && !(delivery.deliveryBoy.includes(member.phone) || delivery.deliveryBoy.includes(member.name))) {
           throw new Error('এই ডেলিভারি আপনার নামে নির্ধারিত নয়');
         }
         if (delivery.status !== 'Accepted') throw new Error('ডেলিভারি Accepted অবস্থায় নেই');
         const orderRef = delivery.orderId ? doc(db, 'erp_orders', delivery.orderId) : null;
-        const totalDeliveryDue = Math.max(0, Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0);
-        const paid = Number(collectedAmount);
-        if (!Number.isFinite(paid) || paid < 0) throw new Error('সংগৃহীত টাকার পরিমাণ সঠিক নয়');
-        if (paid > totalDeliveryDue + 0.009) throw new Error(`সংগৃহীত টাকা মোট বকেয়া ₹${totalDeliveryDue.toFixed(2)}-এর বেশি হতে পারবে না`);
-        let remainingDue = Math.max(0, totalDeliveryDue - paid);
+        let remainingDue = Math.max(0, Number(delivery.dueAmount) || 0);
         let customerName = delivery.name || '';
         let appliedToOrder = 0;
-        let remainingOrderDue = Math.max(0, (Number(delivery.orderDueAmount ?? delivery.dueAmount) || 0) - paid);
         if (orderRef) {
           const orderSnap = await tx.get(orderRef);
           if (!orderSnap.exists()) throw new Error('মূল অর্ডার পাওয়া যায়নি');
           const order = orderSnap.data();
           const currentOrderDue = Math.max(0, Number(order.dueAmount) || 0);
-          appliedToOrder = Math.min(paid, currentOrderDue);
-          remainingOrderDue = Math.max(0, currentOrderDue - appliedToOrder);
+          const totalDeliveryDue = Math.max(0, Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0);
+          if (collectedAmount > totalDeliveryDue) throw new Error('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি');
+          appliedToOrder = Math.min(collectedAmount, currentOrderDue);
+          remainingDue = Math.max(0, totalDeliveryDue - collectedAmount);
           customerName = order.custName || customerName;
           tx.update(orderRef, {
             advance: (Number(order.advance) || 0) + appliedToOrder,
-            dueAmount: remainingOrderDue,
+            dueAmount: Math.max(0, currentOrderDue - appliedToOrder),
             delivered: true,
             workStatus: 'ডেলিভারি সম্পন্ন',
-            deliveryCollectedAmount: paid,
+            deliveryCollectedAmount: collectedAmount,
             deliveryCharge: Number(delivery.charge) || 0,
             deliveryCompletedBy: `${member.name} (${member.phone})`,
-            deliveryCompletedAt: serverTimestamp(),
-            deliveryCompletedAtIso: new Date().toISOString()
+            deliveryCompletedAt: serverTimestamp()
           });
+        } else if (collectedAmount > remainingDue) {
+          throw new Error('সংগৃহীত টাকা বকেয়ার চেয়ে বেশি');
         }
         tx.update(deliveryRef, {
           status: 'Completed',
-          customerStatus: 'Delivery Completed',
-          deliveryCompletedAtIso: new Date().toISOString(),
-          cashCollected: paid,
+          cashCollected: collectedAmount,
           collectedAtIso: new Date().toISOString(),
           completedBy: `${member.name} (${member.phone})`,
           updatedAtIso: new Date().toISOString(),
-          orderDueAmount: remainingOrderDue,
           dueAmount: remainingDue
         });
-        return { remainingDue, remainingOrderDue, customerName, orderId: delivery.orderId || '', appliedToOrder };
+        return { remainingDue, customerName, orderId: delivery.orderId || '', appliedToOrder };
       });
       if (result.appliedToOrder > 0 && result.orderId && typeof recordCustomerDuePaymentLog === 'function') {
-        recordCustomerDuePaymentLog(result.orderId, result.customerName, result.appliedToOrder, result.remainingOrderDue ?? result.remainingDue);
+        recordCustomerDuePaymentLog(result.orderId, result.customerName, result.appliedToOrder, result.remainingDue);
       }
       return true;
     };
 
-    window.collectDeliveryOutstanding = async function(deliveryId) {
-      const input = document.getElementById(`hd-outstanding-${deliveryId}`);
-      const amount = Number(input?.value);
-      const deliveryRef = doc(homeDeliveryCol, deliveryId);
-      if (!Number.isFinite(amount) || amount <= 0) return alert('জমা পাওয়া টাকার সঠিক পরিমাণ লিখুন।');
-      try {
-        const result = await runTransaction(db, async (tx) => {
-          const deliverySnap = await tx.get(deliveryRef);
-          if (!deliverySnap.exists()) throw new Error('ডেলিভারি রেকর্ড পাওয়া যায়নি');
-          const delivery = { id: deliverySnap.id, ...deliverySnap.data() };
-          if (delivery.status !== 'Completed') throw new Error('শুধু সম্পন্ন ডেলিভারির বকেয়া জমা নেওয়া যাবে');
-          const currentDue = Math.max(0, Number(delivery.dueAmount) || 0);
-          if (amount > currentDue + 0.009) throw new Error(`জমার পরিমাণ বর্তমান বকেয়া ₹${currentDue.toFixed(2)}-এর বেশি হতে পারবে না`);
-          const remaining = Math.max(0, currentDue - amount);
-          const orderRef = delivery.orderId ? doc(db, 'erp_orders', delivery.orderId) : null;
-          let orderDue = remaining;
-          let appliedToOrder = 0;
-          let customerName = delivery.name || '';
-          if (orderRef) {
-            const orderSnap = await tx.get(orderRef);
-            if (orderSnap.exists()) {
-              const order = orderSnap.data();
-              const oldOrderDue = Math.max(0, Number(order.dueAmount) || 0);
-              const applied = Math.min(amount, oldOrderDue);
-              appliedToOrder = applied;
-              customerName = order.custName || customerName;
-              orderDue = Math.max(0, oldOrderDue - applied);
-              tx.update(orderRef, {
-                advance: (Number(order.advance) || 0) + applied,
-                dueAmount: orderDue,
-                deliveryOutstandingCollected: (Number(order.deliveryOutstandingCollected) || 0) + amount,
-                lastDeliveryOutstandingPaymentAt: serverTimestamp()
-              });
-            }
-          }
-          tx.update(deliveryRef, {
-            dueAmount: remaining,
-            totalDueAmount: Math.max(0, Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0),
-            orderDueAmount: orderDue,
-            outstandingCollectedAtShop: (Number(delivery.outstandingCollectedAtShop) || 0) + amount,
-            outstandingPaymentHistory: [...(Array.isArray(delivery.outstandingPaymentHistory) ? delivery.outstandingPaymentHistory : []), { amount, atIso: new Date().toISOString(), by: 'Shop Admin' }],
-            updatedAtIso: new Date().toISOString()
-          });
-          return { remaining, orderDue, appliedToOrder, customerName, orderId: delivery.orderId || '' };
-        });
-        if (result.appliedToOrder > 0 && result.orderId && typeof recordCustomerDuePaymentLog === 'function') {
-          recordCustomerDuePaymentLog(result.orderId, result.customerName, result.appliedToOrder, result.orderDue);
-        }
-        if (result.remaining <= 0.009) alert('✅ বকেয়া সম্পূর্ণ ক্লিয়ার হয়েছে। ডেলিভারি বকেয়া এখন ₹0.00।');
-        else alert(`✅ ₹${amount.toFixed(2)} জমা হয়েছে। অবশিষ্ট ডেলিভারি বকেয়া ₹${result.remaining.toFixed(2)}।`);
-        const fresh = homeDeliveries.find(d => d.id === deliveryId);
-        if (fresh) {
-          fresh.dueAmount = result.remaining;
-          localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
-        }
-        renderHomeDeliveries();
-      } catch (err) {
-        console.error('Delivery outstanding collection failed:', err);
-        alert('বকেয়া কালেকশন সংরক্ষণ হয়নি: ' + (err?.message || 'Firebase error'));
-      }
-    };
-
+    // Admin cash deposit reconciliation: supports partial deposits and keeps the balance pending.
     function renderDeliveryCashSettlement() {
       const box = document.getElementById('delivery-cash-settlement');
       if (!box) return;
-      const completed = homeDeliveries.filter(d => d.status === 'Completed' && !d.settlementId);
+      const completed = homeDeliveries.filter(d => {
+        if (String(d.status || '').trim().toLowerCase() !== 'completed') return false;
+        const collected = Math.max(0, Number(d.cashCollected) || 0);
+        const deposited = d.cashDepositedAmount != null ? Math.max(0, Number(d.cashDepositedAmount) || 0) : (d.settlementId ? collected : 0);
+        return collected - deposited > 0.009;
+      });
       const groups = new Map();
       completed.forEach(d => {
         const key = d.deliveryBoy || d.completedBy || 'নির্ধারিত বয় নেই';
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(d);
       });
-      box.innerHTML = [...groups.entries()].map(([boy, rows], i) => {
-        const expected = rows.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
-        const ids = rows.map(d => d.id).join('|');
-        return `<div class="bg-white border rounded-lg p-3 space-y-2"><div class="flex flex-wrap justify-between gap-2"><b>${boy}</b><span class="text-xs">সম্পন্ন ডেলিভারি: ${rows.length} • প্রত্যাশিত ক্যাশ: ₹${expected.toFixed(2)}</span></div><div class="flex flex-wrap gap-2"><input id="settle-actual-${i}" type="number" min="0" step="0.01" value="${expected.toFixed(2)}" class="border rounded-lg px-3 py-2 text-sm flex-1" placeholder="প্রকৃত জমা টাকা"><button type="button" onclick="settleDeliveryCash(${i}, '${ids}')" class="bg-emerald-700 text-white rounded-lg px-4 py-2 text-sm font-bold">দোকানে জমা ও মিলান</button></div></div>`;
-      }).join('') || '<p class="text-xs text-slate-500">জমা দেওয়ার জন্য কোনো অমীমাংসিত সম্পন্ন ডেলিভারি নেই।</p>';
-      window.__deliverySettlementRows = [...groups.entries()].map(([boy, rows]) => ({boy, rows}));
+      const safe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const entries = [...groups.entries()];
+      box.innerHTML = entries.map(([boy, rows], i) => {
+        const expected = rows.reduce((sum, d) => sum + Math.max(0, (Number(d.cashCollected) || 0) - (d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount) || 0) : (d.settlementId ? (Number(d.cashCollected) || 0) : 0))), 0);
+        const totalCollected = rows.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
+        const totalDeposited = rows.reduce((sum, d) => sum + (d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount) || 0) : (d.settlementId ? (Number(d.cashCollected) || 0) : 0)), 0);
+        const details = rows.map(d => `<div class="flex flex-wrap justify-between gap-2 text-xs border-t pt-1"><span>মেমো #${safe(d.memoNo || '-')} • ${safe(d.name || '')}</span><span>সংগ্রহ ₹${(Number(d.cashCollected)||0).toFixed(2)} • আগে জমা ₹${(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0)).toFixed(2)} • বাকি ₹${Math.max(0,(Number(d.cashCollected)||0)-(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0))).toFixed(2)}</span></div>`).join('');
+        return `<div class="bg-white border border-emerald-200 rounded-xl p-3 space-y-2">
+          <div class="flex flex-wrap justify-between gap-2"><b class="text-emerald-950">${safe(boy)}</b><span class="text-xs font-bold text-rose-700">এখন জমা বাকি: ₹${expected.toFixed(2)}</span></div>
+          <p class="text-xs text-slate-600">সম্পন্ন ডেলিভারি: ${rows.length} • মোট সংগ্রহ: ₹${totalCollected.toFixed(2)} • আগে জমা: ₹${totalDeposited.toFixed(2)}</p>
+          <div class="space-y-1">${details}</div>
+          <div class="flex flex-wrap gap-2 items-center pt-2 border-t">
+            <label for="settle-actual-${i}" class="text-xs font-bold text-slate-700">এখন দোকানে জমা পাওয়া টাকা (₹)</label>
+            <input id="settle-actual-${i}" type="number" min="0.01" max="${expected.toFixed(2)}" step="0.01" value="${expected.toFixed(2)}" class="border rounded-lg px-3 py-2 text-sm flex-1 min-w-[150px]" placeholder="জমা পাওয়া টাকা লিখুন">
+            <button type="button" onclick="settleDeliveryCash(${i})" class="bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg px-4 py-2 text-sm font-bold">জমা সাবমিট করুন</button>
+          </div>
+          <p class="text-[11px] text-slate-500">সম্পূর্ণ টাকা জমা হলে স্ট্যাটাস COMPLETED হবে। আংশিক জমা হলে বাকি টাকা পরবর্তী জমা পর্যন্ত Pending থাকবে।</p>
+        </div>`;
+      }).join('') || `<div class="bg-white border border-dashed border-emerald-300 rounded-xl p-3 space-y-2"><p class="text-sm font-bold text-emerald-900">এখনও কোনো সম্পন্ন ডেলিভারির টাকা জমা বাকি নেই।</p><p class="text-xs text-slate-600">ডেলিভারি বয় OTP দিয়ে ডেলিভারি সম্পন্ন করলে এখানে তাঁর নাম, সংগ্রহ করা টাকা এবং সক্রিয় জমার ইনপুট বক্স স্বয়ংক্রিয়ভাবে দেখা যাবে।</p><label class="block text-xs font-semibold text-slate-500" for="settle-waiting-input">দোকানে জমা পাওয়া টাকা (₹)</label><input id="settle-waiting-input" type="number" disabled placeholder="ডেলিভারি সম্পন্ন হলে ইনপুট সক্রিয় হবে" class="w-full border rounded-lg px-3 py-2 text-sm bg-slate-100"><button type="button" disabled class="bg-slate-300 text-slate-600 rounded-lg px-4 py-2 text-sm font-bold cursor-not-allowed">জমা সাবমিট করুন</button></div>`;
+      window.__deliverySettlementRows = entries.map(([boy, rows]) => ({boy, rows}));
     }
 
-    window.settleDeliveryCash = async function(index, idsText) {
+    window.settleDeliveryCash = async function(index) {
       const group = window.__deliverySettlementRows?.[index];
       if (!group) return alert('সেটেলমেন্টের তথ্য পাওয়া যায়নি।');
       const actual = Number(document.getElementById(`settle-actual-${index}`)?.value);
-      const ids = String(idsText || '').split('|').filter(Boolean);
-      const rows = group.rows.filter(d => ids.includes(d.id));
-      const expected = rows.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
-      if (!rows.length) return alert('এই ডেলিভারি বয়ের কোনো বকেয়া কালেকশন পাওয়া যায়নি।');
-      if (!Number.isFinite(actual) || actual < 0) return alert('প্রকৃত জমার টাকা সঠিকভাবে লিখুন।');
-      if (Math.abs(actual - expected) > 0.009 && !confirm(`প্রত্যাশিত ₹${expected.toFixed(2)}, প্রকৃত জমা ₹${actual.toFixed(2)}। পার্থক্যটি হিসাবের খাতায় রেখে কালেকশন ক্লিয়ার করবেন?`)) return;
+      const rows = group.rows.slice().sort((a,b) => String(a.collectedAtIso || a.id).localeCompare(String(b.collectedAtIso || b.id)));
+      const expected = rows.reduce((sum, d) => sum + Math.max(0, (Number(d.cashCollected) || 0) - (d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount) || 0) : (d.settlementId ? (Number(d.cashCollected) || 0) : 0))), 0);
+      if (!Number.isFinite(actual) || actual <= 0) return alert('জমা পাওয়া টাকার পরিমাণ ০-এর বেশি লিখুন।');
+      if (actual - expected > 0.009) return alert(`জমা বাকি আছে ₹${expected.toFixed(2)}। এর বেশি টাকা জমা হিসেবে লেখা যাবে না।`);
+      if (!confirm(`ডেলিভারি বয়: ${group.boy}\nএখন জমা: ₹${actual.toFixed(2)}\nআগের বাকি: ₹${expected.toFixed(2)}\nএই জমা Firebase-এ সংরক্ষণ করবেন?`)) return;
       try {
         const settlementId = 'ds_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
         const settledAtIso = new Date().toISOString();
         const settlementRef = doc(deliverySettlementCol, settlementId);
-        const deliveryRefs = rows.map(d => doc(homeDeliveryCol, d.id));
         await runTransaction(db, async (tx) => {
           const freshRows = [];
-          for (const ref of deliveryRefs) {
+          for (const row of rows) {
+            const ref = doc(homeDeliveryCol, row.id);
             const snap = await tx.get(ref);
-            if (!snap.exists()) throw new Error('একটি ডেলিভারি রেকর্ড আর পাওয়া যাচ্ছে না। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।');
+            if (!snap.exists()) throw new Error(`মেমো ${row.memoNo || row.id} পাওয়া যায়নি`);
             const data = {id:snap.id, ...snap.data()};
-            if (data.status !== 'Completed' || data.settlementId) throw new Error('একটি ডেলিভারি ইতিমধ্যে সেটেল হয়েছে বা Completed নয়। পেজ রিফ্রেশ করুন।');
-            freshRows.push(data);
+            const remaining = Math.max(0, (Number(data.cashCollected) || 0) - (data.cashDepositedAmount != null ? (Number(data.cashDepositedAmount) || 0) : (data.settlementId ? (Number(data.cashCollected) || 0) : 0)));
+            freshRows.push({ref, data, remaining});
           }
-          const freshExpected = freshRows.reduce((sum,d)=>sum+(Number(d.cashCollected)||0),0);
-          tx.set(settlementRef, {
-            id:settlementId, deliveryBoy:group.boy, deliveryIds:freshRows.map(d=>d.id),
-            deliveryCount:freshRows.length, expectedCash:freshExpected, actualCash:actual,
-            difference:actual-freshExpected, settledAtIso, settledBy:'Shop Admin',
-            collectionOutstanding:0, status:'Settled'
+          const freshExpected = freshRows.reduce((sum, x) => sum + x.remaining, 0);
+          if (actual - freshExpected > 0.009) throw new Error('ডেলিভারি বয়ের বকেয়া জমার হিসাব পরিবর্তিত হয়েছে। তালিকা রিফ্রেশ করে আবার চেষ্টা করুন।');
+          let left = actual;
+          const affected = [];
+          freshRows.forEach(({ref, data, remaining}) => {
+            if (left <= 0.009 || remaining <= 0.009) return;
+            const applied = Math.min(left, remaining);
+            const newDeposited = (data.cashDepositedAmount != null ? (Number(data.cashDepositedAmount) || 0) : (data.settlementId ? (Number(data.cashCollected) || 0) : 0)) + applied;
+            const cashRemaining = Math.max(0, (Number(data.cashCollected) || 0) - newDeposited);
+            const isFullyDeposited = cashRemaining <= 0.009;
+            tx.update(ref, {
+              cashDepositedAmount: newDeposited,
+              cashDepositRemaining: cashRemaining,
+              cashSettlementStatus: isFullyDeposited ? 'COMPLETED' : 'PENDING',
+              lastCashDepositAtIso: settledAtIso,
+              lastCashSettlementId: settlementId,
+              ...(isFullyDeposited ? {settlementId, settlementAtIso:settledAtIso} : {}),
+              updatedAtIso: settledAtIso
+            });
+            affected.push({deliveryId:data.id, memoNo:data.memoNo || '', depositedNow:applied, depositedTotal:newDeposited, remaining:cashRemaining, status:isFullyDeposited?'COMPLETED':'PENDING'});
+            left -= applied;
           });
-          freshRows.forEach((d, i) => tx.update(deliveryRefs[i], {
-            settlementId, settlementActualCash:actual, settlementAtIso:settledAtIso,
-            shopCashSettled:true, shopCashOutstanding:0, updatedAtIso:settledAtIso
-          }));
+          tx.set(settlementRef, {
+            id:settlementId,
+            deliveryBoy:group.boy,
+            deliveryIds:affected.map(x=>x.deliveryId),
+            deliveryCount:affected.length,
+            expectedCash:freshExpected,
+            actualCash:actual,
+            difference:actual-freshExpected,
+            affectedDeliveries:affected,
+            settledAtIso,
+            settledBy:'Shop Admin',
+            status: actual + 0.009 >= freshExpected ? 'COMPLETED' : 'PARTIAL'
+          });
         });
-        homeDeliveries = homeDeliveries.map(d => ids.includes(d.id) ? {
-          ...d, settlementId, settlementActualCash:actual, settlementAtIso,
-          shopCashSettled:true, shopCashOutstanding:0
-        } : d);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
         renderDeliveryCashSettlement();
         renderHomeDeliveries();
-        const difference = actual - expected;
-        alert(`✅ ${group.boy}-এর ক্যাশ কালেকশন জমা সম্পন্ন।
-প্রত্যাশিত: ₹${expected.toFixed(2)}
-দোকানে জমা: ₹${actual.toFixed(2)}
-দোকানে জমা বাকি: ₹0.00
-${Math.abs(difference)>0.009 ? `হিসাবের পার্থক্য: ₹${difference.toFixed(2)} (রেকর্ডে সংরক্ষিত)` : 'হিসাব সম্পূর্ণ মিলেছে।'}`);
+        alert(actual + 0.009 >= expected
+          ? `সফল! ₹${actual.toFixed(2)} জমা সংরক্ষিত হয়েছে। এই ডেলিভারি বয়ের বকেয়া জমা সম্পূর্ণ। স্ট্যাটাস: COMPLETED।`
+          : `আংশিক জমা ₹${actual.toFixed(2)} সংরক্ষিত হয়েছে। এখনও ₹${(expected-actual).toFixed(2)} জমা বাকি। স্ট্যাটাস: PENDING।`);
       } catch(err) {
         console.error('Delivery cash settlement failed:', err);
-        alert('সেটেলমেন্ট সংরক্ষণ হয়নি: ' + (err?.message || 'Firebase error') + '\nFirebase Rules-এ erp_delivery_settlements এবং erp_home_deliveries read/write অনুমতি পরীক্ষা করুন।');
+        alert('জমার হিসাব সংরক্ষণ হয়নি: ' + (err?.message || 'Firebase error') + '\nইন্টারনেট ও Firestore Rules পরীক্ষা করুন।');
       }
     };
 
@@ -3898,9 +3836,6 @@ ${Math.abs(difference)>0.009 ? `হিসাবের পার্থক্য: 
       if (typeof renderDateWiseHistory === "function") renderDateWiseHistory();
       if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
       if (activeDeliveryPortalMember) renderDeliveryBoyPortal(activeDeliveryPortalMember);
-      const customerPhone = document.getElementById('custPortalPhone')?.value || '';
-      const customerOtp = document.getElementById('custPortalOtp')?.value || '';
-      if (customerPhone && customerOtp && typeof checkCustomerOrderByOtp === 'function') checkCustomerOrderByOtp();
 
       const mode = new URLSearchParams(window.location.search).get("portal");
       const phoneParam = new URLSearchParams(window.location.search).get("phone");
