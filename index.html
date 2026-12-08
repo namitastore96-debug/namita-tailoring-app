@@ -3244,6 +3244,16 @@
       }
     }
 
+    function getOrderPieceCount(order, delivery = {}) {
+      const items = Array.isArray(order?.items) ? order.items : null;
+      if (items && items.length) return items.reduce((sum, item) => {
+        const qty = Number(item?.quantity ?? item?.qty ?? item?.pieces ?? item?.pieceCount ?? 1);
+        return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1);
+      }, 0);
+      const stored = Number(delivery?.pieceCount ?? delivery?.deliveryPieceCount);
+      return Number.isFinite(stored) && stored > 0 ? stored : 1;
+    }
+
     function enrichHomeDeliveryWithOrder(d) {
       const orders = window.__erpSavedOrders || [];
       const matched = orders.find(o =>
@@ -3272,6 +3282,7 @@
         deliveryDate: d.deliveryDate || matched?.deliveryDate || '',
         workStatus: matched ? (matched.delivered ? 'ডেলিভারি সম্পন্ন' : (matched.workStatus || 'কাজ চলছে (Processing)')) : (d.workStatus || ''),
         itemsText: d.itemsText || extracted.itemsText,
+        deliveryPieceCount: d.deliveryPieceCount || (matched ? getOrderPieceCount(matched, d) : (Number(d.pieceCount) || 1)),
         memoPhotos: normalizedStoredPhotos.length ? normalizedStoredPhotos : extracted.photos
       };
     }
@@ -3824,6 +3835,7 @@
     const customerDirectoryCol = collection(db, "erp_customer_directory");
     const homeDeliveryCol = collection(db, "erp_home_deliveries");
     const deliverySettlementCol = collection(db, "erp_delivery_settlements");
+    const deliveryBoyPaymentsCol = collection(db, "erp_delivery_boy_payments");
     const counterDocRef = doc(db, "erp_counters", "memo_counter");
     // One shared settings document is the source of truth for every device.
     const erpSettingsDocRef = doc(db, "erp_settings", "main");
@@ -3939,6 +3951,28 @@
       }
     });
 
+    // Shared delivery-boy wage payments across mobile and desktop devices.
+    window.__syncDeliveryBoyPaymentToFirebase = async function(payment) {
+      await setDoc(doc(deliveryBoyPaymentsCol, payment.id), { ...payment, updatedAtIso: new Date().toISOString() }, { merge: true });
+      return true;
+    };
+    onSnapshot(deliveryBoyPaymentsCol, async (snap) => {
+      const cloudRows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const legacyRows = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
+      const merged = new Map(cloudRows.map(row => [row.id, row]));
+      legacyRows.forEach(row => { if (row?.id && !merged.has(row.id)) merged.set(row.id, row); });
+      const rows = [...merged.values()].sort((a,b) => String(a.date || '').localeCompare(String(b.date || '')));
+      localStorage.setItem('nlt_delivery_boy_payments_v1', JSON.stringify(rows));
+      // Migrate older browser-only payment entries to the shared collection once.
+      for (const row of legacyRows) {
+        if (row?.id && !cloudRows.some(cloud => cloud.id === row.id)) {
+          try { await setDoc(doc(deliveryBoyPaymentsCol, row.id), { ...row, updatedAtIso: new Date().toISOString() }, { merge: true }); }
+          catch (migrationError) { console.warn('Legacy delivery payment migration warning:', migrationError); }
+        }
+      }
+      if (typeof renderDeliveryBoyPayments === 'function') renderDeliveryBoyPayments();
+    }, (err) => console.warn('Delivery-boy payment sync warning:', err));
+
     // Sync Home Delivery Requests & Status across Firebase & LocalStorage
     window.__syncHomeDeliveryToFirebase = async function(hdObj) {
       // Base64 photos are intentionally not duplicated into the delivery document (Firestore 1 MiB limit).
@@ -3973,6 +4007,18 @@
       }
     });
 
+    function getOrderPieceCount(order, delivery = {}) {
+      const items = Array.isArray(order?.items) ? order.items : null;
+      if (items && items.length) {
+        return items.reduce((sum, item) => {
+          const qty = Number(item?.quantity ?? item?.qty ?? item?.pieces ?? item?.pieceCount ?? 1);
+          return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1);
+        }, 0);
+      }
+      const stored = Number(delivery?.pieceCount ?? delivery?.deliveryPieceCount);
+      return Number.isFinite(stored) && stored > 0 ? stored : 1;
+    }
+
     window.__completeDeliveryBoyFirebase = async function(deliveryId, enteredOtp, collectedAmount, member) {
       const deliveryRef = doc(homeDeliveryCol, deliveryId);
       const result = await runTransaction(db, async (tx) => {
@@ -3988,10 +4034,12 @@
         let remainingDue = Math.max(0, Number(delivery.dueAmount) || 0);
         let customerName = delivery.name || '';
         let appliedToOrder = 0;
+        let completedOrder = null;
         if (orderRef) {
           const orderSnap = await tx.get(orderRef);
           if (!orderSnap.exists()) throw new Error('মূল অর্ডার পাওয়া যায়নি');
           const order = orderSnap.data();
+          completedOrder = order;
           const currentOrderDue = Math.max(0, Number(order.dueAmount) || 0);
           const totalDeliveryDue = Math.max(0, Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0);
           if (collectedAmount > totalDeliveryDue) throw new Error('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি');
@@ -4016,6 +4064,10 @@
           cashCollected: collectedAmount,
           collectedAtIso: new Date().toISOString(),
           completedBy: `${member.name} (${member.phone})`,
+          completedByPhone: member.phone || '',
+          deliveryPieceCount: getOrderPieceCount(completedOrder, delivery),
+          deliveryRatePerPiece: Math.max(0, Number(member.deliveryRatePerPiece) || 0),
+          deliveryCompletedAtIso: new Date().toISOString(),
           updatedAtIso: new Date().toISOString(),
           dueAmount: remainingDue
         });
@@ -4027,9 +4079,7 @@
       return true;
     };
 
-    // Delivery-boy per-piece fee and periodic wage settlement.
-    // Per-piece rates are stored on the staff member (and synced with Firebase).
-    // Payment history remains in this browser's localStorage in this version.
+    // Delivery-boy wage ledger. Rate is controlled only from Staff & Permissions.
     function renderDeliveryBoyPayments() {
       const box = document.getElementById('delivery-boy-payments');
       if (!box) return;
@@ -4038,110 +4088,136 @@
       members.filter(m => m && m.role === 'ডেলিভারি বয়' && m.active !== false)
         .forEach(m => unique.set(normalizePhoneKey(m.phone) || m.id, { ...(unique.get(normalizePhoneKey(m.phone) || m.id) || {}), ...m }));
       const boys = [...unique.values()];
-      const legacyRates = JSON.parse(localStorage.getItem('nlt_delivery_boy_rates_v1') || '{}');
       const pays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
       const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const dateValue = d => {
+        const raw = d?.deliveryCompletedAtIso || d?.collectedAtIso || d?.deliveryCompletedAt?.toDate?.()?.toISOString?.() || d?.updatedAtIso || d?.createdAtIso || '';
+        const dt = raw ? new Date(raw) : null;
+        if (dt && !Number.isNaN(dt.getTime())) return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+        return String(d?.deliveryDate || '').slice(0,10);
+      };
       box.innerHTML = boys.map((b, i) => {
         const key = normalizePhoneKey(b.phone) || b.id;
-        const rate = Number(b.deliveryRatePerPiece ?? legacyRates[key] ?? 0);
+        const rate = Math.max(0, Number(b.deliveryRatePerPiece) || 0);
         const history = pays.filter(x => x.boyKey === key).slice(-5).reverse();
         return `<div class="bg-white border-2 border-indigo-200 rounded-xl p-3 sm:p-4 space-y-3">
           <div class="flex flex-wrap justify-between gap-2 items-center">
             <div><b class="text-base text-slate-900">${esc(b.name)}</b><p class="text-xs text-slate-500">📞 ${esc(b.phone)} • ডেলিভারি বয়</p></div>
             <span class="rounded-full bg-indigo-100 text-indigo-900 px-3 py-1 text-xs font-bold">প্রতি পিস ₹${rate.toFixed(2)}</span>
           </div>
+          <p class="text-xs text-slate-600">প্রতি পিসের রেট পরিবর্তন করতে হলে “স্টাফ ও পারমিশন কন্ট্রোল” থেকে পরিবর্তন করুন। এই প্যানেলে রেট পরিবর্তন করা যাবে না।</p>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label class="text-xs font-bold">প্রতি পিস পারিশ্রমিক (₹)<input id="db-rate-${i}" type="number" min="0" step="0.01" value="${rate}" class="w-full border-2 border-indigo-300 rounded-lg p-2 mt-1 text-base"></label>
-            <label class="text-xs font-bold">হিসাবের সময়সীমা<select id="db-period-${i}" class="w-full border rounded-lg p-2 mt-1 text-sm"><option value="0" selected>সব সময়ের মোট হিসাব</option><option value="15">গত ১৫ দিন</option><option value="30">গত ১ মাস (৩০ দিন)</option></select></label>
+            <label class="text-xs font-bold">শুরুর তারিখ<input id="db-from-${i}" type="date" class="w-full border rounded-lg p-2 mt-1 text-sm"></label>
+            <label class="text-xs font-bold">শেষের তারিখ<input id="db-to-${i}" type="date" class="w-full border rounded-lg p-2 mt-1 text-sm"></label>
             <label class="text-xs font-bold">এখন যে টাকা দেবেন (₹)<input id="db-paid-${i}" type="number" min="0" step="0.01" class="w-full border-2 border-emerald-300 rounded-lg p-2 mt-1 text-base" placeholder="পরিশোধের টাকা"></label>
           </div>
-          <div id="db-summary-${i}" class="rounded-lg bg-indigo-50 border border-indigo-200 p-3 text-sm font-bold text-indigo-950">হিসাব তৈরি হচ্ছে...</div>
           <div class="flex flex-wrap gap-2">
-            <button type="button" onclick="previewDeliveryBoyPay(${i})" class="bg-indigo-700 text-white rounded-lg px-4 py-2.5 text-sm font-bold">হিসাব দেখুন</button>
+            <button type="button" onclick="previewDeliveryBoyPay(${i})" class="bg-indigo-700 text-white rounded-lg px-4 py-2.5 text-sm font-bold">তারিখ অনুযায়ী হিসাব দেখুন</button>
+            <button type="button" onclick="clearDeliveryBoyPayDates(${i})" class="bg-slate-600 text-white rounded-lg px-4 py-2.5 text-sm font-bold">সব তারিখ</button>
             <button type="button" onclick="saveDeliveryBoyPay(${i})" class="bg-emerald-700 text-white rounded-lg px-4 py-2.5 text-sm font-bold">✓ টাকা পরিশোধ ও সেভ করুন</button>
           </div>
-          <div class="border-t pt-2 text-xs text-slate-600"><b>সাম্প্রতিক পেমেন্ট:</b> ${history.length ? history.map(x=>`${esc(new Date(x.date).toLocaleDateString('bn-IN'))}: ₹${Number(x.amount).toFixed(2)} (${esc(x.periodLabel || '')})`).join(' • ') : 'এখনও কোনো পেমেন্ট দেওয়া হয়নি।'}</div>
+          <div id="db-summary-${i}" class="rounded-lg bg-indigo-50 border border-indigo-200 p-3 text-sm font-bold text-indigo-950">হিসাব তৈরি হচ্ছে...</div>
+          <div id="db-history-${i}" class="border-t pt-3 space-y-2 text-xs text-slate-700"></div>
+          <div class="border-t pt-2 text-xs text-slate-600"><b>সাম্প্রতিক পেমেন্ট:</b> ${history.length ? history.map(x=>`${esc(new Date(x.date).toLocaleDateString('bn-IN'))}: ₹${Number(x.amount).toFixed(2)}`).join(' • ') : 'এখনও কোনো পেমেন্ট দেওয়া হয়নি।'}</div>
         </div>`;
-      }).join('') || '<div class="rounded-xl border-2 border-dashed border-indigo-300 bg-white p-4 text-sm text-slate-600">এখনও কোনো সক্রিয় ডেলিভারি বয় নেই। প্রথমে <b>স্টাফ ও পারমিশন কন্ট্রোল</b> থেকে ডেলিভারি বয়ের নাম, ফোন নম্বর ও প্রতি পিস পারিশ্রমিক দিয়ে অ্যাকাউন্ট তৈরি করুন। তারপর এখানে তাঁর হিসাব দেখা যাবে।</div>';
+      }).join('') || '<div class="rounded-xl border-2 border-dashed border-indigo-300 bg-white p-4 text-sm text-slate-600">এখনও কোনো সক্রিয় ডেলিভারি বয় নেই। প্রথমে <b>স্টাফ ও পারমিশন কন্ট্রোল</b> থেকে ডেলিভারি বয়ের নাম, ফোন নম্বর ও প্রতি পিস পারিশ্রমিক দিয়ে অ্যাকাউন্ট তৈরি করুন।</div>';
       window.__deliveryBoyPayRows = boys.map(b => ({...b, key: normalizePhoneKey(b.phone) || b.id}));
       boys.forEach((b,i) => {
-        const r = document.getElementById(`db-rate-${i}`), p = document.getElementById(`db-period-${i}`);
-        if (r) r.addEventListener('input', () => previewDeliveryBoyPay(i));
-        if (p) p.addEventListener('change', () => previewDeliveryBoyPay(i));
+        ['from','to'].forEach(which => document.getElementById(`db-${which}-${i}`)?.addEventListener('change', () => previewDeliveryBoyPay(i)));
         previewDeliveryBoyPay(i);
       });
     }
 
+    window.clearDeliveryBoyPayDates = function(i) {
+      const from = document.getElementById(`db-from-${i}`), to = document.getElementById(`db-to-${i}`);
+      if (from) from.value = '';
+      if (to) to.value = '';
+      previewDeliveryBoyPay(i);
+    };
+
     window.previewDeliveryBoyPay = function(i) {
       const b = window.__deliveryBoyPayRows?.[i]; if (!b) return;
-      const rate = Math.max(0, Number(document.getElementById(`db-rate-${i}`)?.value) || 0);
-      const days = Math.max(0, Number(document.getElementById(`db-period-${i}`)?.value) || 0);
-      const since = days > 0 ? Date.now() - days * 86400000 : 0;
+      const rate = Math.max(0, Number(b.deliveryRatePerPiece) || 0);
+      const from = document.getElementById(`db-from-${i}`)?.value || '';
+      const to = document.getElementById(`db-to-${i}`)?.value || '';
+      if (from && to && from > to) { alert('শুরুর তারিখ শেষের তারিখের পরে হতে পারে না।'); return; }
+      const startMs = from ? new Date(`${from}T00:00:00`).getTime() : 0;
+      const endMs = to ? new Date(`${to}T23:59:59.999`).getTime() : Infinity;
       const boyPhone = String(b.phone || '').replace(/\D/g, '').slice(-10);
       const boyName = String(b.name || '').trim().toLowerCase();
       const matchesBoy = d => {
         const assigned = [d.deliveryBoy, d.completedBy, d.deliveryBoyPhone, d.completedByPhone].filter(Boolean).join(' ').toLowerCase();
-        const assignedDigits = assigned.replace(/\D/g, '');
-        const phoneMatch = boyPhone && (assignedDigits.includes(boyPhone) || assignedDigits.slice(-10) === boyPhone);
-        const nameMatch = boyName && assigned.includes(boyName);
-        return !!(phoneMatch || nameMatch);
+        const digits = assigned.replace(/\D/g, '');
+        return !!((boyPhone && (digits.includes(boyPhone) || digits.slice(-10) === boyPhone)) || (boyName && assigned.includes(boyName)));
       };
       const rows = homeDeliveries.filter(d => {
-        const status = String(d.status || '').trim().toLowerCase();
-        if (status !== 'completed' || !matchesBoy(d)) return false;
-        const completedAt = d.collectedAtIso || d.deliveryCompletedAt?.toDate?.()?.toISOString?.() || d.updatedAtIso || d.createdAtIso || '';
-        const completedTime = completedAt ? new Date(completedAt).getTime() : 0;
-        return !since || (Number.isFinite(completedTime) && completedTime >= since);
+        if (String(d.status || '').trim().toLowerCase() !== 'completed' || !matchesBoy(d)) return false;
+        const day = dateValueForWage(d);
+        const time = day ? new Date(`${day}T12:00:00`).getTime() : 0;
+        return time >= startMs && time <= endMs;
+      }).sort((a,b) => dateValueForWage(b).localeCompare(dateValueForWage(a)));
+      const details = rows.map(d => {
+        const pieces = Math.max(1, Number(d.deliveryPieceCount ?? d.pieceCount) || 1);
+        const rowRate = Math.max(0, Number(d.deliveryRatePerPiece ?? rate) || 0);
+        return {d, pieces, rowRate, earned: pieces * rowRate, date: dateValueForWage(d)};
       });
-      const count = rows.length, total = count * rate;
+      const count = rows.length, pieces = details.reduce((sum,x) => sum + x.pieces, 0);
+      const total = details.reduce((sum,x) => sum + x.earned, 0);
       const allPays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
-      const paidRows = allPays.filter(x => x.boyKey === b.key && (!since || new Date(x.date).getTime() >= since));
-      const already = paidRows.reduce((a,x) => a + (Number(x.amount) || 0), 0);
+      const paidRows = allPays.filter(x => x.boyKey === b.key && (!from || String(x.date).slice(0,10) >= from) && (!to || String(x.date).slice(0,10) <= to));
+      const already = paidRows.reduce((sum,x) => sum + (Number(x.amount) || 0), 0);
       const due = Math.max(0, total - already);
+      const periodLabel = from || to ? `${from || 'শুরু থেকে'} — ${to || 'আজ পর্যন্ত'}` : 'সব সময়';
       const el = document.getElementById(`db-summary-${i}`);
-      const periodLabel = days === 15 ? 'গত ১৫ দিন' : days === 30 ? 'গত ১ মাস (৩০ দিন)' : 'সব সময়';
-      if (el) el.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      if (el) el.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">সম্পন্ন ডেলিভারি</span><b class="text-lg">${count}টি</b></div>
-        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">প্রতি ডেলিভারি রেট</span><b class="text-lg">₹${rate.toFixed(2)}</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">মোট পোশাকের পিস</span><b class="text-lg">${pieces} পিস</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">প্রতি পিসের রেট</span><b class="text-lg">₹${rate.toFixed(2)}</b></div>
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">মোট পারিশ্রমিক</span><b class="text-lg">₹${total.toFixed(2)}</b></div>
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">আগে পরিশোধ</span><b class="text-lg">₹${already.toFixed(2)}</b></div>
-      </div><p class="mt-2 text-base text-emerald-800">এখন বাকি পারিশ্রমিক: ₹${due.toFixed(2)}</p><p class="text-[11px] font-normal text-slate-600">হিসাবের সময়: ${periodLabel}</p>`;
-      return {b,rate,days,count,total,already,due,periodLabel};
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">এখন বাকি</span><b class="text-lg text-rose-700">₹${due.toFixed(2)}</b></div>
+      </div><p class="mt-2 text-xs font-normal text-slate-600">হিসাবের সময়: ${periodLabel}</p>`;
+      const hist = document.getElementById(`db-history-${i}`);
+      if (hist) hist.innerHTML = `<b class="block text-sm text-slate-900">📅 ডেলিভারি হিস্ট্রি (${periodLabel})</b>` + (details.length ? details.map(x => `<div class="flex flex-wrap justify-between gap-2 border-b py-2"><span>${x.date || '-'} • মেমো #${String(x.d.memoNo || '-')} • ${x.pieces} পিস</span><b>₹${x.earned.toFixed(2)}</b></div>`).join('') : '<p class="text-slate-500 py-2">এই সময়সীমায় কোনো সম্পন্ন ডেলিভারি নেই।</p>') + (paidRows.length ? `<b class="block pt-2">পেমেন্ট হিস্ট্রি</b>${paidRows.map(x => `<div class="flex justify-between gap-2 border-b py-1"><span>${new Date(x.date).toLocaleDateString('bn-IN')} • পেমেন্ট</span><b>₹${Number(x.amount).toFixed(2)}</b></div>`).join('')}` : '');
+      return {b,rate,from,to,count,pieces,total,already,due,periodLabel};
     };
 
-    window.saveDeliveryBoyPay = function(i) {
+    function dateValueForWage(d) {
+      const raw = d?.deliveryCompletedAtIso || d?.collectedAtIso || d?.deliveryCompletedAt?.toDate?.()?.toISOString?.() || d?.updatedAtIso || d?.createdAtIso || '';
+      const dt = raw ? new Date(raw) : null;
+      if (dt && !Number.isNaN(dt.getTime())) return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+      return String(d?.deliveryDate || '').slice(0,10);
+    }
+
+    window.saveDeliveryBoyPay = async function(i) {
       const x = window.previewDeliveryBoyPay(i); if (!x) return;
       const amount = Number(document.getElementById(`db-paid-${i}`)?.value);
       if (!Number.isFinite(amount) || amount <= 0) return alert('যে টাকা পরিশোধ করবেন, সেই টাকার পরিমাণ লিখুন।');
       if (amount > x.due + 0.009) return alert(`এখন বাকি পারিশ্রমিক ₹${x.due.toFixed(2)}। এর বেশি দেওয়া যাবে না।`);
-      const member = portalMembers.find(m => (normalizePhoneKey(m.phone) || m.id) === x.b.key);
-      if (member) {
-        member.deliveryRatePerPiece = x.rate;
-        localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
-        if (typeof window.__syncMemberToFirebase === 'function') window.__syncMemberToFirebase(member);
-      }
-      const rates = JSON.parse(localStorage.getItem('nlt_delivery_boy_rates_v1') || '{}');
-      rates[x.b.key] = x.rate;
-      localStorage.setItem('nlt_delivery_boy_rates_v1', JSON.stringify(rates));
       const pays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
-      const date = new Date().toISOString(); const label = x.days === 15 ? '১৫ দিন' : (x.days === 30 ? '১ মাস' : 'সব সময়ের হিসাব');
+      const date = new Date().toISOString();
       const remainingAfterPayment = Math.max(0, x.due - amount);
       const paymentDate = new Date(date).toLocaleDateString('bn-IN');
       const paymentId = 'DBP-' + Date.now();
-      pays.push({id:paymentId,boyKey:x.b.key,boyName:x.b.name,phone:x.b.phone,amount,deliveryCount:x.count,rate:x.rate,periodDays:x.days,periodLabel:label,date,remainingAfterPayment});
+      pays.push({id:paymentId,boyKey:x.b.key,boyName:x.b.name,phone:x.b.phone,amount,deliveryCount:x.count,pieceCount:x.pieces,rate:x.rate,fromDate:x.from,toDate:x.to,periodLabel:x.periodLabel,date,remainingAfterPayment});
       localStorage.setItem('nlt_delivery_boy_payments_v1', JSON.stringify(pays));
+      try {
+        if (typeof window.__syncDeliveryBoyPaymentToFirebase !== 'function') throw new Error('Firebase পেমেন্ট সিঙ্ক প্রস্তুত নয়');
+        await window.__syncDeliveryBoyPaymentToFirebase(pays[pays.length - 1]);
+      } catch (syncError) {
+        pays.pop();
+        localStorage.setItem('nlt_delivery_boy_payments_v1', JSON.stringify(pays));
+        alert('পেমেন্ট Firebase-এ সেভ হয়নি। ইন্টারনেট/Firebase Rules পরীক্ষা করে আবার চেষ্টা করুন।');
+        console.error(syncError);
+        return;
+      }
       document.getElementById(`db-paid-${i}`).value = '';
-
-      // WhatsApp receipt opens pre-filled; press Send in WhatsApp to deliver it.
-      const receiptMessage = `*${erpConfig.shopName}*\nডেলিভারি বয়ের পারিশ্রমিক পরিশোধের রসিদ\n━━━━━━━━━━━━━━━━\nনাম: *${x.b.name}*\nফোন: ${x.b.phone || '-'}\nরসিদ নম্বর: ${paymentId}\nতারিখ: ${paymentDate}\nহিসাবের সময়: ${label}\nসম্পন্ন ডেলিভারি: *${x.count}টি*\nপ্রতি পিস পারিশ্রমিক: ₹${x.rate.toFixed(2)}\nমোট পারিশ্রমিক: ₹${x.total.toFixed(2)}\nআগে পরিশোধ: ₹${x.already.toFixed(2)}\nআজ পরিশোধ করেছেন: *₹${amount.toFixed(2)}*\n━━━━━━━━━━━━━━━━\n*এই টাকা দেওয়ার পর আপনার এখনও পাওনা: ₹${remainingAfterPayment.toFixed(2)}*\nহিসাবটি মিলিয়ে দেখে নেবেন।\nধন্যবাদ।`;
-
+      const receiptMessage = `*${erpConfig.shopName}*\nডেলিভারি বয়ের পারিশ্রমিক পরিশোধের রসিদ\n━━━━━━━━━━━━━━━━\nনাম: *${x.b.name}*\nফোন: ${x.b.phone || '-'}\nরসিদ নম্বর: ${paymentId}\nতারিখ: ${paymentDate}\nহিসাবের সময়: ${x.periodLabel}\nসম্পন্ন ডেলিভারি: *${x.count}টি*\nমোট পোশাকের পিস: *${x.pieces} পিস*\nপ্রতি পিস পারিশ্রমিক: ₹${x.rate.toFixed(2)}\nমোট পারিশ্রমিক: ₹${x.total.toFixed(2)}\nআগে পরিশোধ: ₹${x.already.toFixed(2)}\nআজ পরিশোধ করেছেন: *₹${amount.toFixed(2)}*\n━━━━━━━━━━━━━━━━\n*এই টাকা দেওয়ার পর আপনার এখনও পাওনা: ₹${remainingAfterPayment.toFixed(2)}*\nধন্যবাদ।`;
       renderDeliveryBoyPayments();
       if (typeof window.__openWhatsAppDirect === 'function') {
         window.__openWhatsAppDirect(x.b.phone, receiptMessage);
-        alert('পেমেন্ট সেভ হয়েছে। ডেলিভারি বয়ের WhatsApp-এ হিসাবের মেসেজ তৈরি হয়েছে। WhatsApp খুললে Send চাপলেই মেসেজ চলে যাবে।');
-      } else {
-        alert('পেমেন্ট সেভ হয়েছে, কিন্তু WhatsApp খোলার ফাংশন পাওয়া যায়নি।');
-      }
+        alert('পেমেন্ট সেভ হয়েছে। WhatsApp-এ রসিদ তৈরি হয়েছে। Send চাপলে মেসেজ যাবে।');
+      } else alert('পেমেন্ট সেভ হয়েছে।');
     };
 
     // Admin cash deposit reconciliation: supports partial deposits and keeps the balance pending.
