@@ -1846,14 +1846,134 @@
       sel.value = name.trim();
     }
 
-    function readFileAsDataURL(file) {
+    function readFileAsDataURL(file, options = {}) {
+      const maxDim = options.maxDim || 720;
+      const quality = options.quality || 0.62;
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
+        reader.onload = () => {
+          const rawDataUrl = reader.result;
+          if (!file || !String(file.type || '').startsWith('image/')) {
+            return resolve(rawDataUrl);
+          }
+          const img = new Image();
+          img.onload = () => {
+            try {
+              let w = img.naturalWidth || img.width || maxDim;
+              let h = img.naturalHeight || img.height || maxDim;
+              if (w > maxDim || h > maxDim) {
+                if (w >= h) {
+                  h = Math.round((h * maxDim) / w);
+                  w = maxDim;
+                } else {
+                  w = Math.round((w * maxDim) / h);
+                  h = maxDim;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, w);
+              canvas.height = Math.max(1, h);
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              const compressed = canvas.toDataURL('image/jpeg', quality);
+              resolve(compressed && compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
+            } catch (err) {
+              resolve(rawDataUrl);
+            }
+          };
+          img.onerror = () => resolve(rawDataUrl);
+          img.src = rawDataUrl;
+        };
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
     }
+
+    function compressDataUrlAsync(dataUrl, maxDim = 560, quality = 0.52) {
+      return new Promise((resolve) => {
+        if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+          return resolve(dataUrl || '');
+        }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            let w = img.naturalWidth || img.width || maxDim;
+            let h = img.naturalHeight || img.height || maxDim;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, w);
+            canvas.height = Math.max(1, h);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const out = canvas.toDataURL('image/jpeg', quality);
+            resolve(out && out.length < dataUrl.length ? out : dataUrl);
+          } catch (e) {
+            resolve(dataUrl);
+          }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    async function optimizeOrderItemsForFirestore(items) {
+      const list = Array.isArray(items) ? items : [];
+      const cloned = await Promise.all(list.map(async (item) => {
+        const copy = { ...item };
+        if (copy.samplePhoto) {
+          copy.samplePhoto = await compressDataUrlAsync(copy.samplePhoto, 640, 0.58);
+        }
+        if (Array.isArray(copy.catalogPhotos) && copy.catalogPhotos.length) {
+          copy.catalogPhotos = await Promise.all(
+            copy.catalogPhotos.slice(0, 3).map(src => compressDataUrlAsync(src, 520, 0.50))
+          );
+        }
+        return copy;
+      }));
+
+      const MAX_BYTES = 900000; // Safe margin below Firestore's 1,048,487-byte field limit
+      const getBytes = (arr) => new TextEncoder().encode(JSON.stringify(arr)).length;
+      if (getBytes(cloned) <= MAX_BYTES) return cloned;
+
+      // Second pass: stronger compression if multiple items/photos are still large
+      for (const item of cloned) {
+        if (item.samplePhoto) {
+          item.samplePhoto = await compressDataUrlAsync(item.samplePhoto, 420, 0.42);
+        }
+        if (Array.isArray(item.catalogPhotos) && item.catalogPhotos.length) {
+          item.catalogPhotos = await Promise.all(
+            item.catalogPhotos.map(src => compressDataUrlAsync(src, 360, 0.38))
+          );
+        }
+      }
+      if (getBytes(cloned) <= MAX_BYTES) return cloned;
+
+      // Third pass: ultra-compact thumbnails so order never fails to save
+      for (const item of cloned) {
+        if (item.samplePhoto) {
+          item.samplePhoto = await compressDataUrlAsync(item.samplePhoto, 280, 0.32);
+        }
+        if (Array.isArray(item.catalogPhotos) && item.catalogPhotos.length) {
+          item.catalogPhotos = await Promise.all(
+            item.catalogPhotos.map(src => compressDataUrlAsync(src, 240, 0.28))
+          );
+        }
+      }
+      return cloned;
+    }
+    window.__optimizeOrderItemsForFirestore = optimizeOrderItemsForFirestore;
 
     async function handleImageUpload(event, type) {
       const files = Array.from(event.target.files || []);
@@ -4536,9 +4656,14 @@
 
       const btn = document.getElementById("finalize-order-btn");
       btn.disabled = true;
-      btn.innerText = "সেভ হচ্ছে...";
+      btn.innerText = "ছবি অপটিমাইজ ও সেভ হচ্ছে...";
 
       try {
+        // Auto-compress cart sample & catalog images so _itemsJson stays well under Firestore's 1MB limit
+        const optimizedCartItems = typeof window.__optimizeOrderItemsForFirestore === "function"
+          ? await window.__optimizeOrderItemsForFirestore(orderCart)
+          : orderCart;
+
         // Allocate the memo number and create the order in one atomic Firestore
         // transaction (one commit instead of a counter transaction followed by addDoc).
         const maxExisting = savedOrders.reduce((max, o) => Math.max(max, Number(o.memoNo) || 0), 0);
@@ -4551,7 +4676,7 @@
           deliveryDate,
           memoOtp,
           workStatus: "কাজ শুরু হয়েছে (Processing)",
-          items: orderCart,
+          items: optimizedCartItems,
           totalBill,
           advance,
           discount: 0,
