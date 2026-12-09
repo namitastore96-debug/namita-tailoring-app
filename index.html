@@ -1029,7 +1029,7 @@
     };
 
     const DEFAULT_TERMS = '১. ডেলিভারির তারিখের ১৫ দিনের মধ্যে মাল সংগ্রহ করতে হবে। ২. মেমো বা OTP ছাড়া মাল দেওয়া হবে না। ৩. কাপড় বা ডিজাইন সংক্রান্ত কোনো অভিযোগ ডেলিভারির সময় জানাতে হবে।';
-    const STATUS_LINK_GUIDE = 'লিংকে ক্লিক করে রেজিস্টার্ড ফোন নম্বর ও OTP দিয়ে বাড়িতে বসেই নিজের অর্ডারের স্ট্যাটাস দেখুন।';
+    const STATUS_LINK_GUIDE = 'লিংকে ক্লিক করে রেজিস্টার্ড ফোন নম্বর ও OTP দিয়ে লগইন করে বাড়িতে বসেই নিজের অর্ডারের স্ট্যাটাস দেখুন এবং হোম ডেলিভারি পেতে রিকোয়েস্ট পাঠান।';
 
     let orderCart = [];
     let editingCartIndex = -1;
@@ -2351,12 +2351,18 @@
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 28px "Hind Siliguri", sans-serif';
-      ctx.fillText(erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার', 60, 78);
+      ctx.font = 'bold 26px "Hind Siliguri", sans-serif';
+      ctx.fillText(erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার', 60, 72);
+
+      const shopAddrText = erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ';
+      const shopPhoneText = erpConfig.shopPhone ? ` | 📞 ${erpConfig.shopPhone}` : '';
+      ctx.fillStyle = '#e0e7ff';
+      ctx.font = '600 14px "Hind Siliguri", sans-serif';
+      ctx.fillText(`📍 ${shopAddrText}${shopPhoneText}`, 60, 98);
 
       ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
-      ctx.fillText(`মেমো নং: #${order.memoNo || '-'}   |   OTP: ${order.memoOtp || '-'}`, 60, 116);
+      ctx.font = 'bold 17px "Hind Siliguri", sans-serif';
+      ctx.fillText(`মেমো নং: #${order.memoNo || '-'}   |   মেমো OTP: ${order.memoOtp || '-'}`, 60, 126);
 
       ctx.fillStyle = '#e0e7ff';
       ctx.beginPath();
@@ -2453,10 +2459,32 @@
       return canvas.toDataURL('image/png');
     }
 
-    async function generateKarigarImageDataUrl(item) {
+    function collectAllItemPhotos(item) {
+      const all = [];
+      const addUnique = (src, label) => {
+        if (src && typeof src === 'string' && !all.some(x => x.src === src)) {
+          all.push({ src, label });
+        }
+      };
+      const sample = item.samplePhoto || (Array.isArray(item.photos) && item.photos[0]) || item.photo || '';
+      if (sample) addUnique(sample, 'স্যাম্পল ছবি');
+      if (Array.isArray(item.catalogPhotos)) {
+        item.catalogPhotos.forEach((cp, idx) => addUnique(cp, `ক্যাটালগ #${idx + 1}`));
+      }
+      if (Array.isArray(item.photos)) {
+        item.photos.forEach((p, idx) => addUnique(p, idx === 0 ? 'স্যাম্পল ছবি' : `ছবি #${idx + 1}`));
+      }
+      return all;
+    }
+
+    async function generateKarigarBatchImageDataUrl(itemsList) {
+      const items = Array.isArray(itemsList) && itemsList.length ? itemsList : [];
+      if (!items.length) return '';
+      const first = items[0];
       const canvas = document.createElement('canvas');
-      canvas.width = 760;
-      canvas.height = 560;
+      canvas.width = 840;
+      const rowHeight = 255;
+      canvas.height = 195 + items.length * rowHeight;
       const ctx = canvas.getContext('2d');
 
       ctx.fillStyle = '#1e1b4b';
@@ -2464,51 +2492,78 @@
 
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 22);
+      ctx.roundRect(20, 20, canvas.width - 40, canvas.height - 40, 22);
       ctx.fill();
 
       ctx.fillStyle = '#4338ca';
       ctx.beginPath();
-      ctx.roundRect(40, 40, canvas.width - 80, 68, 14);
+      ctx.roundRect(36, 36, canvas.width - 72, 76, 14);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 24px "Hind Siliguri", sans-serif';
-      ctx.fillText(`কারিগর মাপ ও ডিজাইন কার্ড ${item.memoNo ? '(মেমো #' + item.memoNo + ')' : ''}`, 58, 82);
+      ctx.font = 'bold 22px "Hind Siliguri", sans-serif';
+      const batchBadge = items.length > 1 ? ` • মোট ${items.length}টি পোশাক একসাথে` : '';
+      ctx.fillText(`কারিগর কার্ড ভিউ ${first.memoNo ? '(মেমো #' + first.memoNo + ')' : ''}${batchBadge}`, 52, 70);
+      ctx.font = '600 14px "Hind Siliguri", sans-serif';
+      ctx.fillStyle = '#e0e7ff';
+      ctx.fillText(`কাস্টমার: ${first.name || '-'} (${first.phone || '-'}) | কারিগর: ${first.tailor || '-'}`, 52, 98);
 
-      const photosArr = Array.isArray(item.photos) && item.photos.length ? item.photos : (item.photo ? [item.photo] : []);
-      const photoImg = await loadImageElement(photosArr[0] || '');
-      if (photoImg) {
-        ctx.drawImage(photoImg, 48, 128, 230, 230);
-      } else {
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(48, 128, 230, 230);
-        ctx.fillStyle = '#64748b';
-        ctx.font = 'bold 16px "Hind Siliguri", sans-serif';
-        ctx.fillText('ডিজাইন/ছবি নেই', 110, 248);
+      let y = 128;
+      for (let idx = 0; idx < items.length; idx++) {
+        const it = items[idx];
+        ctx.fillStyle = idx % 2 === 0 ? '#f8fafc' : '#eef2ff';
+        ctx.strokeStyle = '#c7d2fe';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(36, y, canvas.width - 72, rowHeight - 16, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#312e81';
+        ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
+        const itemTitle = `${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' • ডিজাইন: ' + it.designNo : ''}`;
+        ctx.fillText(itemTitle, 52, y + 30);
+
+        const allPhotos = collectAllItemPhotos(it).slice(0, 5);
+        if (allPhotos.length) {
+          let px = 52;
+          for (let pIdx = 0; pIdx < allPhotos.length; pIdx++) {
+            const imgEl = await loadImageElement(allPhotos[pIdx].src);
+            if (imgEl) {
+              ctx.drawImage(imgEl, px, y + 44, 108, 108);
+              ctx.fillStyle = '#1e1b4b';
+              ctx.font = 'bold 11px "Hind Siliguri", sans-serif';
+              ctx.fillText(allPhotos[pIdx].label, px, y + 166);
+              px += 120;
+            }
+          }
+        } else {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(52, y + 44, 108, 108);
+          ctx.fillStyle = '#475569';
+          ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
+          ctx.fillText('ছবি নেই', 82, y + 102);
+        }
+
+        const measClean = String(it.measText || '-').replace(/\n+/g, ' | ');
+        const notesPart = it.extraNotes ? ` • নোট: ${it.extraNotes}` : '';
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 14px "Hind Siliguri", sans-serif';
+        wrapCanvasText(ctx, `মাপ ও বিবরণ: ${measClean}${notesPart}`, 52, y + 190, canvas.width - 108, 19);
+
+        y += rowHeight;
       }
-
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 20px "Hind Siliguri", sans-serif';
-      ctx.fillText(`কাস্টমার: ${item.name}`, 300, 156);
-      ctx.font = '600 16px "Hind Siliguri", sans-serif';
-      ctx.fillStyle = '#475569';
-      ctx.fillText(`ফোন: ${item.phone || '-'}`, 300, 186);
-      ctx.fillText(`কারিগর: ${item.tailor || '-'}`, 300, 214);
-      if (photosArr.length > 1) {
-        ctx.fillStyle = '#6d28d9';
-        ctx.fillText(`মোট ছবি যুক্ত: ${photosArr.length}টি`, 300, 240);
-      }
-
-      ctx.fillStyle = '#1e293b';
-      ctx.font = 'bold 17px "Hind Siliguri", sans-serif';
-      wrapCanvasText(ctx, `মাপ ও বিস্তারিত: ${item.measText || '-'}`, 300, 268, 410, 24);
 
       ctx.fillStyle = '#334155';
-      ctx.font = '14px "Hind Siliguri", sans-serif';
-      ctx.fillText(`${erpConfig.shopName} • ${erpConfig.shopAddress}`, 48, canvas.height - 46);
+      ctx.font = '13px "Hind Siliguri", sans-serif';
+      const shopFooter = `${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} • ${erpConfig.shopAddress || ''}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
+      ctx.fillText(shopFooter, 40, canvas.height - 34);
 
       return canvas.toDataURL('image/png');
+    }
+
+    async function generateKarigarImageDataUrl(item) {
+      return generateKarigarBatchImageDataUrl([item]);
     }
 
     function triggerDownloadDataUrl(dataUrl, filename) {
@@ -2546,7 +2601,8 @@
       const body = document.getElementById('memo-card-body');
       const termsBox = document.getElementById('memo-card-terms');
       card.classList.remove('hidden');
-      title.innerText = `মেমো #${order.memoNo || '-'} — ${order.custName} (OTP: ${order.memoOtp || '-'})`;
+      const cardShopMeta = `${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} • 📍 ${erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ'}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
+      title.innerHTML = `<span class="block text-xs sm:text-sm font-semibold text-amber-200 mb-0.5">${cardShopMeta}</span>মেমো #${order.memoNo || '-'} — ${order.custName} <span class="inline-block bg-amber-400 text-slate-950 text-xs sm:text-sm px-2.5 py-0.5 rounded-lg ml-1">OTP: ${order.memoOtp || '-'}</span>`;
 
       const itemsHtml = (order.items || []).map((it, idx) => {
         const thumbs = [];
@@ -3251,21 +3307,56 @@
       return memberMatch?.phone || '';
     }
 
+    function getRelatedKarigarItems(baseItem) {
+      if (!baseItem) return [];
+      const related = photoMeasurements.filter(x => {
+        if (baseItem.orderId && x.orderId) {
+          return String(x.orderId) === String(baseItem.orderId);
+        }
+        if (baseItem.memoNo && x.memoNo) {
+          return String(x.memoNo) === String(baseItem.memoNo);
+        }
+        const samePhone = normalizePhoneKey(baseItem.phone) && normalizePhoneKey(x.phone) === normalizePhoneKey(baseItem.phone);
+        const sameName = (baseItem.name || '').trim().toLowerCase() === (x.name || '').trim().toLowerCase();
+        return samePhone && sameName;
+      });
+      return related.length ? related : [baseItem];
+    }
+
     async function shareMeasurementToKarigarWhatsApp(id) {
       const item = photoMeasurements.find(x => x.id === id);
       if (!item) return;
-      const autoPhone = findMatchingKarigarPhone(item.tailor);
+      const batchItems = getRelatedKarigarItems(item);
+      const first = batchItems[0] || item;
+      const autoPhone = findMatchingKarigarPhone(first.tailor || item.tailor);
       const karigarPhone = autoPhone || prompt('কারিগরের WhatsApp নম্বর দিন:', '');
-      const imgDataUrl = await generateKarigarImageDataUrl(item);
-      triggerDownloadDataUrl(imgDataUrl, `Karigar-Design-${item.name}.png`);
+      const imgDataUrl = await generateKarigarBatchImageDataUrl(batchItems);
+      const fileName = batchItems.length > 1
+        ? `Karigar-Card-${first.name}-All-${batchItems.length}-Items.png`
+        : `Karigar-Card-${first.name}-${first.garment || 'Design'}.png`;
+      triggerDownloadDataUrl(imgDataUrl, fileName);
 
-      const text = `*${erpConfig.shopName} — কারিগর মাপ ও ডিজাইন*\n` +
-        `${item.memoNo ? `মেমো নং: *#${item.memoNo}*\n` : ''}` +
-        `কাস্টমার: *${item.name}* (${item.phone || '-'})\n` +
-        `${item.address ? `ঠিকানা: ${item.address}\n` : ''}` +
-        `কারিগর: *${item.tailor || '-'}*\n` +
-        `বিবরণ ও মাপ: ${item.measText}\n` +
-        `(মাপ ও ডিজাইন কার্ড ইমেজ ডাউনলোড হয়েছে — WhatsApp-এ ইমেজটি সংযুক্ত করে পাঠান)`;
+      const itemBlocks = batchItems.map((it, idx) => {
+        const allPhotos = collectAllItemPhotos(it);
+        const photoSummary = allPhotos.length
+          ? `ছবি যুক্ত: ${allPhotos.map(p => p.label).join(', ')}`
+          : 'ছবি: নেই';
+        return `*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\n` +
+          `কারিগর: ${it.tailor || '-'}\n` +
+          `মাপ: ${String(it.measText || '-').replace(/\n+/g, ' | ')}\n` +
+          `${it.extraNotes ? `নোট: ${it.extraNotes}\n` : ''}` +
+          `${photoSummary}`;
+      }).join('\n----------------------\n');
+
+      const text = `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} — কারিগর কার্ড ভিউ*\n` +
+        `${first.memoNo ? `মেমো নং: *#${first.memoNo}*\n` : ''}` +
+        `কাস্টমার: *${first.name}* (${first.phone || '-'})\n` +
+        `${first.address ? `ঠিকানা: ${first.address}\n` : ''}` +
+        `মোট পোশাক: *${batchItems.length}টি*\n` +
+        `======================\n` +
+        `${itemBlocks}\n` +
+        `======================\n` +
+        `(সব পোশাকের মাপ, স্যাম্পল ও ক্যাটালগ ছবি সহ একক কার্ড ভিউ ইমেজ ডাউনলোড হয়েছে — WhatsApp-এ ইমেজটি সংযুক্ত করে পাঠান)`;
 
       if (typeof window.__openWhatsAppDirect === 'function') {
         window.__openWhatsAppDirect(karigarPhone || '', text);
@@ -3323,7 +3414,7 @@
             </div>
             ${catalogs.length ? `<div class="rounded-lg border bg-purple-50 p-3"><p class="text-xs font-bold text-purple-800 mb-2">অ্যাডমিন/কারিগর ক্যাটালগ রেফারেন্স (মেমোতে নয়)</p><div class="flex flex-wrap gap-2">${catalogs.map((p,idx)=>`<img src="${p}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - ক্যাটালগ ${idx+1}')" class="w-16 h-16 object-cover rounded border cursor-zoom-in">`).join('')}</div></div>` : ''}
             <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t text-xs font-bold">
-              <button type="button" onclick="shareMeasurementToKarigarWhatsApp('${item.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg">🖼️ কারিগরকে ইমেজ + WhatsApp</button>
+              <button type="button" onclick="shareMeasurementToKarigarWhatsApp('${item.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg">${getRelatedKarigarItems(item).length > 1 ? `📦 সব (${getRelatedKarigarItems(item).length}টি) কার্ড + WhatsApp` : '🖼️ কারিগরকে ইমেজ + WhatsApp'}</button>
               <div class="flex gap-2">
                 <button type="button" onclick="editPhotoMeasurement('${item.id}')" class="text-indigo-700 hover:underline">এডিট</button>
                 <button type="button" onclick="deletePhotoMeasurement('${item.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
@@ -4593,35 +4684,39 @@
 
       const statusText = order.delivered ? 'ডেলিভারি সম্পন্ন ✅' : (order.workStatus || 'কাজ চলছে');
 
-      return `*${erpConfig.shopName}*\n` +
-        `${erpConfig.shopAddress}${erpConfig.shopPhone ? ` | 📞 ${erpConfig.shopPhone}` : ''}\n` +
+      const shopPhoneLine = erpConfig.shopPhone ? `📞 দোকান ফোন: *${erpConfig.shopPhone}*\n` : '';
+      return `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'}*\n` +
+        `📍 ঠিকানা: ${erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ'}\n` +
+        shopPhoneLine +
         `----------------------------\n` +
-        `মেমো নং: *#${order.memoNo || '-'}*\n` +
+        `মেমো নং: *#${order.memoNo || '-'}* | মেমো OTP: *${order.memoOtp || '-'}*\n` +
         `কাস্টমার: *${order.custName}* (${order.custPhone})\n` +
-        `${order.custAddress ? `ঠিকানা: ${order.custAddress}\n` : ''}` +
+        `${order.custAddress ? `কাস্টমার ঠিকানা: ${order.custAddress}\n` : ''}` +
         `স্ট্যাটাস: *${statusText}*\n` +
         `ডেলিভারি তারিখ: *${order.deliveryDate}*\n` +
-        `মেমো OTP: *${order.memoOtp}*\n` +
         `----------------------------\n` +
         `${lines}\n` +
         `----------------------------\n` +
         `মোট বিল: ₹${order.totalBill}\n` +
         `অ্যাডভান্স জমা: ₹${order.advance}\n` +
         `বকেয়া টাকা: *₹${order.dueAmount}*\n` +
-        `লিংকে ক্লিক করে রেজিস্টার্ড ফোন নম্বর ও OTP দিয়ে বাড়িতে বসেই নিজের অর্ডারের স্ট্যাটাস দেখুন।\n` +
-        `স্ট্যাটাস লিংক: ${getCustomerStatusLink(order)}\n` +
+        `----------------------------\n` +
+        `🏠 *স্ট্যাটাস ও হোম ডেলিভারি সুবিধা:*\n` +
+        `নিচের লিংকে ক্লিক করে আপনার রেজিস্টার্ড *ফোন নম্বর* ও *মেমো OTP (${order.memoOtp || '-'})* দিয়ে লগইন করে বাড়িতে বসেই নিজের অর্ডারের স্ট্যাটাস দেখুন এবং হোম ডেলিভারি পেতে রিকোয়েস্ট পাঠান।\n` +
+        `🔗 স্ট্যাটাস ও হোম ডেলিভারি লিংক: ${getCustomerStatusLink(order)}\n` +
         `----------------------------\n` +
         `শর্তাবলী: ${erpConfig.shopTerms || DEFAULT_TERMS}`;
     }
 
     function buildReadyMessageText(order) {
+      const shopPhoneLine = erpConfig.shopPhone ? ` | 📞 ${erpConfig.shopPhone}` : '';
       return `নমস্কার *${order.custName}* (মেমো *#${order.memoNo || '-'}*),\n` +
-        `*${erpConfig.shopName}* থেকে জানানো হচ্ছে যে আপনার অর্ডারের মাল *রেডি হয়ে গেছে* ✅\n` +
+        `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'}* (📍 ${erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ'}${shopPhoneLine}) থেকে জানানো হচ্ছে যে আপনার অর্ডারের মাল *রেডি হয়ে গেছে* ✅\n` +
         `ডেলিভারি তারিখ: *${order.deliveryDate}*\n` +
         `মোট বিল: ₹${order.totalBill} | অ্যাডভান্স জমা: ₹${order.advance} | বকেয়া: *₹${order.dueAmount}*\n` +
-        `মেমো OTP: *${order.memoOtp}*\n` +
-        `লিংকে ক্লিক করে রেজিস্টার্ড ফোন নম্বর ও OTP দিয়ে বাড়িতে বসেই নিজের অর্ডারের স্ট্যাটাস দেখুন।\n` +
-        `স্ট্যাটাস লিংক: ${getCustomerStatusLink(order)}`;
+        `মেমো OTP: *${order.memoOtp || '-'}*\n` +
+        `নিচের লিংকে ক্লিক করে আপনার রেজিস্টার্ড *ফোন নম্বর* ও *মেমো OTP (${order.memoOtp || '-'})* দিয়ে লগইন করে বাড়িতে বসেই স্ট্যাটাস দেখুন এবং হোম ডেলিভারি পেতে রিকোয়েস্ট পাঠান।\n` +
+        `🔗 স্ট্যাটাস ও হোম ডেলিভারি লিংক: ${getCustomerStatusLink(order)}`;
     }
 
     function openWhatsAppDirect(phoneRaw, text) {
