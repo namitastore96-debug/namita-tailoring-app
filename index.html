@@ -4353,84 +4353,52 @@
       el.innerText = maxExisting + 1;
     };
 
-    // Firestore-safe recursive array handling.
-    // Firestore permits the outer items[] list, but nested arrays inside its
-    // item maps must be encoded as tagged maps. The decoder restores the exact
-    // array structure for the existing screens and measurement/photo history.
+    // Firestore-safe order serialization.
+    // Store the complete cart as JSON text in one scalar field. This avoids
+    // backend validation errors for arrays containing nested entity values,
+    // while restoring the original cart/measurement/photo arrays on read.
     const NS_ARRAY_MARKER = "namitaFirestoreArrayMarkerV1";
 
-    function encodeFirestoreNestedArrays(value, insideArray = false) {
-      if (value === undefined) return undefined;
-      if (value === null || typeof value !== "object") return value;
-
-      if (Array.isArray(value)) {
-        const encodedEntries = {};
-        value.forEach((entry, index) => {
-          const encoded = encodeFirestoreNestedArrays(entry, true);
-          if (encoded !== undefined) encodedEntries[String(index)] = encoded;
-        });
-
-        // The first-level array (e.g. order.items) remains a Firestore array.
-        // Any array encountered inside an array item is represented as a map.
-        if (insideArray) {
-          return {
-            [NS_ARRAY_MARKER]: true,
-            length: value.length,
-            entries: encodedEntries
-          };
-        }
-        return value.map(entry => encodeFirestoreNestedArrays(entry, true));
-      }
-
-      // Preserve Firestore special objects such as Timestamp and FieldValue.
-      const proto = Object.getPrototypeOf(value);
-      if (proto !== Object.prototype && proto !== null) return value;
-
-      const out = {};
-      Object.keys(value).forEach(key => {
-        const encoded = encodeFirestoreNestedArrays(value[key], insideArray);
-        if (encoded !== undefined) out[key] = encoded;
-      });
-      return out;
-    }
-
-    function decodeFirestoreNestedArrays(value) {
-      if (value === null || typeof value !== "object") return value;
-      if (Array.isArray(value)) return value.map(decodeFirestoreNestedArrays);
-
-      if (value[NS_ARRAY_MARKER] === true && value.entries &&
-          typeof value.entries === "object") {
-        const length = Math.max(0, Number(value.length) || 0);
-        return Array.from({ length }, (_, index) => {
-          return decodeFirestoreNestedArrays(value.entries[String(index)]);
-        });
-      }
-
-      const out = {};
-      Object.keys(value).forEach(key => {
-        out[key] = decodeFirestoreNestedArrays(value[key]);
-      });
-      return out;
-    }
-
     function makeFirestoreSafeOrder(order) {
-      return encodeFirestoreNestedArrays(order, false);
+      const safeOrder = { ...order };
+      safeOrder._itemsJson = JSON.stringify(Array.isArray(order?.items) ? order.items : []);
+      delete safeOrder.items;
+      return safeOrder;
+    }
+
+    function decodeLegacyFirestoreArrays(value) {
+      if (value === null || typeof value !== "object") return value;
+      if (Array.isArray(value)) return value.map(decodeLegacyFirestoreArrays);
+      if (value[NS_ARRAY_MARKER] === true && value.entries && typeof value.entries === "object") {
+        const length = Math.max(0, Number(value.length) || 0);
+        return Array.from({ length }, (_, index) => decodeLegacyFirestoreArrays(value.entries[String(index)]));
+      }
+      const out = {};
+      Object.keys(value).forEach(key => { out[key] = decodeLegacyFirestoreArrays(value[key]); });
+      return out;
     }
 
     function restoreFirestoreOrder(order) {
-      const restored = decodeFirestoreNestedArrays(order || {});
+      const restored = decodeLegacyFirestoreArrays(order || {});
+      if (typeof restored._itemsJson === "string") {
+        try {
+          const parsedItems = JSON.parse(restored._itemsJson);
+          restored.items = Array.isArray(parsedItems) ? parsedItems : [];
+        } catch (parseError) {
+          console.warn("Order cart JSON could not be restored:", parseError);
+          restored.items = [];
+        }
+        delete restored._itemsJson;
+      }
 
-      // Backward compatibility: older versions stored catalogPhotos as a
-      // photo_0/photo_1 keyed map instead of the tagged array format.
+      // Backward compatibility for documents saved by previous versions.
       if (Array.isArray(restored.items)) {
         restored.items = restored.items.map(item => {
           const cleanItem = { ...item };
-          if (cleanItem.catalogPhotos &&
-              !Array.isArray(cleanItem.catalogPhotos) &&
-              typeof cleanItem.catalogPhotos === "object" &&
-              cleanItem.catalogPhotos[NS_ARRAY_MARKER] !== true) {
+          if (cleanItem.catalogPhotos && !Array.isArray(cleanItem.catalogPhotos) &&
+              typeof cleanItem.catalogPhotos === "object") {
             cleanItem.catalogPhotos = Object.keys(cleanItem.catalogPhotos)
-              .filter(key => /^photo_\\d+$/.test(key))
+              .filter(key => /^photo_\d+$/.test(key))
               .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
               .map(key => cleanItem.catalogPhotos[key])
               .filter(photo => typeof photo === "string" && photo);
@@ -4624,7 +4592,9 @@
         document.getElementById("delivery-date").value = "";
         document.getElementById("advance-paid").value = "0";
       } catch (e) {
-        alert("❌ সেভ করা যায়নি: " + e.message);
+        console.error("Order save failed:", e);
+        const detail = e?.message || String(e || "অজানা সমস্যা");
+        alert("❌ অর্ডার সেভ করা যায়নি: " + detail + "\nইন্টারনেট সংযোগ ও Firebase Rules পরীক্ষা করুন। কার্টের তথ্য এই পেজে রাখা হয়েছে; আবার চেষ্টা করতে পারবেন।");
       } finally {
         btn.disabled = false;
         btn.innerText = "💾 অর্ডার ফাইনাল, কালারিং মেমো ও WhatsApp";
