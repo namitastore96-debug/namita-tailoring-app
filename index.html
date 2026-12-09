@@ -4353,41 +4353,85 @@
       el.innerText = maxExisting + 1;
     };
 
-    // Firestore does not allow an array nested inside another array.
-    // Order items are stored in an outer items[] array, so convert each
-    // item's catalogPhotos[] to a keyed object for cloud storage, then
-    // restore it to an array when reading so the existing UI stays compatible.
-    function makeFirestoreSafeOrder(order) {
-      const safe = { ...order };
-      if (Array.isArray(safe.items)) {
-        safe.items = safe.items.map((item) => {
-          const cleanItem = { ...item };
-          if (Array.isArray(cleanItem.catalogPhotos)) {
-            const photos = {};
-            cleanItem.catalogPhotos.forEach((photo, index) => {
-              if (typeof photo === "string" && photo) photos["photo_" + index] = photo;
-            });
-            cleanItem.catalogPhotos = photos;
-          }
-          return cleanItem;
+    // Firestore-safe recursive array handling.
+    // Firestore permits the outer items[] list, but nested arrays inside its
+    // item maps must be encoded as tagged maps. The decoder restores the exact
+    // array structure for the existing screens and measurement/photo history.
+    const NS_ARRAY_MARKER = "__namita_firestore_array_v1__";
+
+    function encodeFirestoreNestedArrays(value, insideArray = false) {
+      if (value === undefined) return undefined;
+      if (value === null || typeof value !== "object") return value;
+
+      if (Array.isArray(value)) {
+        const encodedEntries = {};
+        value.forEach((entry, index) => {
+          const encoded = encodeFirestoreNestedArrays(entry, true);
+          if (encoded !== undefined) encodedEntries[String(index)] = encoded;
+        });
+
+        // The first-level array (e.g. order.items) remains a Firestore array.
+        // Any array encountered inside an array item is represented as a map.
+        if (insideArray) {
+          return {
+            [NS_ARRAY_MARKER]: true,
+            length: value.length,
+            entries: encodedEntries
+          };
+        }
+        return value.map(entry => encodeFirestoreNestedArrays(entry, true));
+      }
+
+      // Preserve Firestore special objects such as Timestamp and FieldValue.
+      const proto = Object.getPrototypeOf(value);
+      if (proto !== Object.prototype && proto !== null) return value;
+
+      const out = {};
+      Object.keys(value).forEach(key => {
+        const encoded = encodeFirestoreNestedArrays(value[key], insideArray);
+        if (encoded !== undefined) out[key] = encoded;
+      });
+      return out;
+    }
+
+    function decodeFirestoreNestedArrays(value) {
+      if (value === null || typeof value !== "object") return value;
+      if (Array.isArray(value)) return value.map(decodeFirestoreNestedArrays);
+
+      if (value[NS_ARRAY_MARKER] === true && value.entries &&
+          typeof value.entries === "object") {
+        const length = Math.max(0, Number(value.length) || 0);
+        return Array.from({ length }, (_, index) => {
+          return decodeFirestoreNestedArrays(value.entries[String(index)]);
         });
       }
-      return safe;
+
+      const out = {};
+      Object.keys(value).forEach(key => {
+        out[key] = decodeFirestoreNestedArrays(value[key]);
+      });
+      return out;
+    }
+
+    function makeFirestoreSafeOrder(order) {
+      return encodeFirestoreNestedArrays(order, false);
     }
 
     function restoreFirestoreOrder(order) {
-      const restored = { ...order };
+      const restored = decodeFirestoreNestedArrays(order || {});
+
+      // Backward compatibility: older versions stored catalogPhotos as a
+      // photo_0/photo_1 keyed map instead of the tagged array format.
       if (Array.isArray(restored.items)) {
-        restored.items = restored.items.map((item) => {
+        restored.items = restored.items.map(item => {
           const cleanItem = { ...item };
-          if (cleanItem.catalogPhotos && !Array.isArray(cleanItem.catalogPhotos) &&
-              typeof cleanItem.catalogPhotos === "object") {
+          if (cleanItem.catalogPhotos &&
+              !Array.isArray(cleanItem.catalogPhotos) &&
+              typeof cleanItem.catalogPhotos === "object" &&
+              cleanItem.catalogPhotos[NS_ARRAY_MARKER] !== true) {
             cleanItem.catalogPhotos = Object.keys(cleanItem.catalogPhotos)
-              .sort((a, b) => {
-                const ai = Number(a.replace("photo_", ""));
-                const bi = Number(b.replace("photo_", ""));
-                return ai - bi;
-              })
+              .filter(key => /^photo_\\d+$/.test(key))
+              .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
               .map(key => cleanItem.catalogPhotos[key])
               .filter(photo => typeof photo === "string" && photo);
           } else if (!Array.isArray(cleanItem.catalogPhotos)) {
