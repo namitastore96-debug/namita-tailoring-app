@@ -4357,7 +4357,7 @@
     // Firestore permits the outer items[] list, but nested arrays inside its
     // item maps must be encoded as tagged maps. The decoder restores the exact
     // array structure for the existing screens and measurement/photo history.
-    const NS_ARRAY_MARKER = "__namita_firestore_array_v1__";
+    const NS_ARRAY_MARKER = "namitaFirestoreArrayMarkerV1";
 
     function encodeFirestoreNestedArrays(value, insideArray = false) {
       if (value === undefined) return undefined;
