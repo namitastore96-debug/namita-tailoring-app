@@ -1494,11 +1494,15 @@
           ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
           : (isCancelled ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
 
-        const reqStatusText = isDispatched
-          ? 'আপনার অর্ডারটি ডেলিভারির জন্য পাঠানো হয়েছে — Out for Delivery 🛵'
-          : (isAccepted
-            ? 'আপনার হোম ডেলিভারি রিকোয়েস্ট Accept হয়েছে ✅'
-            : (isCancelled ? 'হোম ডেলিভারি রিকোয়েস্ট Cancel হয়েছে ❌' : 'হোম ডেলিভারি রিকোয়েস্ট পেন্ডিং (Pending Request) ⏳'));
+        const reqStatusText = existingReq.status === 'Return Pending'
+          ? 'ডেলিভারি সম্পন্ন হয়নি — পণ্য দোকানে ফেরত আসছে। পুনরায় ডেলিভারির ব্যবস্থা করা হবে।'
+          : (existingReq.status === 'Returned to Shop'
+            ? 'পণ্য দোকানে ফেরত এসেছে — পুনরায় ডেলিভারির প্রস্তুতি চলছে।'
+            : (isDispatched
+              ? 'আপনার অর্ডারটি ডেলিভারির জন্য পাঠানো হয়েছে — Out for Delivery 🛵'
+              : (isAccepted
+                ? 'আপনার হোম ডেলিভারি রিকোয়েস্ট Accept হয়েছে ✅'
+                : (isCancelled ? 'হোম ডেলিভারি রিকোয়েস্ট Cancel হয়েছে ❌' : 'হোম ডেলিভারি রিকোয়েস্ট পেন্ডিং (Pending Request) ⏳'))));
 
         hdStatusBlock = `
           <div class="p-3 rounded-lg bg-white border space-y-1.5 text-xs">
@@ -1711,8 +1715,16 @@
         return !!((phoneKey && (digits.includes(phoneKey) || digits.slice(-10) === phoneKey)) || (nameKey && assigned.includes(nameKey)));
       };
       const allRows = (Array.isArray(homeDeliveries) ? homeDeliveries : []).filter(isMine);
-      const pending = allRows.filter(d => ['Accepted','Dispatched','Out for Delivery'].includes(String(d.status || '')));
+      const activeAssignedRows = allRows.filter(d => !['cancelled','canceled','রিকোয়েস্ট বাতিল'].includes(String(d.status || '').trim().toLowerCase()));
+      const pending = allRows.filter(d => ['Accepted','Dispatched','Out for Delivery','Return Pending'].includes(String(d.status || '')));
+      const returnPending = allRows.filter(d => String(d.status || '') === 'Return Pending');
       const completed = allRows.filter(d => String(d.status || '').toLowerCase() === 'completed');
+      // Total product/piece quantity assigned to this delivery boy (pending + completed).
+      const totalAssignedProducts = activeAssignedRows.reduce((sum, d) => {
+        const qty = Number(d.deliveryPieceCount ?? d.pieceCount);
+        return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1);
+      }, 0);
+      const totalAssignedDeliveries = activeAssignedRows.length;
       const cashCollected = completed.reduce((sum,d) => sum + Math.max(0, Number(d.cashCollected) || 0), 0);
       const cashDeposited = completed.reduce((sum,d) => sum + Math.max(0, Number(d.cashDepositedAmount ?? (d.settlementId ? d.cashCollected : 0)) || 0), 0);
       const cashToDeposit = Math.max(0, cashCollected - cashDeposited);
@@ -1730,11 +1742,18 @@
             <span class="text-xs font-bold text-rose-700">আদায় ₹${Number(d.dueAmount)||0}</span>
           </div>
           <p class="text-xs text-slate-700">ডেলিভারি চার্জ ₹${Number(d.charge)||0} • স্ট্যাটাস: ${esc(d.status)}</p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input id="boyOtp-${esc(d.id)}" inputmode="numeric" class="border rounded-lg px-2 py-2 text-sm" placeholder="কাস্টমারের OTP">
-            <input id="boyCash-${esc(d.id)}" type="number" min="0" step="0.01" class="border rounded-lg px-2 py-2 text-sm" placeholder="Collected Amount ₹" value="${Number(d.dueAmount)||0}">
-          </div>
-          <button type="button" onclick="completeDeliveryBoyDelivery('${esc(d.id)}')" class="w-full bg-emerald-600 text-white font-bold rounded-lg py-2">OTP ও টাকা যাচাই করে ডেলিভারি সফল করুন</button>
+          ${d.status === 'Return Pending' ? `
+            <div class="rounded-lg bg-amber-50 border border-amber-300 p-2 text-sm text-amber-900">
+              <b>⚠️ কাস্টমার মাল নেননি — দোকানে ফেরত দিন।</b>
+              <p class="text-xs mt-1">কারণ: ${esc(d.deliveryAttemptReason || 'কারণ উল্লেখ নেই')} • ${esc(String(d.deliveryAttemptAtIso || '').replace('T',' ').slice(0,16))}</p>
+              <button type="button" onclick="confirmDeliveryReturnToShop('${esc(d.id)}')" class="w-full mt-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg py-2">📦 মাল দোকানে ফেরত দিলাম</button>
+            </div>` : `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="boyOtp-${esc(d.id)}" inputmode="numeric" class="border rounded-lg px-2 py-2 text-sm" placeholder="কাস্টমারের OTP">
+              <input id="boyCash-${esc(d.id)}" type="number" min="0" step="0.01" class="border rounded-lg px-2 py-2 text-sm" placeholder="Collected Amount ₹" value="${Number(d.dueAmount)||0}">
+            </div>
+            <button type="button" onclick="completeDeliveryBoyDelivery('${esc(d.id)}')" class="w-full bg-emerald-600 text-white font-bold rounded-lg py-2">OTP ও টাকা যাচাই করে ডেলিভারি সফল করুন</button>
+            <button type="button" onclick="reportDeliveryNotReceived('${esc(d.id)}')" class="w-full bg-rose-50 border border-rose-300 text-rose-700 font-bold rounded-lg py-2">কাস্টমার মাল রিসিভ করেননি</button>`}
         </div>`).join('');
       const historyCards = completed.slice().sort((a,b) => String(b.deliveryCompletedAtIso || b.collectedAtIso || '').localeCompare(String(a.deliveryCompletedAtIso || a.collectedAtIso || ''))).map(d => {
         const pieces = Math.max(1, Number(d.deliveryPieceCount ?? d.pieceCount) || 1);
@@ -1743,6 +1762,7 @@
       }).join('');
       workArea.innerHTML = `
         <div class="grid grid-cols-2 lg:grid-cols-3 gap-2">
+          <div class="bg-cyan-50 border border-cyan-200 rounded-xl p-3"><p class="text-xs font-semibold text-cyan-900">📦 মোট বরাদ্দ প্রোডাক্ট / পিস</p><b class="text-2xl text-cyan-900">${totalAssignedProducts}টি</b><p class="text-[11px] text-cyan-800 mt-1">মোট ${totalAssignedDeliveries}টি ডেলিভারি অর্ডার</p></div>
           <div class="bg-indigo-50 border rounded-xl p-3"><p class="text-xs">ডেলিভারি বাকি</p><b class="text-xl">${pending.length}টি</b></div>
           <div class="bg-amber-50 border rounded-xl p-3"><p class="text-xs">মালিককে জমা বাকি</p><b class="text-xl">₹${cashToDeposit.toFixed(2)}</b></div>
           <div class="bg-emerald-50 border rounded-xl p-3"><p class="text-xs">মোট ডেলিভারি সম্পন্ন</p><b class="text-xl">${completed.length}টি</b></div>
@@ -1763,11 +1783,64 @@
         </div>`;
     }
 
+    window.reportDeliveryNotReceived = async function(id) {
+      const delivery = homeDeliveries.find(d => d.id === id);
+      if (!delivery || !activeDeliveryPortalMember) return alert('ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+      if (!['Accepted','Dispatched','Out for Delivery'].includes(String(delivery.status || ''))) return alert('এই অর্ডারের বর্তমান স্ট্যাটাসে ব্যর্থ ডেলিভারি রিপোর্ট করা যাবে না।');
+      const reason = prompt('কাস্টমার কেন মাল রিসিভ করেননি? কারণ লিখুন।\nউদাহরণ: কাস্টমার বাড়িতে ছিলেন না / নিতে রাজি নন / ফোনে যোগাযোগ হয়নি।', 'কাস্টমার মাল রিসিভ করেননি');
+      if (reason === null) return;
+      if (!reason.trim()) return alert('অনুগ্রহ করে কারণ লিখুন।');
+      if (!confirm('এই অর্ডারটি কি দোকানে ফেরত আনার জন্য Return Pending করবেন? দোকানে ফেরত না আসা পর্যন্ত অন্য কাউকে দেওয়া যাবে না।')) return;
+      const now = new Date().toISOString();
+      const updated = { ...delivery, status: 'Return Pending', dispatchStatus: 'Return Pending', deliveryAttemptReason: reason.trim(), deliveryAttemptAtIso: now, deliveryAttemptBy: activeDeliveryPortalMember.name || '', deliveryAttemptByPhone: activeDeliveryPortalMember.phone || '', deliveryAttempts: [...(Array.isArray(delivery.deliveryAttempts) ? delivery.deliveryAttempts : []), { atIso: now, reason: reason.trim(), by: activeDeliveryPortalMember.name || '', byPhone: activeDeliveryPortalMember.phone || '', status: 'Return Pending' }], updatedAtIso: now };
+      try {
+        await window.__syncHomeDeliveryToFirebase(updated);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        renderDeliveryBoyPortal(activeDeliveryPortalMember);
+        if (typeof renderHomeDeliveries === 'function') renderHomeDeliveries();
+        alert('ব্যর্থ ডেলিভারি নথিভুক্ত হয়েছে। মাল দোকানে ফেরত দিয়ে “মাল দোকানে ফেরত দিলাম” চাপুন।');
+      } catch (err) { console.error(err); alert('স্ট্যাটাস Firebase-এ সেভ হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'); }
+    };
+
+    window.confirmDeliveryReturnToShop = async function(id) {
+      const delivery = homeDeliveries.find(d => d.id === id);
+      if (!delivery || !activeDeliveryPortalMember || delivery.status !== 'Return Pending') return alert('ফেরত আনার অপেক্ষায় থাকা রেকর্ড পাওয়া যায়নি।');
+      if (!confirm('আপনি কি নিশ্চিত যে পণ্যটি সত্যিই দোকানে ফেরত জমা দিয়েছেন?')) return;
+      const now = new Date().toISOString();
+      const updated = { ...delivery, status: 'Returned to Shop', dispatchStatus: 'Returned to Shop', returnedToShopAtIso: now, returnedToShopBy: activeDeliveryPortalMember.name || '', returnedToShopByPhone: activeDeliveryPortalMember.phone || '', updatedAtIso: now };
+      try {
+        await window.__syncHomeDeliveryToFirebase(updated);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        renderDeliveryBoyPortal(activeDeliveryPortalMember);
+        if (typeof renderHomeDeliveries === 'function') renderHomeDeliveries();
+        alert('দোকানে পণ্য ফেরতের তথ্য সেভ হয়েছে। এখন মালিক চাইলে আবার ডেলিভারি দিতে পারবেন।');
+      } catch (err) { console.error(err); alert('ফেরতের তথ্য সেভ হয়নি। আবার চেষ্টা করুন।'); }
+    };
+
+    window.redispatchReturnedHomeDelivery = async function(id) {
+      const delivery = homeDeliveries.find(d => d.id === id);
+      if (!delivery || delivery.status !== 'Returned to Shop') return alert('পণ্য দোকানে ফেরত এসেছে বলে নিশ্চিত না হলে পুনরায় পাঠানো যাবে না।');
+      if (!confirm('পণ্য দোকানে ফেরত এসেছে। এই অর্ডারটি কি আবার ডেলিভারির জন্য Accept করবেন?')) return;
+      const now = new Date().toISOString();
+      const updated = { ...delivery, status: 'Accepted', dispatchStatus: 'Accepted', deliveryBoy: '', deliveryBoyPhone: '', dispatchedAtIso: '', reacceptedAtIso: now, updatedAtIso: now };
+      try {
+        await window.__syncHomeDeliveryToFirebase(updated);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('অর্ডারটি আবার ডেলিভারির জন্য প্রস্তুত। এবার নতুন ডেলিভারি বয় নির্বাচন করে পাঠান।');
+      } catch (err) { console.error(err); alert('পুনরায় ডেলিভারির স্ট্যাটাস সেভ হয়নি।'); }
+    };
+
     window.completeDeliveryBoyDelivery = async function(id) {
       const otpEl = document.getElementById(`boyOtp-${id}`);
       const cashEl = document.getElementById(`boyCash-${id}`);
       const delivery = homeDeliveries.find(d => d.id === id);
       if (!delivery || !activeDeliveryPortalMember) return alert('ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+      if (!['Accepted','Dispatched','Out for Delivery'].includes(String(delivery.status || ''))) return alert('এই অর্ডারটি এখন ডেলিভারি সম্পন্ন করার অবস্থায় নেই।');
       const otp = (otpEl?.value || '').trim();
       const collected = Number(cashEl?.value);
       if (!otp || otp !== String(delivery.memoOtp || '')) return alert('কাস্টমারের OTP সঠিক নয়।');
@@ -2585,13 +2658,19 @@
       const items = Array.isArray(itemsList) && itemsList.length ? itemsList : [];
       if (!items.length) return '';
       const first = items[0];
-      // High-resolution card: 2400px wide output, retaining original photo pixels.
+      // Desktop keeps 2x output. Mobile uses a memory-safe 1x canvas so
+      // Android browsers/WebViews do not get killed while creating large cards.
       const logicalWidth = 1200;
       const rowHeight = 520;
-      const scale = 2;
+      const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        (window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+      const requestedScale = isMobileDevice ? 1 : 2;
+      const maxCanvasPixels = isMobileDevice ? 3500000 : 12000000;
+      const logicalHeight = 190 + items.length * rowHeight;
+      const scale = Math.min(requestedScale, Math.sqrt(maxCanvasPixels / (logicalWidth * logicalHeight)));
       const canvas = document.createElement('canvas');
-      canvas.width = logicalWidth * scale;
-      canvas.height = (190 + items.length * rowHeight) * scale;
+      canvas.width = Math.max(1, Math.floor(logicalWidth * scale));
+      canvas.height = Math.max(1, Math.floor(logicalHeight * scale));
       const ctx = canvas.getContext('2d', { alpha: false });
       ctx.scale(scale, scale);
       ctx.imageSmoothingEnabled = true;
@@ -2661,6 +2740,12 @@
       ctx.fillStyle = '#334155'; ctx.font = '13px "Hind Siliguri", sans-serif';
       const shopFooter = `${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} • ${erpConfig.shopAddress || ''}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
       ctx.fillText(shopFooter, 40, canvas.height / scale - 34);
+      // Prefer Blob output to avoid creating an additional huge base64 string
+      // in mobile memory. Keep a data-URL fallback for older browsers.
+      if (canvas.toBlob) {
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (blob) return blob;
+      }
       return canvas.toDataURL('image/png');
     }
 
@@ -3495,12 +3580,15 @@
 
         const files = [];
         for (let i = 0; i < chunks.length; i++) {
-          const dataUrl = await generateKarigarBatchImageDataUrl(chunks[i]);
-          if (!dataUrl) continue;
-          const response = await fetch(dataUrl);
-          const blob = await response.blob();
+          const generatedImage = await generateKarigarBatchImageDataUrl(chunks[i]);
+          if (!generatedImage) continue;
+          let imageBlob = generatedImage;
+          if (typeof generatedImage === 'string') {
+            const response = await fetch(generatedImage);
+            imageBlob = await response.blob();
+          }
           files.push(new File(
-            [blob],
+            [imageBlob],
             `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.png`,
             { type: 'image/png' }
           ));
@@ -3539,7 +3627,8 @@
         alert('মাপের ছবি ডাউনলোড হয়েছে এবং WhatsApp খোলা হয়েছে। চ্যাটে ছবিগুলি Attach করে Send করুন।');
       } catch (err) {
         console.error('Karigar WhatsApp share failed:', err);
-        alert('মাপের ছবি তৈরি করা যায়নি। ছবি কমিয়ে আবার চেষ্টা করুন। বিস্তারিত: ' + (err?.message || 'অজানা সমস্যা'));
+        const detail = err && err.message ? err.message : 'অজানা সমস্যা';
+        alert('কারিগর কার্ড তৈরি বা শেয়ার করা যায়নি। মোবাইলে মেমরি সুরক্ষার জন্য ছোট রেজোলিউশনে আবার চেষ্টা করুন। আপনার অর্ডারের ডেটা অক্ষত আছে। বিস্তারিত: ' + detail);
       }
     }
 
@@ -3916,9 +4005,9 @@
           const d = enrichHomeDeliveryWithOrder(raw || {});
           const id = safe(d.id);
           const isPending = d.status === 'Pending Request' || d.status === 'Pending';
-          const badgeStyle = (d.status === 'Accepted' || d.status === 'Completed')
+          const badgeStyle = (d.status === 'Accepted' || d.status === 'Completed' || d.status === 'Returned to Shop')
             ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-            : (d.status === 'Cancelled' ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
+            : (d.status === 'Cancelled' || d.status === 'Return Pending' ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
 
           const photos = Array.isArray(d.memoPhotos) ? d.memoPhotos.filter(p => p && p.src) : [];
           const photosHtml = photos.length
@@ -3955,7 +4044,12 @@
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs font-bold">
                 <div class="flex flex-wrap items-center gap-2">
                   ${d.status !== 'Completed' && d.status !== 'Cancelled' ? `
-                    ${d.status !== 'Accepted' ? `
+                    ${d.status === 'Return Pending' ? `
+                      <div class="w-full rounded-lg border border-rose-300 bg-rose-50 p-2 text-rose-800">⚠️ মাল দোকানে ফেরত আসার অপেক্ষায়। অন্য ডেলিভারি বয়কে দেওয়া যাবে না।<br><span class="text-xs">কারণ: ${safe(d.deliveryAttemptReason || 'উল্লেখ নেই')} • ${safe(d.deliveryAttemptBy || '')}</span></div>
+                    ` : (d.status === 'Returned to Shop' ? `
+                      <div class="text-emerald-800 text-xs font-bold">📦 দোকানে ফেরত: ${safe(String(d.returnedToShopAtIso || '').replace('T',' ').slice(0,16))} • ${safe(d.returnedToShopBy || '')}</div>
+                      <button type="button" onclick="redispatchReturnedHomeDelivery('${id}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg">🔁 আবার ডেলিভারি দিন</button>
+                    ` : (d.status !== 'Accepted' ? `
                       <button type="button" onclick="acceptHomeDeliveryRequest('${id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg">✅ শুধু রিকোয়েস্ট Accept করুন</button>
                     ` : (d.dispatchStatus === 'Out for Delivery' ? `
                       <span class="text-emerald-700 font-bold">🛵 Out for Delivery • ${safe(d.deliveryBoy || '')}</span>
@@ -3965,7 +4059,7 @@
                         ${boyOptionsHtml}
                       </select>
                       <button type="button" onclick="dispatchHomeDeliveryRequest('${id}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg">🛵 ডেলিভারি বয় পাঠান</button>
-                    `)}
+                    `)))}
                     <button type="button" onclick="cancelHomeDeliveryRequest('${id}')" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg">✖ Cancel</button>
                   ` : `<span class="text-emerald-700 font-bold">${d.status === 'Completed' ? 'ডেলিভারি সম্পন্ন' : 'রিকোয়েস্ট বাতিল'}</span>`}
                 </div>
