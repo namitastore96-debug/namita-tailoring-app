@@ -94,13 +94,27 @@
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">পাসওয়ার্ড</label>
-          <input type="password" id="loginOwnerPass" placeholder="পাসওয়ার্ড লিখুন" class="w-full border rounded-lg px-3 py-2 text-sm" required />
+          <div class="flex gap-2">
+            <input type="password" id="loginOwnerPass" placeholder="পাসওয়ার্ড লিখুন" class="w-full border rounded-lg px-3 py-2 text-sm" required />
+            <button type="button" onclick="toggleOwnerPasswordVisibility()" class="shrink-0 border rounded-lg px-3 text-xs font-bold">👁️</button>
+          </div>
           <p class="text-[11px] text-slate-400 mt-1">ডিফল্ট পাসওয়ার্ড: <b id="hintDefaultPass">1234</b> (লগইন করে সেটিংস থেকে বদলাতে পারবেন)</p>
         </div>
         <button type="submit" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-2.5 rounded-xl shadow">
           🔐 লগইন করুন
         </button>
       </form>
+      <div class="text-center -mt-2"><button type="button" onclick="showAdminForgotPanel()" class="text-xs text-indigo-700 underline font-bold">পাসওয়ার্ড ভুলে গেছেন? Forgot Password</button></div>
+      <div id="admin-forgot-panel" class="hidden border rounded-xl bg-indigo-50 p-3 space-y-2">
+        <p class="text-xs font-bold text-indigo-950">Admin ফোনে OTP দিয়ে নতুন পাসওয়ার্ড সেট করুন</p>
+        <p id="admin-reset-phone-label" class="text-xs text-slate-600">OTP যাবে: সেটিংসে সংরক্ষিত Admin ফোন নম্বরে</p>
+        <div id="admin-reset-recaptcha"></div>
+        <button type="button" onclick="sendAdminResetOtp()" class="w-full bg-indigo-700 text-white rounded-lg py-2 text-xs font-bold">📩 OTP পাঠান</button>
+        <input id="admin-reset-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="৬ সংখ্যার OTP" class="w-full border rounded-lg px-3 py-2 text-sm">
+        <input id="admin-reset-newpass" type="password" autocomplete="new-password" placeholder="নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" class="w-full border rounded-lg px-3 py-2 text-sm">
+        <button type="button" onclick="confirmAdminPasswordReset()" class="w-full bg-emerald-700 text-white rounded-lg py-2 text-xs font-bold">OTP যাচাই করে পাসওয়ার্ড বদলান</button>
+        <p class="text-[10px] text-slate-500">সেটিংসে Admin ফোন নম্বর +91 সহ সংরক্ষণ এবং Firebase Phone Authentication / SMS চালু থাকতে হবে।</p>
+      </div>
       <div class="pt-3 border-t text-xs text-center space-y-1 text-slate-600">
         <p class="font-bold text-slate-700">আলাদা পোর্টাল লিংকসমূহ:</p>
         <div class="flex flex-wrap justify-center gap-2 pt-1">
@@ -590,6 +604,7 @@
               <h3 class="text-lg font-bold text-slate-800">🛍️ দোকান ডেলিভারি (বকেয়া, ডিসকাউন্ট ও মেমো OTP)</h3>
             </div>
             <p class="text-xs text-slate-500">দোকান থেকে মাল ডেলিভারি দেওয়ার সময় কাস্টমারের বকেয়া টাকা নিন, প্রয়োজনে ডিসকাউন্ট দিন এবং মেমোর OTP মিলিয়ে ডেলিভারি কমপ্লিট করুন।</p>
+            <input id="shop-delivery-search" type="search" oninput="renderShopDelivery()" placeholder="নাম, মোবাইল নম্বর বা মেমো নম্বর দিয়ে খুঁজুন..." class="w-full border rounded-lg px-3 py-2.5 text-sm">
             <div id="shop-delivery-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
           </div>
         </section>
@@ -960,6 +975,10 @@
                 <input type="text" id="cfg-owner-password" value="1234" class="w-full border rounded-lg px-3 py-2 text-sm">
               </div>
               <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Admin OTP-এর রেজিস্টার্ড ফোন নম্বর (দেশের কোডসহ)</label>
+                <input type="tel" id="cfg-admin-phone" placeholder="+919876543210" class="w-full border rounded-lg px-3 py-2 text-sm">
+              </div>
+              <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp Cloud API Access Token</label>
                 <input type="password" id="wa-access-token" placeholder="EAA..." class="w-full border rounded-lg px-3 py-2 text-sm">
               </div>
@@ -1061,7 +1080,7 @@
       if (!erpConfig.shopTerms) erpConfig.shopTerms = DEFAULT_TERMS;
       localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
       const hint = document.getElementById('hintDefaultPass');
-      if (hint) hint.innerText = erpConfig.ownerPass || '1234';
+      if (hint) hint.innerText = 'নিরাপত্তার জন্য গোপন';
       const portalInfo = document.getElementById('portal-shop-info');
       if (portalInfo) portalInfo.innerText = `${erpConfig.shopName} • ${erpConfig.shopAddress}`;
       if (document.getElementById('owner-erp-app') && !document.getElementById('owner-erp-app').classList.contains('hidden')) {
@@ -1302,7 +1321,7 @@
       const mode = getPortalMode();
       document.getElementById('login-shop-title').innerText = erpConfig.shopName;
       document.getElementById('login-shop-sub').innerText = `${erpConfig.shopAddress}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
-      document.getElementById('hintDefaultPass').innerText = erpConfig.ownerPass || '1234';
+      document.getElementById('hintDefaultPass').innerText = 'নিরাপত্তার জন্য গোপন';
 
       if (mode === 'customer' || mode === 'delivery' || mode === 'staff') {
         document.getElementById('owner-login-screen').classList.add('hidden');
@@ -1342,6 +1361,40 @@
         document.getElementById('owner-erp-app').classList.add('hidden');
         document.getElementById('external-portal-screen').classList.add('hidden');
       }
+    }
+
+    function toggleOwnerPasswordVisibility() {
+      const input = document.getElementById('loginOwnerPass');
+      if (input) input.type = input.type === 'password' ? 'text' : 'password';
+    }
+    function showAdminForgotPanel() {
+      document.getElementById('admin-forgot-panel')?.classList.toggle('hidden');
+      const label = document.getElementById('admin-reset-phone-label');
+      if (label) label.innerText = erpConfig.adminPhone ? `OTP যাবে: ${erpConfig.adminPhone}` : 'প্রথমে Settings-এ Admin ফোন নম্বর সংরক্ষণ করুন।';
+    }
+    async function sendAdminResetOtp() {
+      const phone = String(erpConfig.adminPhone || '').trim();
+      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) return alert('Settings-এ Admin ফোন নম্বর +91XXXXXXXXXX ফরম্যাটে সংরক্ষণ করুন।');
+      if (typeof window.__sendAdminResetOtp !== 'function') return alert('Firebase Phone Authentication প্রস্তুত হয়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।');
+      try { await window.__sendAdminResetOtp(phone); alert('OTP পাঠানো হয়েছে। SMS দেখে ৬ সংখ্যার OTP লিখুন।'); }
+      catch (err) { console.error(err); alert('OTP পাঠানো যায়নি: ' + (err?.message || 'Firebase Phone Auth / SMS সেটিংস পরীক্ষা করুন।')); }
+    }
+    async function confirmAdminPasswordReset() {
+      const code = document.getElementById('admin-reset-otp').value.trim();
+      const newPass = document.getElementById('admin-reset-newpass').value;
+      if (!/^\\d{6}$/.test(code)) return alert('৬ সংখ্যার সঠিক OTP লিখুন।');
+      if (newPass.length < 6) return alert('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      if (typeof window.__confirmAdminResetOtp !== 'function') return alert('OTP যাচাই ব্যবস্থা প্রস্তুত নয়।');
+      try {
+        await window.__confirmAdminResetOtp(code, newPass);
+        erpConfig.ownerPass = newPass;
+        localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
+        document.getElementById('loginOwnerPass').value = '';
+        document.getElementById('admin-reset-otp').value = '';
+        document.getElementById('admin-reset-newpass').value = '';
+        document.getElementById('admin-forgot-panel').classList.add('hidden');
+        alert('OTP যাচাই হয়েছে এবং Admin পাসওয়ার্ড পরিবর্তন হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগইন করুন।');
+      } catch (err) { console.error(err); alert('পাসওয়ার্ড পরিবর্তন হয়নি: ' + (err?.message || 'OTP ভুল/মেয়াদ শেষ অথবা Firebase Rules অনুমতি দেয়নি।')); }
     }
 
     document.getElementById('ownerLoginForm').addEventListener('submit', (e) => {
@@ -1650,33 +1703,64 @@
       activeDeliveryPortalMember = member;
       const workArea = document.getElementById('memberPermissionWorkArea');
       if (!workArea) return;
-      const assigned = homeDeliveries.filter(d =>
-        d.status === 'Accepted' &&
-        d.deliveryBoy &&
-        (d.deliveryBoy.includes(member.phone) || d.deliveryBoy.includes(member.name))
-      );
-      const count = assigned.length;
-      const cashDue = assigned.reduce((sum, d) => sum + Math.max(0, Number(d.dueAmount) || 0), 0);
-      const cards = assigned.map(d => `
+      const phoneKey = normalizePhoneKey(member.phone);
+      const nameKey = String(member.name || '').trim().toLowerCase();
+      const isMine = d => {
+        const assigned = [d.deliveryBoy, d.completedBy, d.deliveryBoyPhone, d.completedByPhone].filter(Boolean).join(' ').toLowerCase();
+        const digits = assigned.replace(/\\D/g, '');
+        return !!((phoneKey && (digits.includes(phoneKey) || digits.slice(-10) === phoneKey)) || (nameKey && assigned.includes(nameKey)));
+      };
+      const allRows = (Array.isArray(homeDeliveries) ? homeDeliveries : []).filter(isMine);
+      const pending = allRows.filter(d => ['Accepted','Dispatched','Out for Delivery'].includes(String(d.status || '')));
+      const completed = allRows.filter(d => String(d.status || '').toLowerCase() === 'completed');
+      const cashCollected = completed.reduce((sum,d) => sum + Math.max(0, Number(d.cashCollected) || 0), 0);
+      const cashDeposited = completed.reduce((sum,d) => sum + Math.max(0, Number(d.cashDepositedAmount ?? (d.settlementId ? d.cashCollected : 0)) || 0), 0);
+      const cashToDeposit = Math.max(0, cashCollected - cashDeposited);
+      const rate = Math.max(0, Number(member.deliveryRatePerPiece) || 0);
+      const earned = completed.reduce((sum,d) => sum + Math.max(1, Number(d.deliveryPieceCount ?? d.pieceCount) || 1) * Math.max(0, Number(d.deliveryRatePerPiece ?? rate) || 0), 0);
+      const payments = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]')
+        .filter(p => p.boyKey === (phoneKey || member.id) || normalizePhoneKey(p.phone) === phoneKey);
+      const totalPaid = payments.reduce((sum,p) => sum + Math.max(0, Number(p.amount) || 0), 0);
+      const wageDue = Math.max(0, earned - totalPaid);
+      const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const pendingCards = pending.map(d => `
         <div class="p-3 bg-white rounded-xl border space-y-2">
           <div class="flex flex-wrap justify-between gap-2">
-            <div><b>${d.name || '-'}</b> • ${d.phone || '-'}<p class="text-xs text-indigo-800 font-bold">মেমো #${d.memoNo || '-'} • ${d.address || ''}</p></div>
-            <span class="text-xs font-bold text-rose-700">চার্জ ₹${Number(d.charge)||0} • মোট আদায় ₹${Number(d.dueAmount)||0}</span>
+            <div><b>${esc(d.name || '-')}</b> • ${esc(d.phone || '-')}<p class="text-xs text-indigo-800 font-bold">মেমো #${esc(d.memoNo || '-')} • ${esc(d.address || '')}</p></div>
+            <span class="text-xs font-bold text-rose-700">আদায় ₹${Number(d.dueAmount)||0}</span>
           </div>
-          <p class="text-xs text-slate-700">অর্ডার বাকি: ₹${Number(d.orderDueAmount ?? d.dueAmount)||0} • ডেলিভারি চার্জ: ₹${Number(d.charge)||0} • মোট সংগ্রহ: ₹${Number(d.dueAmount)||0}</p>
+          <p class="text-xs text-slate-700">ডেলিভারি চার্জ ₹${Number(d.charge)||0} • স্ট্যাটাস: ${esc(d.status)}</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input id="boyOtp-${d.id}" class="border rounded-lg px-2 py-2 text-sm" placeholder="কাস্টমারের OTP">
-            <input id="boyCash-${d.id}" type="number" min="0" step="0.01" class="border rounded-lg px-2 py-2 text-sm" placeholder="Collected Amount ₹" value="${Number(d.dueAmount)||0}">
+            <input id="boyOtp-${esc(d.id)}" inputmode="numeric" class="border rounded-lg px-2 py-2 text-sm" placeholder="কাস্টমারের OTP">
+            <input id="boyCash-${esc(d.id)}" type="number" min="0" step="0.01" class="border rounded-lg px-2 py-2 text-sm" placeholder="Collected Amount ₹" value="${Number(d.dueAmount)||0}">
           </div>
-          <button type="button" onclick="completeDeliveryBoyDelivery('${d.id}')" class="w-full bg-emerald-600 text-white font-bold rounded-lg py-2">OTP ও টাকা যাচাই করে ডেলিভারি সফল করুন</button>
+          <button type="button" onclick="completeDeliveryBoyDelivery('${esc(d.id)}')" class="w-full bg-emerald-600 text-white font-bold rounded-lg py-2">OTP ও টাকা যাচাই করে ডেলিভারি সফল করুন</button>
         </div>`).join('');
+      const historyCards = completed.slice().sort((a,b) => String(b.deliveryCompletedAtIso || b.collectedAtIso || '').localeCompare(String(a.deliveryCompletedAtIso || a.collectedAtIso || ''))).map(d => {
+        const pieces = Math.max(1, Number(d.deliveryPieceCount ?? d.pieceCount) || 1);
+        const rowEarned = pieces * Math.max(0, Number(d.deliveryRatePerPiece ?? rate) || 0);
+        return `<div class="p-2.5 bg-white border rounded-lg flex flex-wrap justify-between gap-2 text-xs"><span>মেমো #${esc(d.memoNo || '-')} • ${esc(d.name || '-')} • ${pieces} পিস • ${esc(String(d.deliveryCompletedAtIso || d.collectedAtIso || '').slice(0,10))}</span><b>আদায় ₹${Number(d.cashCollected)||0} • পারিশ্রমিক ₹${rowEarned.toFixed(2)}</b></div>`;
+      }).join('');
       workArea.innerHTML = `
-        <div class="grid grid-cols-2 gap-2">
-          <div class="bg-indigo-50 border rounded-xl p-3"><p class="text-xs">আপনার কাছে অর্ডার</p><b class="text-xl">${count}</b></div>
-          <div class="bg-amber-50 border rounded-xl p-3"><p class="text-xs">জমা দেওয়ার সম্ভাব্য ক্যাশ</p><b class="text-xl">₹${cashDue}</b></div>
+        <div class="grid grid-cols-2 lg:grid-cols-3 gap-2">
+          <div class="bg-indigo-50 border rounded-xl p-3"><p class="text-xs">ডেলিভারি বাকি</p><b class="text-xl">${pending.length}টি</b></div>
+          <div class="bg-amber-50 border rounded-xl p-3"><p class="text-xs">মালিককে জমা বাকি</p><b class="text-xl">₹${cashToDeposit.toFixed(2)}</b></div>
+          <div class="bg-emerald-50 border rounded-xl p-3"><p class="text-xs">মোট ডেলিভারি সম্পন্ন</p><b class="text-xl">${completed.length}টি</b></div>
+          <div class="bg-sky-50 border rounded-xl p-3"><p class="text-xs">মোট আদায়</p><b class="text-xl">₹${cashCollected.toFixed(2)}</b></div>
+          <div class="bg-purple-50 border rounded-xl p-3"><p class="text-xs">মোট পারিশ্রমিক (আগে+এখন)</p><b class="text-xl">₹${earned.toFixed(2)}</b></div>
+          <div class="bg-rose-50 border rounded-xl p-3"><p class="text-xs">আগে পেয়েছেন / এখন পাওনা</p><b class="text-lg">₹${totalPaid.toFixed(2)} / ₹${wageDue.toFixed(2)}</b></div>
         </div>
-        <h4 class="font-bold">আপনার নির্ধারিত হোম ডেলিভারি</h4>
-        ${cards || '<p class="text-slate-500">আপনার নামে কোনো পেন্ডিং ডেলিভারি নেই।</p>'}`;
+        <div class="rounded-xl bg-white border p-3 space-y-2">
+          <h4 class="font-bold">📦 আপনার নির্ধারিত বাকি ডেলিভারি (${pending.length})</h4>
+          ${pendingCards || '<p class="text-slate-500 text-sm">আপনার নামে কোনো পেন্ডিং ডেলিভারি নেই।</p>'}
+        </div>
+        <div class="rounded-xl bg-slate-50 border p-3 space-y-2">
+          <h4 class="font-bold">📚 সম্পন্ন ডেলিভারি ও পারিশ্রমিক হিস্ট্রি (${completed.length})</h4>
+          ${historyCards || '<p class="text-slate-500 text-sm">এখনও কোনো ডেলিভারি সম্পন্ন হয়নি।</p>'}
+          <div class="border-t pt-2 text-xs">মোট সংগ্রহ ₹${cashCollected.toFixed(2)} − দোকানে জমা ₹${cashDeposited.toFixed(2)} = জমা বাকি ₹${cashToDeposit.toFixed(2)}</div>
+          <div class="text-xs">মোট পারিশ্রমিক ₹${earned.toFixed(2)} − আগে পাওয়া ₹${totalPaid.toFixed(2)} = এখন পাওনা ₹${wageDue.toFixed(2)}</div>
+          ${payments.length ? `<div class="border-t pt-2 text-xs"><b>পেমেন্টের তারিখভিত্তিক হিস্ট্রি:</b>${payments.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(p=>`<div class="flex justify-between gap-2 py-1"><span>${esc(String(p.date || '').slice(0,10))}</span><b>₹${Number(p.amount||0).toFixed(2)}</b></div>`).join('')}</div>` : ''}
+        </div>`;
     }
 
     window.completeDeliveryBoyDelivery = async function(id) {
@@ -3330,36 +3414,44 @@
       const first = batchItems[0] || item;
       const autoPhone = findMatchingKarigarPhone(first.tailor || item.tailor);
       const karigarPhone = autoPhone || prompt('কারিগরের WhatsApp নম্বর দিন:', '');
-      const imgDataUrl = await generateKarigarBatchImageDataUrl(batchItems);
-      const fileName = batchItems.length > 1
-        ? `Karigar-Card-${first.name}-All-${batchItems.length}-Items.png`
-        : `Karigar-Card-${first.name}-${first.garment || 'Design'}.png`;
-      triggerDownloadDataUrl(imgDataUrl, fileName);
-
+      if (karigarPhone === null) return;
       const itemBlocks = batchItems.map((it, idx) => {
         const allPhotos = collectAllItemPhotos(it);
-        const photoSummary = allPhotos.length
-          ? `ছবি যুক্ত: ${allPhotos.map(p => p.label).join(', ')}`
-          : 'ছবি: নেই';
-        return `*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\n` +
-          `কারিগর: ${it.tailor || '-'}\n` +
-          `মাপ: ${String(it.measText || '-').replace(/\n+/g, ' | ')}\n` +
-          `${it.extraNotes ? `নোট: ${it.extraNotes}\n` : ''}` +
-          `${photoSummary}`;
-      }).join('\n----------------------\n');
-
-      const text = `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} — কারিগর কার্ড ভিউ*\n` +
-        `${first.memoNo ? `মেমো নং: *#${first.memoNo}*\n` : ''}` +
-        `কাস্টমার: *${first.name}* (${first.phone || '-'})\n` +
-        `${first.address ? `ঠিকানা: ${first.address}\n` : ''}` +
-        `মোট পোশাক: *${batchItems.length}টি*\n` +
-        `======================\n` +
-        `${itemBlocks}\n` +
-        `======================\n` +
-        `(সব পোশাকের মাপ, স্যাম্পল ও ক্যাটালগ ছবি সহ একক কার্ড ভিউ ইমেজ ডাউনলোড হয়েছে — WhatsApp-এ ইমেজটি সংযুক্ত করে পাঠান)`;
-
-      if (typeof window.__openWhatsAppDirect === 'function') {
-        window.__openWhatsAppDirect(karigarPhone || '', text);
+        return `*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\\n` +
+          `কারিগর: ${it.tailor || '-'}\\nমাপ: ${String(it.measText || '-').replace(/\\n+/g, ' | ')}\\n` +
+          `${it.extraNotes ? `নোট: ${it.extraNotes}\\n` : ''}ছবি যুক্ত: ${allPhotos.length}`;
+      }).join('\\n----------------------\\n');
+      const text = `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} — কারিগর কার্ড ভিউ*\\n` +
+        `${first.memoNo ? `মেমো নং: *#${first.memoNo}*\\n` : ''}` +
+        `কাস্টমার: *${first.name}* (${first.phone || '-'})\\n` +
+        `${first.address ? `ঠিকানা: ${first.address}\\n` : ''}মোট পোশাক: *${batchItems.length}টি*\\n` +
+        `======================\\n${itemBlocks}\\n======================\\nমাপ ও ছবি কার্ড সংযুক্ত।`;
+      try {
+        const chunks = [];
+        for (let i = 0; i < batchItems.length; i += 3) chunks.push(batchItems.slice(i, i + 3));
+        const files = [];
+        for (let i = 0; i < chunks.length; i++) {
+          const dataUrl = await generateKarigarBatchImageDataUrl(chunks[i]);
+          if (!dataUrl) continue;
+          const blob = await (await fetch(dataUrl)).blob();
+          files.push(new File([blob], `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.png`, { type: 'image/png' }));
+        }
+        if (!files.length) throw new Error('ছবি তৈরি করা যায়নি।');
+        if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
+          await navigator.share({ title: `মাপ ও ছবি — মেমো ${first.memoNo || ''}`, text, files });
+          return;
+        }
+        files.forEach(file => {
+          const url = URL.createObjectURL(file);
+          const a = document.createElement('a');
+          a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+        });
+        if (typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(karigarPhone || '', text + '\\nছবিগুলি ডাউনলোড হয়েছে—WhatsApp-এ এই চ্যাটে সংযুক্ত করুন।');
+        alert('ছবিগুলি ডাউনলোড হয়েছে। WhatsApp খুললে চ্যাটে ছবিগুলি Attach করে Send করুন।');
+      } catch (err) {
+        console.error('Karigar WhatsApp share failed:', err);
+        alert('মোবাইলে ছবি তৈরি/শেয়ার করা যায়নি। ছবি কমিয়ে আবার চেষ্টা করুন। বিস্তারিত: ' + (err?.message || 'অজানা সমস্যা'));
       }
     }
 
@@ -3973,6 +4065,9 @@
       document.getElementById('cfg-home-delivery-charge').value = erpConfig.homeDeliveryCharge ?? 50;
       document.getElementById('cfg-shop-terms').value = erpConfig.shopTerms || DEFAULT_TERMS;
       document.getElementById('cfg-owner-password').value = erpConfig.ownerPass || '1234';
+      document.getElementById('cfg-admin-phone').value = erpConfig.adminPhone || '';
+      const resetPhoneLabel = document.getElementById('admin-reset-phone-label');
+      if (resetPhoneLabel) resetPhoneLabel.innerText = erpConfig.adminPhone ? `OTP যাবে: ${erpConfig.adminPhone}` : 'প্রথমে Settings-এ Admin ফোন নম্বর সংরক্ষণ করুন।';
       document.getElementById('wa-access-token').value = erpConfig.waToken || '';
       document.getElementById('wa-phone-number-id').value = erpConfig.waPhoneId || '';
     }
@@ -3985,6 +4080,7 @@
         homeDeliveryCharge: Number(document.getElementById('cfg-home-delivery-charge').value) || 0,
         shopTerms: document.getElementById('cfg-shop-terms').value.trim() || DEFAULT_TERMS,
         ownerPass: document.getElementById('cfg-owner-password').value.trim() || '1234',
+        adminPhone: document.getElementById('cfg-admin-phone').value.trim(),
         waToken: document.getElementById('wa-access-token').value.trim(),
         waPhoneId: document.getElementById('wa-phone-number-id').value.trim()
       };
@@ -4025,6 +4121,7 @@
   <!-- Firebase Firestore Backend -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, RecaptchaVerifier, signInWithPhoneNumber } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
       getFirestore, collection, onSnapshot,
       doc, setDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, runTransaction
@@ -4041,6 +4138,23 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+    const auth = getAuth(app);
+    let adminResetConfirmation = null;
+    let adminResetRecaptcha = null;
+    window.__sendAdminResetOtp = async function(phone) {
+      if (adminResetRecaptcha) { try { adminResetRecaptcha.clear(); } catch (_) {} }
+      adminResetRecaptcha = new RecaptchaVerifier(auth, 'admin-reset-recaptcha', { size: 'invisible' });
+      adminResetConfirmation = await signInWithPhoneNumber(auth, phone, adminResetRecaptcha);
+      return true;
+    };
+    window.__confirmAdminResetOtp = async function(code, newPassword) {
+      if (!adminResetConfirmation) throw new Error('আগে OTP পাঠান।');
+      await adminResetConfirmation.confirm(code);
+      await setDoc(doc(db, 'erp_settings', 'main'), { ownerPass: newPassword, updatedAtIso: new Date().toISOString() }, { merge: true });
+      adminResetConfirmation = null;
+      if (adminResetRecaptcha) { try { adminResetRecaptcha.clear(); } catch (_) {} adminResetRecaptcha = null; }
+      return true;
+    };
     const ordersCol = collection(db, "erp_orders");
     const membersCol = collection(db, "erp_members");
     const customerDirectoryCol = collection(db, "erp_customer_directory");
@@ -4240,7 +4354,7 @@
         if (delivery.deliveryBoy && !(delivery.deliveryBoy.includes(member.phone) || delivery.deliveryBoy.includes(member.name))) {
           throw new Error('এই ডেলিভারি আপনার নামে নির্ধারিত নয়');
         }
-        if (delivery.status !== 'Accepted') throw new Error('ডেলিভারি Accepted অবস্থায় নেই');
+        if (!['Accepted','Dispatched','Out for Delivery'].includes(String(delivery.status || ''))) throw new Error('ডেলিভারি এখন সম্পন্ন করার উপযুক্ত অবস্থায় নেই');
         const orderRef = delivery.orderId ? doc(db, 'erp_orders', delivery.orderId) : null;
         let remainingDue = Math.max(0, Number(delivery.dueAmount) || 0);
         let customerName = delivery.name || '';
@@ -4970,12 +5084,17 @@
     window.renderShopDelivery = function() {
       const box = document.getElementById("shop-delivery-list");
       if (!box) return;
-      if (!savedOrders.length) {
-        box.innerHTML = `<p class="text-slate-400 col-span-full text-center py-6">ডেলিভারির জন্য কোনো অর্ডার নেই।</p>`;
+      const query = (document.getElementById('shop-delivery-search')?.value || '').trim().toLowerCase();
+      const rows = savedOrders.filter(o => !query ||
+        String(o.memoNo || '').toLowerCase().includes(query) ||
+        String(o.custName || '').toLowerCase().includes(query) ||
+        String(o.custPhone || '').toLowerCase().includes(query) ||
+        String(o.phone || '').toLowerCase().includes(query));
+      if (!rows.length) {
+        box.innerHTML = `<p class="text-slate-400 col-span-full text-center py-6">${query ? 'এই নাম, ফোন বা মেমো নম্বরে কোনো অর্ডার পাওয়া যায়নি।' : 'ডেলিভারির জন্য কোনো অর্ডার নেই।'}</p>`;
         return;
       }
-
-      box.innerHTML = savedOrders.map(o => `
+      box.innerHTML = rows.map(o => `
         <div class="border rounded-xl p-4 bg-slate-50 space-y-3">
           <div class="flex justify-between items-start">
             <div>
