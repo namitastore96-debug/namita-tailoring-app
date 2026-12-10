@@ -2561,88 +2561,106 @@
       return all;
     }
 
+    function getKarigarMeasurementLines(item) {
+      const labels = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+      const cats = item.measurementCategories && typeof item.measurementCategories === 'object' ? item.measurementCategories : {};
+      const lines = Object.entries(cats).map(([cat, values]) => {
+        const entries = Object.entries(values || {}).filter(([,v]) => v !== undefined && v !== null && String(v).trim() !== '');
+        return entries.length ? `${labels[cat] || cat}: ${entries.map(([k,v]) => `${k}: ${v}`).join('  •  ')}` : '';
+      }).filter(Boolean);
+      if (lines.length) return lines;
+      const legacy = String(item.measText || '').trim();
+      return legacy && legacy !== 'মাপ উল্লেখ করা হয়নি' ? legacy.split(/\n+/).filter(Boolean) : ['মাপ উল্লেখ করা হয়নি'];
+    }
+
+    function getKarigarMeasurementTitle(item) {
+      const cats = item.measurementCategories && typeof item.measurementCategories === 'object' ? item.measurementCategories : {};
+      const names = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+      const active = Object.keys(cats).filter(key => cats[key] && Object.keys(cats[key]).length).map(key => names[key] || key);
+      if (!active.length) return 'বডি মাপ';
+      return active.join(' / ');
+    }
+
     async function generateKarigarBatchImageDataUrl(itemsList) {
       const items = Array.isArray(itemsList) && itemsList.length ? itemsList : [];
       if (!items.length) return '';
       const first = items[0];
+      // High-resolution card: 2400px wide output, retaining original photo pixels.
+      const logicalWidth = 1200;
+      const rowHeight = 520;
+      const scale = 2;
       const canvas = document.createElement('canvas');
-      canvas.width = 840;
-      const rowHeight = 255;
-      canvas.height = 195 + items.length * rowHeight;
-      const ctx = canvas.getContext('2d');
+      canvas.width = logicalWidth * scale;
+      canvas.height = (190 + items.length * rowHeight) * scale;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.scale(scale, scale);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
-      ctx.fillStyle = '#1e1b4b';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.roundRect(20, 20, canvas.width - 40, canvas.height - 40, 22);
-      ctx.fill();
-
-      ctx.fillStyle = '#4338ca';
-      ctx.beginPath();
-      ctx.roundRect(36, 36, canvas.width - 72, 76, 14);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 22px "Hind Siliguri", sans-serif';
+      ctx.fillStyle = '#1e1b4b'; ctx.fillRect(0, 0, logicalWidth, canvas.height / scale);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(20, 20, logicalWidth - 40, canvas.height / scale - 40, 22); ctx.fill();
+      ctx.fillStyle = '#4338ca'; ctx.beginPath(); ctx.roundRect(36, 36, logicalWidth - 72, 76, 14); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px "Hind Siliguri", sans-serif';
       const batchBadge = items.length > 1 ? ` • মোট ${items.length}টি পোশাক একসাথে` : '';
       ctx.fillText(`কারিগর কার্ড ভিউ ${first.memoNo ? '(মেমো #' + first.memoNo + ')' : ''}${batchBadge}`, 52, 70);
-      ctx.font = '600 14px "Hind Siliguri", sans-serif';
-      ctx.fillStyle = '#e0e7ff';
+      ctx.font = '600 14px "Hind Siliguri", sans-serif'; ctx.fillStyle = '#e0e7ff';
       ctx.fillText(`কাস্টমার: ${first.name || '-'} (${first.phone || '-'}) | কারিগর: ${first.tailor || '-'}`, 52, 98);
 
       let y = 128;
       for (let idx = 0; idx < items.length; idx++) {
         const it = items[idx];
-        ctx.fillStyle = idx % 2 === 0 ? '#f8fafc' : '#eef2ff';
-        ctx.strokeStyle = '#c7d2fe';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(36, y, canvas.width - 72, rowHeight - 16, 16);
-        ctx.fill();
-        ctx.stroke();
+        ctx.fillStyle = idx % 2 === 0 ? '#f8fafc' : '#eef2ff'; ctx.strokeStyle = '#c7d2fe'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(36, y, logicalWidth - 72, rowHeight - 14, 16); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#312e81'; ctx.font = 'bold 20px "Hind Siliguri", sans-serif';
+        ctx.fillText(`${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' • ডিজাইন: ' + it.designNo : ''}`, 52, y + 30);
 
-        ctx.fillStyle = '#312e81';
-        ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
-        const itemTitle = `${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' • ডিজাইন: ' + it.designNo : ''}`;
-        ctx.fillText(itemTitle, 52, y + 30);
-
-        const allPhotos = collectAllItemPhotos(it).slice(0, 5);
-        if (allPhotos.length) {
-          let px = 52;
-          for (let pIdx = 0; pIdx < allPhotos.length; pIdx++) {
-            const imgEl = await loadImageElement(allPhotos[pIdx].src);
-            if (imgEl) {
-              ctx.drawImage(imgEl, px, y + 44, 108, 108);
-              ctx.fillStyle = '#1e1b4b';
-              ctx.font = 'bold 11px "Hind Siliguri", sans-serif';
-              ctx.fillText(allPhotos[pIdx].label, px, y + 166);
-              px += 120;
+        const photos = collectAllItemPhotos(it).slice(0, 3);
+        const photoSlots = [52, 286, 520];
+        if (photos.length) {
+          for (let pIdx = 0; pIdx < photos.length; pIdx++) {
+            const imgEl = await loadImageElement(photos[pIdx].src);
+            const px = photoSlots[pIdx];
+            if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+              // Larger catalog/sample previews; fit without cropping or stretching.
+              const maxW = 214, maxH = 232;
+              const ratio = Math.min(maxW / imgEl.naturalWidth, maxH / imgEl.naturalHeight, 1);
+              const w = imgEl.naturalWidth * ratio, h = imgEl.naturalHeight * ratio;
+              ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+              ctx.beginPath(); ctx.roundRect(px - 5, y + 48 - 5, maxW + 10, maxH + 10, 8); ctx.fill(); ctx.stroke();
+              ctx.drawImage(imgEl, px + (maxW - w) / 2, y + 48 + (maxH - h) / 2, w, h);
+              ctx.fillStyle = '#1e1b4b'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
+              ctx.fillText(photos[pIdx].label, px, y + 302);
             }
           }
         } else {
-          ctx.fillStyle = '#e2e8f0';
-          ctx.fillRect(52, y + 44, 108, 108);
-          ctx.fillStyle = '#475569';
-          ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
-          ctx.fillText('ছবি নেই', 82, y + 102);
+          ctx.fillStyle = '#e2e8f0'; ctx.fillRect(52, y + 48, 214, 232);
+          ctx.fillStyle = '#475569'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif'; ctx.fillText('ছবি নেই', 125, y + 170);
         }
 
-        const measClean = String(it.measText || '-').replace(/\n+/g, ' | ');
-        const notesPart = it.extraNotes ? ` • নোট: ${it.extraNotes}` : '';
-        ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 14px "Hind Siliguri", sans-serif';
-        wrapCanvasText(ctx, `মাপ ও বিবরণ: ${measClean}${notesPart}`, 52, y + 190, canvas.width - 108, 19);
+        // Measurement box is slightly shorter; description box gets more writing space.
+        const panelX = 760, panelW = 390;
+        ctx.fillStyle = '#eef2ff'; ctx.strokeStyle = '#818cf8'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(panelX, y + 46, panelW, 205, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#312e81'; ctx.font = 'bold 25px "Hind Siliguri", sans-serif';
+        ctx.fillText(getKarigarMeasurementTitle(it), panelX + 14, y + 80);
+        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
+        let my = y + 108;
+        for (const line of getKarigarMeasurementLines(it)) {
+          my = wrapCanvasText(ctx, line, panelX + 14, my, panelW - 28, 19);
+          if (my > y + 238) break;
+        }
 
+        ctx.fillStyle = '#fff7ed'; ctx.strokeStyle = '#fdba74';
+        ctx.beginPath(); ctx.roundRect(panelX, y + 264, panelW, 180, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#9a3412'; ctx.font = 'bold 17px "Hind Siliguri", sans-serif'; ctx.fillText('📝 বিবরণ / বিশেষ নির্দেশনা', panelX + 14, y + 294);
+        ctx.fillStyle = '#1f2937'; ctx.font = '14px "Hind Siliguri", sans-serif';
+        wrapCanvasText(ctx, it.extraNotes || it.description || 'বিশেষ কোনো বিবরণ নেই', panelX + 14, y + 324, panelW - 28, 21);
         y += rowHeight;
       }
 
-      ctx.fillStyle = '#334155';
-      ctx.font = '13px "Hind Siliguri", sans-serif';
+      ctx.fillStyle = '#334155'; ctx.font = '13px "Hind Siliguri", sans-serif';
       const shopFooter = `${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} • ${erpConfig.shopAddress || ''}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
-      ctx.fillText(shopFooter, 40, canvas.height - 34);
-
+      ctx.fillText(shopFooter, 40, canvas.height / scale - 34);
       return canvas.toDataURL('image/png');
     }
 
@@ -3459,8 +3477,8 @@
       const itemBlocks = batchItems.map((it, idx) => {
         const allPhotos = collectAllItemPhotos(it);
         return `*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\n` +
-          `কারিগর: ${it.tailor || '-'}\nমাপ: ${String(it.measText || '-').replace(/\n+/g, ' | ')}\n` +
-          `${it.extraNotes ? `নোট: ${it.extraNotes}\n` : ''}ছবি যুক্ত: ${allPhotos.length}`;
+          `কারিগর: ${it.tailor || '-'}\n*📏 মাপ:*\n${getKarigarMeasurementLines(it).map(line => '• ' + line).join('\n')}\n` +
+          `*📝 বিবরণ / বিশেষ নির্দেশনা:* ${it.extraNotes || it.description || 'নেই'}\nছবি যুক্ত: ${allPhotos.length}`;
       }).join('\n----------------------\n');
 
       const text = `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} — কারিগর কার্ড ভিউ*\n` +
@@ -3570,11 +3588,17 @@
               <p class="text-xs font-bold text-amber-800">কাস্টমারের আসল স্যাম্পল ছবি</p>
               ${sample ? `<img src="${sample}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - স্যাম্পল')" class="w-28 h-28 object-cover rounded-lg border cursor-zoom-in">` : '<p class="text-xs text-slate-400">স্যাম্পল ছবি দেওয়া হয়নি</p>'}
               <p class="text-xs font-bold text-slate-700">এই পোশাকের নিজস্ব মাপ</p>
-              ${categoryBlocks || `<p class="text-sm text-indigo-950 whitespace-pre-wrap">${safeText(item.measText || 'মাপ উল্লেখ করা হয়নি')}</p>`}
-              ${item.designNo ? `<p class="text-xs">ডিজাইন নম্বর: <b>${item.designNo}</b></p>` : ''}
-              ${item.extraNotes ? `<p class="text-xs">নোট: ${item.extraNotes}</p>` : ''}
+              <div class="rounded-lg border-2 border-indigo-200 bg-indigo-50 p-3 space-y-2">
+                <p class="text-xl font-extrabold text-indigo-950">📏 ${safeText(getKarigarMeasurementTitle(item))}</p>
+                ${categoryBlocks || `<p class="text-sm text-slate-800 whitespace-pre-wrap">${safeText(item.measText || 'মাপ উল্লেখ করা হয়নি')}</p>`}
+              </div>
+              <div class="rounded-lg border-2 border-orange-200 bg-orange-50 p-3 space-y-1">
+                <p class="text-sm font-extrabold text-orange-900">📝 বিবরণ / বিশেষ নির্দেশনা</p>
+                <p class="text-sm text-slate-800 whitespace-pre-wrap">${safeText(item.extraNotes || 'বিশেষ কোনো বিবরণ নেই')}</p>
+              </div>
+              ${item.designNo ? `<p class="text-xs">ডিজাইন নম্বর: <b>${safeText(item.designNo)}</b></p>` : ''}
             </div>
-            ${catalogs.length ? `<div class="rounded-lg border bg-purple-50 p-3"><p class="text-xs font-bold text-purple-800 mb-2">অ্যাডমিন/কারিগর ক্যাটালগ রেফারেন্স (মেমোতে নয়)</p><div class="flex flex-wrap gap-2">${catalogs.map((p,idx)=>`<img src="${p}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - ক্যাটালগ ${idx+1}')" class="w-16 h-16 object-cover rounded border cursor-zoom-in">`).join('')}</div></div>` : ''}
+            ${catalogs.length ? `<div class="rounded-lg border bg-purple-50 p-3"><p class="text-xs font-bold text-purple-800 mb-2">অ্যাডমিন/কারিগর ক্যাটালগ রেফারেন্স (মেমোতে নয়)</p><div class="flex flex-wrap gap-2">${catalogs.map((p,idx)=>`<img src="${p}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - ক্যাটালগ ${idx+1}')" class="w-28 h-28 object-contain bg-white rounded-lg border-2 border-purple-200 cursor-zoom-in">`).join('')}</div></div>` : ''}
             <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t text-xs font-bold">
               <button type="button" onclick="shareMeasurementToKarigarWhatsApp('${item.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg">${getRelatedKarigarItems(item).length > 1 ? `📦 সব (${getRelatedKarigarItems(item).length}টি) কার্ড + WhatsApp` : '🖼️ কারিগরকে ইমেজ + WhatsApp'}</button>
               <div class="flex gap-2">
@@ -3842,13 +3866,20 @@
           allMembers.filter(m => m && m.role === 'ডেলিভারি বয়' && m.active !== false)
             .forEach(m => uniqueBoys.set(normalizePhoneKey(m.phone) || m.id, m));
           trackingBox.innerHTML = Array.from(uniqueBoys.values()).map(b => {
-            const assigned = homeDeliveries.filter(d => d.status === 'Accepted' && d.deliveryBoy &&
-              (String(d.deliveryBoy).includes(String(b.phone || '')) || String(d.deliveryBoy).includes(String(b.name || ''))));
-            const completed = homeDeliveries.filter(d => d.status === 'Completed' && d.deliveryBoy &&
-              (String(d.deliveryBoy).includes(String(b.phone || '')) || String(d.deliveryBoy).includes(String(b.name || ''))));
+            const matchesBoy = d => {
+              const assignedText = [d.deliveryBoy, d.completedBy, d.deliveryBoyPhone, d.completedByPhone].filter(Boolean).join(' ').toLowerCase();
+              const digits = assignedText.replace(/\D/g, '');
+              const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+              const name = String(b.name || '').trim().toLowerCase();
+              return !!((phone && (digits.includes(phone) || digits.slice(-10) === phone)) || (name && assignedText.includes(name)));
+            };
+            const boyRows = homeDeliveries.filter(d => d && matchesBoy(d) && !['cancelled','canceled','রিকোয়েস্ট বাতিল'].includes(String(d.status || '').toLowerCase()));
+            const assignedTotal = boyRows.length;
+            const assigned = boyRows.filter(d => !['Completed','completed'].includes(String(d.status || '')));
+            const completed = boyRows.filter(d => ['Completed','completed'].includes(String(d.status || '')));
             const cash = completed.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
             const pendingCash = assigned.reduce((sum, d) => sum + (Number(d.totalDueAmount ?? d.dueAmount) || 0), 0);
-            return `<div class="p-3 rounded-xl border bg-indigo-50"><b>${safe(b.name)}</b><p class="text-xs text-slate-600">${safe(b.phone)}</p><p class="text-sm mt-1">চলমান অর্ডার: <b>${assigned.length}</b> • সম্পন্ন: <b>${completed.length}</b></p><p class="text-sm">জমা নেওয়া ক্যাশ: <b>₹${cash}</b></p><p class="text-sm text-rose-700">এখনও সংগ্রহযোগ্য: <b>₹${pendingCash}</b></p></div>`;
+            return `<div class="p-3 rounded-xl border bg-indigo-50"><b>${safe(b.name)}</b><p class="text-xs text-slate-600">${safe(b.phone)}</p><p class="text-sm mt-1">মোট বরাদ্দ ডেলিভারি: <b class="text-indigo-800">${assignedTotal}টি</b></p><p class="text-sm">চলমান অর্ডার: <b>${assigned.length}</b> • সম্পন্ন: <b>${completed.length}</b></p><p class="text-sm">জমা নেওয়া ক্যাশ: <b>₹${cash}</b></p><p class="text-sm text-rose-700">এখনও সংগ্রহযোগ্য: <b>₹${pendingCash}</b></p></div>`;
           }).join('') || '<p class="text-xs text-slate-500">ডেলিভারি বয় অ্যাকাউন্ট তৈরি করলে ট্র্যাকিং এখানে দেখা যাবে।</p>';
         } catch (err) {
           console.error('Delivery boy tracking render failed:', err);
@@ -4545,6 +4576,10 @@
         const digits = assigned.replace(/\D/g, '');
         return !!((boyPhone && (digits.includes(boyPhone) || digits.slice(-10) === boyPhone)) || (boyName && assigned.includes(boyName)));
       };
+      // Lifetime assigned count includes every non-cancelled request assigned to this boy,
+      // whether still in progress or already completed. It is independent of wage date filters.
+      const assignedTotal = homeDeliveries.filter(d => d && matchesBoy(d) &&
+        !['cancelled','canceled','রিকোয়েস্ট বাতিল'].includes(String(d.status || '').trim().toLowerCase())).length;
       const rows = homeDeliveries.filter(d => {
         if (String(d.status || '').trim().toLowerCase() !== 'completed' || !matchesBoy(d)) return false;
         const day = dateValueForWage(d);
@@ -4565,7 +4600,8 @@
       const periodLabel = from || to ? `${from || 'শুরু থেকে'} — ${to || 'আজ পর্যন্ত'}` : 'সব সময়';
       const el = document.getElementById(`db-summary-${i}`);
       if (el) el.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">সম্পন্ন ডেলিভারি</span><b class="text-lg">${count}টি</b></div>
+        <div class="bg-white rounded-lg p-2 border border-indigo-200"><span class="block text-xs text-indigo-700">মোট বরাদ্দ ডেলিভারি</span><b class="text-xl text-indigo-900">${assignedTotal}টি</b><span class="block text-[10px] text-slate-500">এই বয়ের নামে মোট পাওয়া অর্ডার</span></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">নির্বাচিত সময়ে সম্পন্ন ডেলিভারি</span><b class="text-lg">${count}টি</b></div>
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">মোট পোশাকের পিস</span><b class="text-lg">${pieces} পিস</b></div>
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">প্রতি পিসের রেট</span><b class="text-lg">₹${rate.toFixed(2)}</b></div>
         <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">মোট পারিশ্রমিক</span><b class="text-lg">₹${total.toFixed(2)}</b></div>
