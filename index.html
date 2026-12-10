@@ -3514,6 +3514,19 @@
     // directly inside the user's click gesture (before any await).
     window.__karigarShareCache = window.__karigarShareCache || {};
 
+    function isKarigarMobileDevice() {
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        (navigator.userAgentData && navigator.userAgentData.mobile === true);
+    }
+    function downloadKarigarCardFiles(files) {
+      files.forEach((file, index) => {
+        const url = URL.createObjectURL(file); const a = document.createElement('a');
+        a.href = url; a.download = file.name || `Karigar-Card-${index + 1}.png`;
+        a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      });
+    }
+
     async function shareMeasurementToKarigarWhatsApp(id) {
       const item = photoMeasurements.find(x => x.id === id);
       if (!item) return;
@@ -3521,6 +3534,13 @@
       const cached = window.__karigarShareCache[id];
       if (cached && cached.files && cached.files.length) {
         try {
+          if (isKarigarMobileDevice()) {
+            downloadKarigarCardFiles(cached.files);
+            if (typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(cached.phone || '', cached.text + '\nমাপের কার্ড ছবি ডাউনলোড হয়েছে। WhatsApp-এ Attach করে পাঠান।');
+            delete window.__karigarShareCache[id];
+            alert('মাপের কার্ডের ছবি মোবাইলে ডাউনলোড হয়েছে। WhatsApp-এ Attach > Gallery/Files থেকে ছবিগুলি পাঠিয়ে দিন।');
+            return;
+          }
           if (navigator.share && navigator.canShare && navigator.canShare({ files: cached.files })) {
             // IMPORTANT: invoke share immediately, before awaiting anything.
             const sharePromise = navigator.share({
@@ -3605,6 +3625,13 @@
           phone: karigarPhone || ''
         };
 
+        if (isKarigarMobileDevice()) {
+          downloadKarigarCardFiles(files);
+          if (typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(karigarPhone || '', text + '\nমাপের কার্ড ছবি ডাউনলোড হয়েছে। WhatsApp-এ Attach করে পাঠান।');
+          delete window.__karigarShareCache[id];
+          alert('মাপের কার্ডের ছবি মোবাইলে ডাউনলোড হয়েছে। WhatsApp-এ Attach > Gallery/Files থেকে ছবিগুলি পাঠিয়ে দিন।');
+          return;
+        }
         if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
           alert('মাপ ও ছবির কারিগর কার্ড তৈরি হয়েছে। এখন একই “কারিগরকে ইমেজ + WhatsApp” বোতামটি আর একবার চাপুন—তাহলেই ছবি-সহ শেয়ার মেনু খুলবে।');
           return;
@@ -3779,6 +3806,7 @@
         `প্রিয় ${delivery.name || 'কাস্টমার'}, আপনার অর্ডারটি *Out for Delivery*।\\n` +
         `মেমো/অর্ডার আইডি: *#${delivery.memoNo || delivery.orderId || '-'}*\\n` +
         `ডেলিভারি বয়: *${delivery.deliveryBoy || '-'}*\\n` +
+        `${delivery.memoOtp ? `ডেলিভারি OTP: *${delivery.memoOtp}*\\n` : ''}` +
         `ঠিকানা: ${delivery.address || '-'}\\n` +
         `পণ্যের বকেয়া: ₹${Number(delivery.orderDueAmount) || 0}\\n` +
         `ডেলিভারি চার্জ: ₹${Number(delivery.charge) || 0}\\n` +
