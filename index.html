@@ -3407,51 +3407,121 @@
       return related.length ? related : [baseItem];
     }
 
+    // Cached files allow the second tap to invoke the native share sheet
+    // directly inside the user's click gesture (before any await).
+    window.__karigarShareCache = window.__karigarShareCache || {};
+
     async function shareMeasurementToKarigarWhatsApp(id) {
       const item = photoMeasurements.find(x => x.id === id);
       if (!item) return;
+
+      const cached = window.__karigarShareCache[id];
+      if (cached && cached.files && cached.files.length) {
+        try {
+          if (navigator.share && navigator.canShare && navigator.canShare({ files: cached.files })) {
+            // IMPORTANT: invoke share immediately, before awaiting anything.
+            const sharePromise = navigator.share({
+              title: cached.title,
+              text: cached.text,
+              files: cached.files
+            });
+            await sharePromise;
+            delete window.__karigarShareCache[id];
+            return;
+          }
+          cached.files.forEach(file => {
+            const url = URL.createObjectURL(file);
+            const a = document.createElement('a');
+            a.href = url; a.download = file.name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 30000);
+          });
+          if (typeof window.__openWhatsAppDirect === 'function') {
+            window.__openWhatsAppDirect(cached.phone || '', cached.text + '\nছবিগুলি ডাউনলোড হয়েছে—এই WhatsApp চ্যাটে Attach করে Send করুন।');
+          }
+          delete window.__karigarShareCache[id];
+          alert('ছবিগুলি ডাউনলোড হয়েছে। WhatsApp চ্যাটে Attach করে পাঠিয়ে দিন।');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          console.error('Karigar native share failed:', err);
+          alert('শেয়ার করা যায়নি। আবার বোতাম চাপুন অথবা ডাউনলোড করা ছবি WhatsApp-এ Attach করুন।');
+          return;
+        }
+      }
+
       const batchItems = getRelatedKarigarItems(item);
       const first = batchItems[0] || item;
       const autoPhone = findMatchingKarigarPhone(first.tailor || item.tailor);
       const karigarPhone = autoPhone || prompt('কারিগরের WhatsApp নম্বর দিন:', '');
       if (karigarPhone === null) return;
+
       const itemBlocks = batchItems.map((it, idx) => {
         const allPhotos = collectAllItemPhotos(it);
-        return `*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\\n` +
-          `কারিগর: ${it.tailor || '-'}\\nমাপ: ${String(it.measText || '-').replace(/\\n+/g, ' | ')}\\n` +
-          `${it.extraNotes ? `নোট: ${it.extraNotes}\\n` : ''}ছবি যুক্ত: ${allPhotos.length}`;
-      }).join('\\n----------------------\\n');
-      const text = `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} — কারিগর কার্ড ভিউ*\\n` +
-        `${first.memoNo ? `মেমো নং: *#${first.memoNo}*\\n` : ''}` +
-        `কাস্টমার: *${first.name}* (${first.phone || '-'})\\n` +
-        `${first.address ? `ঠিকানা: ${first.address}\\n` : ''}মোট পোশাক: *${batchItems.length}টি*\\n` +
-        `======================\\n${itemBlocks}\\n======================\\nমাপ ও ছবি কার্ড সংযুক্ত।`;
+        return `*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\n` +
+          `কারিগর: ${it.tailor || '-'}\nমাপ: ${String(it.measText || '-').replace(/\n+/g, ' | ')}\n` +
+          `${it.extraNotes ? `নোট: ${it.extraNotes}\n` : ''}ছবি যুক্ত: ${allPhotos.length}`;
+      }).join('\n----------------------\n');
+
+      const text = `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} — কারিগর কার্ড ভিউ*\n` +
+        `${first.memoNo ? `মেমো নং: *#${first.memoNo}*\n` : ''}` +
+        `কাস্টমার: *${first.name}* (${first.phone || '-'})\n` +
+        `${first.address ? `ঠিকানা: ${first.address}\n` : ''}মোট পোশাক: *${batchItems.length}টি*\n` +
+        `======================\n${itemBlocks}\n======================\nমাপ ও ছবি কার্ড সংযুক্ত।`;
+
       try {
         const chunks = [];
-        for (let i = 0; i < batchItems.length; i += 3) chunks.push(batchItems.slice(i, i + 3));
+        for (let i = 0; i < batchItems.length; i += 3) {
+          chunks.push(batchItems.slice(i, i + 3));
+        }
+
         const files = [];
         for (let i = 0; i < chunks.length; i++) {
           const dataUrl = await generateKarigarBatchImageDataUrl(chunks[i]);
           if (!dataUrl) continue;
-          const blob = await (await fetch(dataUrl)).blob();
-          files.push(new File([blob], `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.png`, { type: 'image/png' }));
+          const response = await fetch(dataUrl);
+          const blob = await response.blob();
+          files.push(new File(
+            [blob],
+            `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.png`,
+            { type: 'image/png' }
+          ));
         }
+
         if (!files.length) throw new Error('ছবি তৈরি করা যায়নি।');
+
+        // Store generated files. A second tap starts navigator.share directly
+        // from the click handler, satisfying the browser's user-gesture rule.
+        window.__karigarShareCache[id] = {
+          files,
+          title: `মাপ ও ছবি — মেমো ${first.memoNo || ''}`,
+          text,
+          phone: karigarPhone || ''
+        };
+
         if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
-          await navigator.share({ title: `মাপ ও ছবি — মেমো ${first.memoNo || ''}`, text, files });
+          alert('মাপ ও ছবির কারিগর কার্ড তৈরি হয়েছে। এখন একই “কারিগরকে ইমেজ + WhatsApp” বোতামটি আর একবার চাপুন—তাহলেই ছবি-সহ শেয়ার মেনু খুলবে।');
           return;
         }
+
+        // Older browsers: download image files and open WhatsApp with the text.
         files.forEach(file => {
           const url = URL.createObjectURL(file);
           const a = document.createElement('a');
-          a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+          a.href = url; a.download = file.name;
+          document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 30000);
         });
-        if (typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(karigarPhone || '', text + '\\nছবিগুলি ডাউনলোড হয়েছে—WhatsApp-এ এই চ্যাটে সংযুক্ত করুন।');
-        alert('ছবিগুলি ডাউনলোড হয়েছে। WhatsApp খুললে চ্যাটে ছবিগুলি Attach করে Send করুন।');
+        if (typeof window.__openWhatsAppDirect === 'function') {
+          window.__openWhatsAppDirect(
+            karigarPhone || '',
+            text + '\nছবিগুলি ডাউনলোড হয়েছে—এই WhatsApp চ্যাটে Attach করে Send করুন।'
+          );
+        }
+        alert('মাপের ছবি ডাউনলোড হয়েছে এবং WhatsApp খোলা হয়েছে। চ্যাটে ছবিগুলি Attach করে Send করুন।');
       } catch (err) {
         console.error('Karigar WhatsApp share failed:', err);
-        alert('মোবাইলে ছবি তৈরি/শেয়ার করা যায়নি। ছবি কমিয়ে আবার চেষ্টা করুন। বিস্তারিত: ' + (err?.message || 'অজানা সমস্যা'));
+        alert('মাপের ছবি তৈরি করা যায়নি। ছবি কমিয়ে আবার চেষ্টা করুন। বিস্তারিত: ' + (err?.message || 'অজানা সমস্যা'));
       }
     }
 
