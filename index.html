@@ -418,15 +418,17 @@
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">স্যাম্পল ফটো (ক্লিক করলে জুম)</label>
                 <input type="file" id="sample-photo" onchange="handleImageUpload(event, 'sample')" class="w-full text-xs" accept="image/*">
-                <button type="button" onclick="document.getElementById('sample-photo-camera').click()" class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-indigo-700 px-2 py-1 rounded-lg border bg-white">📷 ক্যামেরা দিয়ে তুলুন</button>
-                <input type="file" id="sample-photo-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'sample')" class="sr-only" tabindex="-1">
+                <label class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-indigo-700">📷 ক্যামেরা দিয়ে তুলুন
+                  <input type="file" id="sample-photo-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'sample')" class="hidden">
+                </label>
                 <img id="preview-sample-photo" onclick="openPhotoZoom(this.src, 'স্যাম্পল ফটো প্রিভিউ')" class="mt-2 h-14 w-14 object-cover rounded hidden border cursor-zoom-in">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">ক্যাটলগ ছবি (২-৩টি সিলেক্ট করুন)</label>
                 <input type="file" id="catalog-photos" onchange="handleImageUpload(event, 'catalog')" class="w-full text-xs" accept="image/*" multiple>
-                <button type="button" onclick="document.getElementById('catalog-photos-camera').click()" class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-purple-700 px-2 py-1 rounded-lg border bg-white">📷 ক্যামেরা দিয়ে ক্যাটালগ ছবি তুলুন</button>
-                <input type="file" id="catalog-photos-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'catalog')" class="sr-only" tabindex="-1">
+                <label class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-purple-700">📷 ক্যামেরা দিয়ে ক্যাটালগ ছবি তুলুন
+                  <input type="file" id="catalog-photos-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'catalog')" class="hidden">
+                </label>
                 <div id="preview-catalog-photos" class="mt-2 flex gap-1.5 flex-wrap"></div>
               </div>
               <div>
@@ -598,8 +600,9 @@
                 <input type="text" id="pm-tailor" placeholder="কারিগরের নাম" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="text" id="pm-meas-text" placeholder="মাপ ও ডিজাইন (যেমন: ঝুল ১৪.৫, বডি ৩৬)" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="file" id="pm-photo-file" onchange="handlePhotoMeasFile(event)" accept="image/*" multiple class="border rounded-lg px-2 py-1.5 text-xs bg-white">
-                <button type="button" onclick="document.getElementById('pm-photo-camera').click()" class="border rounded-lg px-2 py-2 text-xs bg-white text-indigo-700 font-bold text-center">📷 ক্যামেরা দিয়ে ছবি তুলুন</button>
-                <input type="file" id="pm-photo-camera" onchange="handlePhotoMeasFile(event)" accept="image/*" capture="environment" class="sr-only" tabindex="-1">
+                <label class="border rounded-lg px-2 py-2 text-xs bg-white text-indigo-700 font-bold text-center">📷 ক্যামেরা দিয়ে ছবি তুলুন
+                  <input type="file" id="pm-photo-camera" onchange="handlePhotoMeasFile(event)" accept="image/*" capture="environment" class="hidden">
+                </label>
               </div>
               <div class="flex items-center justify-between gap-3 flex-wrap">
                 <div id="pm-photo-preview-box" class="flex gap-2 flex-wrap"></div>
@@ -766,15 +769,6 @@
                 </div>
               </div>
               <span id="hd-pending-summary" class="text-xs font-bold bg-rose-100 text-rose-800 px-3 py-1 rounded-full">পেন্ডিং রিকোয়েস্ট: ০</span>
-            </div>
-
-            <div class="sticky top-2 z-20 rounded-xl border border-indigo-200 bg-white/95 backdrop-blur p-3 shadow-sm space-y-2">
-              <label for="hd-record-search" class="block text-xs font-bold text-slate-700">🔎 হোম ডেলিভারি খুঁজুন</label>
-              <div class="relative">
-                <input id="hd-record-search" type="search" autocomplete="off" oninput="renderHomeDeliveries()" placeholder="কাস্টমারের নাম বা মোবাইল নম্বর লিখুন..." class="w-full border border-indigo-200 rounded-lg pl-10 pr-3 py-2.5 text-sm bg-white focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400">
-                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">⌕</span>
-              </div>
-              <p class="text-[11px] text-slate-500">নাম, ফোন নম্বর বা মেমো নম্বর দিয়ে খুঁজুন। তারিখ ফিল্টারের সঙ্গেও একসঙ্গে কাজ করবে।</p>
             </div>
 
             <!-- Clear Live Request Alert Banner -->
@@ -2057,8 +2051,8 @@
     }
 
     function readFileAsDataURL(file, options = {}) {
-      const maxDim = options.maxDim || 560;
-      const quality = options.quality || 0.52;
+      const maxDim = options.maxDim || 720;
+      const quality = options.quality || 0.62;
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
@@ -2186,28 +2180,18 @@
     window.__optimizeOrderItemsForFirestore = optimizeOrderItemsForFirestore;
 
     async function handleImageUpload(event, type) {
-      const input = event && event.target;
-      const files = Array.from(input?.files || []);
+      const files = Array.from(event.target.files || []);
       if (!files.length) return;
-      try {
-        if (type === 'sample') {
-          uploadedSampleBase64 = await readFileAsDataURL(files[0], { maxDim: 560, quality: 0.52 });
-          const img = document.getElementById('preview-sample-photo');
-          img.src = uploadedSampleBase64;
-          img.classList.remove('hidden');
-        } else if (type === 'catalog') {
-          const newImgs = [];
-          for (const file of files.slice(0, 3)) {
-            newImgs.push(await readFileAsDataURL(file, { maxDim: 520, quality: 0.50 }));
-          }
-          uploadedCatalogBase64List = [...uploadedCatalogBase64List, ...newImgs].slice(-3);
-          renderNewOrderCatalogPreviews();
-        }
-      } catch (err) {
-        console.error('Image upload failed:', err);
-        alert('ছবি লোড করা যায়নি। ছোট সাইজের ছবি দিয়ে আবার চেষ্টা করুন।');
-      } finally {
-        if (input) input.value = '';
+      if (type === 'sample') {
+        uploadedSampleBase64 = await readFileAsDataURL(files[0]);
+        const img = document.getElementById('preview-sample-photo');
+        img.src = uploadedSampleBase64;
+        img.classList.remove('hidden');
+      } else if (type === 'catalog') {
+        const newImgs = await Promise.all(files.map(readFileAsDataURL));
+        const combined = [...uploadedCatalogBase64List, ...newImgs];
+        uploadedCatalogBase64List = combined.slice(-3);
+        renderNewOrderCatalogPreviews();
       }
     }
 
@@ -2728,11 +2712,11 @@
       // Desktop keeps 2x output. Mobile uses a memory-safe 1x canvas so
       // Android browsers/WebViews do not get killed while creating large cards.
       const logicalWidth = 1200;
-      const rowHeight = 500;
+      const rowHeight = 520;
       const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
         (window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
       const requestedScale = isMobileDevice ? 1 : 2;
-      const maxCanvasPixels = isMobileDevice ? 850000 : 12000000;
+      const maxCanvasPixels = isMobileDevice ? 1800000 : 12000000;
       const logicalHeight = 190 + items.length * rowHeight;
       const scale = Math.min(requestedScale, Math.sqrt(maxCanvasPixels / (logicalWidth * logicalHeight)));
       const canvas = document.createElement('canvas');
@@ -2810,7 +2794,7 @@
       // Prefer Blob output to avoid creating an additional huge base64 string
       // in mobile memory. Keep a data-URL fallback for older browsers.
       if (canvas.toBlob) {
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.78));
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
         if (blob) return blob;
       }
       return canvas.toDataURL('image/png');
@@ -2843,28 +2827,9 @@
       triggerDownloadDataUrl(url, `Memo-${latestMemoObject.memoNo || latestMemoObject.custName}.png`);
     }
 
-    async function sendLatestMemoWhatsApp() {
-      if (!latestMemoObject) return alert('কোনো সাম্প্রতিক মেমো নেই।');
-      const order = latestMemoObject;
-      const text = buildDirectMemoText(order);
-      try {
-        const imageData = await generateCustomerMemoCanvasDataUrl(order);
-        const response = await fetch(imageData);
-        const blob = await response.blob();
-        const memoFile = new File([blob], `Customer-Memo-${order.memoNo || 'Memo'}.png`, { type: blob.type || 'image/png' });
-        if (navigator.share && navigator.canShare && navigator.canShare({ files: [memoFile] })) {
-          await navigator.share({ title: `মেমো ${order.memoNo || ''}`, text, files: [memoFile] });
-          return;
-        }
-        triggerDownloadDataUrl(imageData, `Customer-Memo-${order.memoNo || 'Memo'}.png`);
-        if (typeof window.__openWhatsAppDirect === 'function') {
-          window.__openWhatsAppDirect(order.custPhone, text + '\nমেমো ইমেজ ডাউনলোড হয়েছে—WhatsApp-এ Attach করে পাঠান।');
-        }
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-        console.error('Customer memo image share failed:', err);
-        alert('মেমো ইমেজ শেয়ার করা যায়নি। “কালারিং মেমো ইমেজ ডাউনলোড” বোতাম দিয়ে ছবি ডাউনলোড করে WhatsApp-এ Attach করুন।');
-      }
+    function sendLatestMemoWhatsApp() {
+      if (!latestMemoObject || typeof window.__sendOrderMemoNow !== 'function') return;
+      window.__sendOrderMemoNow(latestMemoObject.id);
     }
 
     function renderLatestMemoCard(order) {
@@ -3439,25 +3404,14 @@
 
     // Photo Measurements
     async function handlePhotoMeasFile(event) {
-      const input = event && event.target;
-      const files = Array.from(input?.files || []);
+      const files = Array.from(event.target.files || []);
       if (!files.length) return;
-      try {
-        const newImgs = [];
-        for (const file of files.slice(0, 3)) {
-          newImgs.push(await readFileAsDataURL(file, { maxDim: 520, quality: 0.50 }));
-        }
-        currentPmPhotosBase64 = [...currentPmPhotosBase64, ...newImgs].slice(-3);
-        const box = document.getElementById('pm-photo-preview-box');
-        box.innerHTML = currentPmPhotosBase64.map((src, idx) =>
-          `<img src="${src}" onclick="openPhotoZoom(this.src, 'নতুন মাপ ছবি #${idx + 1}')" class="h-14 w-14 object-cover rounded-lg border cursor-zoom-in">`
-        ).join('');
-      } catch (err) {
-        console.error('Photo measurement upload failed:', err);
-        alert('ছবি লোড করা যায়নি। ছোট সাইজের ছবি দিয়ে আবার চেষ্টা করুন।');
-      } finally {
-        if (input) input.value = '';
-      }
+      const newImgs = await Promise.all(files.map(readFileAsDataURL));
+      currentPmPhotosBase64 = [...currentPmPhotosBase64, ...newImgs].slice(-3);
+      const box = document.getElementById('pm-photo-preview-box');
+      box.innerHTML = currentPmPhotosBase64.map((src, idx) =>
+        `<img src="${src}" onclick="openPhotoZoom(this.src, 'নতুন মাপ ছবি #${idx + 1}')" class="h-14 w-14 object-cover rounded-lg border cursor-zoom-in">`
+      ).join('');
     }
 
     function savePhotoMeasurement() {
@@ -3641,6 +3595,13 @@
       const cached = window.__karigarShareCache[id];
       if (cached && cached.files && cached.files.length) {
         try {
+          if (isKarigarMobileDevice()) {
+            downloadKarigarCardFiles(cached.files);
+            if (typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(cached.phone || '', cached.text + '\nমাপের কার্ড ছবি ডাউনলোড হয়েছে। WhatsApp-এ Attach করে পাঠান।');
+            delete window.__karigarShareCache[id];
+            alert('মাপের কার্ডের ছবি মোবাইলে ডাউনলোড হয়েছে। WhatsApp-এ Attach > Gallery/Files থেকে ছবিগুলি পাঠিয়ে দিন।');
+            return;
+          }
           if (navigator.share && navigator.canShare && navigator.canShare({ files: cached.files })) {
             // IMPORTANT: invoke share immediately, before awaiting anything.
             const sharePromise = navigator.share({
@@ -3662,6 +3623,7 @@
           if (typeof window.__openWhatsAppDirect === 'function') {
             window.__openWhatsAppDirect(cached.phone || '', cached.text + '\nছবিগুলি ডাউনলোড হয়েছে—এই WhatsApp চ্যাটে Attach করে Send করুন।');
           }
+          delete window.__karigarShareCache[id];
           alert('ছবিগুলি ডাউনলোড হয়েছে। WhatsApp চ্যাটে Attach করে পাঠিয়ে দিন।');
           return;
         } catch (err) {
@@ -3711,8 +3673,8 @@
           }
           files.push(new File(
             [imageBlob],
-            `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.jpg`,
-            { type: 'image/jpeg' }
+            `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.png`,
+            { type: 'image/png' }
           ));
         }
 
@@ -3727,13 +3689,15 @@
           phone: karigarPhone || ''
         };
 
-        if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
-          alert('মাপ ও ছবির কারিগর কার্ড তৈরি হয়েছে। এখন একই “কারিগরকে ইমেজ + WhatsApp” বোতামটি আর একবার চাপুন—মোবাইলের Share মেনু থেকে WhatsApp নির্বাচন করুন।');
-          return;
-        }
         if (isKarigarMobileDevice()) {
           downloadKarigarCardFiles(files);
-          alert('মাপের কার্ড ছবি ডাউনলোড হয়েছে। WhatsApp খুলে Attach > Gallery/Files থেকে ছবিগুলি পাঠান।');
+          if (typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(karigarPhone || '', text + '\nমাপের কার্ড ছবি ডাউনলোড হয়েছে। WhatsApp-এ Attach করে পাঠান।');
+          delete window.__karigarShareCache[id];
+          alert('মাপের কার্ডের ছবি মোবাইলে ডাউনলোড হয়েছে। WhatsApp-এ Attach > Gallery/Files থেকে ছবিগুলি পাঠিয়ে দিন।');
+          return;
+        }
+        if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
+          alert('মাপ ও ছবির কারিগর কার্ড তৈরি হয়েছে। এখন একই “কারিগরকে ইমেজ + WhatsApp” বোতামটি আর একবার চাপুন—তাহলেই ছবি-সহ শেয়ার মেনু খুলবে।');
           return;
         }
 
@@ -4123,22 +4087,13 @@
           : String(rawDate).slice(0, 10);
         return dateValue === selectedHistoryDate || String(d.deliveryDate || '').slice(0, 10) === selectedHistoryDate;
       }) : allRows;
-      const searchTerm = String(document.getElementById('hd-record-search')?.value || '').trim().toLowerCase();
-      const searchDigits = searchTerm.replace(/\\D/g, '');
-      const filteredRows = searchTerm ? rows.filter(d => {
-        const name = String(d.name || d.custName || '').toLowerCase();
-        const phone = String(d.phone || d.custPhone || '').replace(/\\D/g, '');
-        const memo = String(d.memoNo || d.orderId || '').toLowerCase();
-        return name.includes(searchTerm) || memo.includes(searchTerm) ||
-          (searchDigits.length > 0 && phone.includes(searchDigits));
-      }) : rows;
-      if (!filteredRows.length) {
+      if (!rows.length) {
         box.innerHTML = `<p class="text-slate-400 text-center py-6 border rounded-xl bg-slate-50">এই তারিখে কোনো হোম ডেলিভারি রেকর্ড পাওয়া যায়নি। তারিখ পরিবর্তন করুন অথবা “সব তারিখ দেখুন” চাপুন।</p>`;
         return;
       }
 
       try {
-        box.innerHTML = filteredRows.map(raw => {
+        box.innerHTML = rows.map(raw => {
           const d = enrichHomeDeliveryWithOrder(raw || {});
           const id = safe(d.id);
           const isPending = d.status === 'Pending Request' || d.status === 'Pending';
@@ -5077,13 +5032,6 @@
       window.__erpOrdersLoading = false;
       savedOrders = snap.docs.map(d => restoreFirestoreOrder({ id: d.id, ...d.data() }));
       window.__erpSavedOrders = savedOrders;
-      try {
-        const lastMemoId = localStorage.getItem('nlt_last_customer_memo_id_v1');
-        const lastMemoOrder = lastMemoId ? savedOrders.find(o => o.id === lastMemoId) : null;
-        if (lastMemoOrder && typeof renderLatestMemoCard === 'function') renderLatestMemoCard(lastMemoOrder);
-      } catch (restoreMemoError) {
-        console.warn('Latest memo restore skipped:', restoreMemoError);
-      }
       // Rebuild customer measurement/photo history from cloud-saved orders, not only this browser's localStorage.
       if (typeof syncSavedOrdersToPhotoMeasurements === 'function') syncSavedOrdersToPhotoMeasurements(savedOrders);
       // Backfill the shared customer directory from all saved orders, not device-local storage.
@@ -5246,7 +5194,6 @@
           tx.set(docRef, makeFirestoreSafeOrder({ ...orderObj, memoNo }));
         });
         const createdOrder = { id: docRef.id, ...orderObj, memoNo };
-        try { localStorage.setItem('nlt_last_customer_memo_id_v1', docRef.id); } catch (_) {}
 
         if (typeof syncCustomerDirectory === "function") {
           syncCustomerDirectory(custName, custPhone, custAddress);
@@ -5537,133 +5484,5 @@
     };
 
   </script>
-
-  <style id="nlt-compact-controls-v1">
-    /* Compact searchable dropdowns: long option lists never occupy the whole screen. */
-    .nlt-select-wrap { position:relative; display:inline-flex; flex-direction:column; min-width:0; max-width:100%; vertical-align:middle; }
-    .nlt-select-wrap.nlt-fill { display:flex; flex:1 1 auto; width:100%; }
-    .nlt-select-native-hidden { display:none !important; }
-    .nlt-select-trigger { display:flex; align-items:center; justify-content:space-between; gap:.5rem; width:100%; min-height:38px; padding:.45rem .7rem; border:1px solid #cbd5e1; border-radius:.5rem; background:#fff; color:#1e293b; font-size:.875rem; text-align:left; }
-    .nlt-select-trigger:focus { outline:2px solid #a5b4fc; outline-offset:1px; }
-    .nlt-select-panel { position:absolute; top:calc(100% + 5px); left:0; right:0; z-index:80; min-width:min(290px, calc(100vw - 32px)); max-width:min(360px, calc(100vw - 32px)); padding:.55rem; border:1px solid #cbd5e1; border-radius:.75rem; background:#fff; box-shadow:0 12px 30px rgba(15,23,42,.18); }
-    .nlt-select-search { width:100%; padding:.55rem .65rem; border:1px solid #cbd5e1; border-radius:.5rem; font-size:.85rem; outline:none; }
-    .nlt-select-options { max-height:220px; overflow:auto; overscroll-behavior:contain; margin-top:.45rem; }
-    .nlt-select-option { display:block; width:100%; padding:.55rem .6rem; border-radius:.45rem; text-align:left; font-size:.84rem; color:#1e293b; overflow-wrap:anywhere; }
-    .nlt-select-option:hover,.nlt-select-option[aria-selected="true"] { background:#eef2ff; color:#3730a3; }
-    .nlt-select-option:disabled { opacity:.45; cursor:not-allowed; }
-    .nlt-select-empty { padding:.7rem; color:#64748b; font-size:.8rem; text-align:center; }
-    @media(max-width:640px) { .nlt-select-panel { min-width:min(280px, calc(100vw - 24px)); } }
-  </style>
-  <script id="nlt-compact-controls-v1-script">
-    (function () {
-      'use strict';
-      const enhanced = new WeakMap();
-      function enhanceSelect(select) {
-        if (!(select instanceof HTMLSelectElement) || select.multiple || enhanced.has(select)) return;
-        // Keep short static selects native; long or dynamically populated lists become searchable.
-        if (select.options.length <= 5 && !String(select.id || '').startsWith('hd-boy-')) return;
-        const parent = select.parentNode;
-        if (!parent) return;
-        const wrap = document.createElement('div');
-        wrap.className = 'nlt-select-wrap' + (select.className.includes('w-full') || select.className.includes('flex-1') ? ' nlt-fill' : '');
-        const trigger = document.createElement('button');
-        trigger.type = 'button';
-        trigger.className = 'nlt-select-trigger';
-        trigger.setAttribute('aria-haspopup', 'listbox');
-        trigger.setAttribute('aria-expanded', 'false');
-        const label = document.createElement('span');
-        label.className = 'nlt-select-label truncate';
-        const arrow = document.createElement('span');
-        arrow.textContent = '▾';
-        arrow.className = 'text-slate-500 shrink-0';
-        trigger.append(label, arrow);
-        const panel = document.createElement('div');
-        panel.className = 'nlt-select-panel hidden';
-        const search = document.createElement('input');
-        search.type = 'search';
-        search.className = 'nlt-select-search';
-        search.placeholder = 'অপশন খুঁজুন...';
-        search.autocomplete = 'off';
-        const optionsBox = document.createElement('div');
-        optionsBox.className = 'nlt-select-options';
-        optionsBox.setAttribute('role', 'listbox');
-        panel.append(search, optionsBox);
-        parent.insertBefore(wrap, select);
-        wrap.append(select, trigger, panel);
-        select.classList.add('nlt-select-native-hidden');
-        enhanced.set(select, {wrap,trigger,panel,label,search,optionsBox});
-        function refreshOptions(filter='') {
-          optionsBox.replaceChildren();
-          const term = filter.trim().toLocaleLowerCase();
-          let count = 0;
-          Array.from(select.options).forEach((opt, index) => {
-            const text = opt.textContent || '';
-            if (term && !text.toLocaleLowerCase().includes(term) && !String(opt.value).toLocaleLowerCase().includes(term)) return;
-            const item = document.createElement('button');
-            item.type = 'button';
-            item.className = 'nlt-select-option';
-            item.textContent = text;
-            item.disabled = opt.disabled;
-            item.setAttribute('role','option');
-            item.setAttribute('aria-selected', String(select.selectedIndex === index));
-            item.addEventListener('click', () => {
-              if (opt.disabled) return;
-              select.selectedIndex = index;
-              select.dispatchEvent(new Event('change', {bubbles:true}));
-              updateLabel();
-              close();
-              trigger.focus();
-            });
-            optionsBox.appendChild(item);
-            count++;
-          });
-          if (!count) {
-            const empty = document.createElement('div');
-            empty.className = 'nlt-select-empty';
-            empty.textContent = 'কোনো মিল পাওয়া যায়নি';
-            optionsBox.appendChild(empty);
-          }
-        }
-        function updateLabel() {
-          const opt = select.options[select.selectedIndex];
-          label.textContent = opt ? opt.textContent : 'নির্বাচন করুন';
-          trigger.title = label.textContent;
-          refreshOptions(search.value);
-        }
-        function close() {
-          panel.classList.add('hidden');
-          trigger.setAttribute('aria-expanded','false');
-        }
-        function open() {
-          updateLabel();
-          panel.classList.remove('hidden');
-          trigger.setAttribute('aria-expanded','true');
-          search.value = '';
-          refreshOptions('');
-          search.focus();
-        }
-        trigger.addEventListener('click', () => panel.classList.contains('hidden') ? open() : close());
-        search.addEventListener('input', () => refreshOptions(search.value));
-        select.addEventListener('change', updateLabel);
-        document.addEventListener('click', e => { if (!wrap.contains(e.target)) close(); });
-        updateLabel();
-      }
-      function scan(root) {
-        if (root.matches && root.matches('select')) enhanceSelect(root);
-        if (root.querySelectorAll) root.querySelectorAll('select').forEach(enhanceSelect);
-      }
-      scan(document);
-      const observer = new MutationObserver(records => {
-        records.forEach(record => {
-          if (record.target instanceof HTMLSelectElement) enhanceSelect(record.target);
-          record.addedNodes.forEach(node => {
-            if (node.nodeType === 1) scan(node);
-          });
-        });
-      });
-      observer.observe(document.documentElement, {childList:true,subtree:true});
-    })();
-  </script>
-
 </body>
 </html>
