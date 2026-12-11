@@ -418,14 +418,14 @@
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">স্যাম্পল ফটো (ক্লিক করলে জুম)</label>
                 <input type="file" id="sample-photo" onchange="handleImageUpload(event, 'sample')" class="w-full text-xs" accept="image/*">
-                <button type="button" onclick="document.getElementById('sample-photo-camera').click()" class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-indigo-700 px-2 py-1 rounded-lg border bg-white">📷 ক্যামেরা দিয়ে তুলুন</button>
+                <button type="button" onclick="openDirectCamera('sample-photo-camera')" class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-indigo-700 px-2 py-1 rounded-lg border bg-white">📷 ক্যামেরা দিয়ে তুলুন</button>
                 <input type="file" id="sample-photo-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'sample')" class="sr-only" tabindex="-1">
                 <img id="preview-sample-photo" onclick="openPhotoZoom(this.src, 'স্যাম্পল ফটো প্রিভিউ')" class="mt-2 h-14 w-14 object-cover rounded hidden border cursor-zoom-in">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">ক্যাটলগ ছবি (২-৩টি সিলেক্ট করুন)</label>
                 <input type="file" id="catalog-photos" onchange="handleImageUpload(event, 'catalog')" class="w-full text-xs" accept="image/*" multiple>
-                <button type="button" onclick="document.getElementById('catalog-photos-camera').click()" class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-purple-700 px-2 py-1 rounded-lg border bg-white">📷 ক্যামেরা দিয়ে ক্যাটালগ ছবি তুলুন</button>
+                <button type="button" onclick="openDirectCamera('catalog-photos-camera')" class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-purple-700 px-2 py-1 rounded-lg border bg-white">📷 ক্যামেরা দিয়ে ক্যাটালগ ছবি তুলুন</button>
                 <input type="file" id="catalog-photos-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'catalog')" class="sr-only" tabindex="-1">
                 <div id="preview-catalog-photos" class="mt-2 flex gap-1.5 flex-wrap"></div>
               </div>
@@ -598,7 +598,7 @@
                 <input type="text" id="pm-tailor" placeholder="কারিগরের নাম" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="text" id="pm-meas-text" placeholder="মাপ ও ডিজাইন (যেমন: ঝুল ১৪.৫, বডি ৩৬)" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="file" id="pm-photo-file" onchange="handlePhotoMeasFile(event)" accept="image/*" multiple class="border rounded-lg px-2 py-1.5 text-xs bg-white">
-                <button type="button" onclick="document.getElementById('pm-photo-camera').click()" class="border rounded-lg px-2 py-2 text-xs bg-white text-indigo-700 font-bold text-center">📷 ক্যামেরা দিয়ে ছবি তুলুন</button>
+                <button type="button" onclick="openDirectCamera('pm-photo-camera')" class="border rounded-lg px-2 py-2 text-xs bg-white text-indigo-700 font-bold text-center">📷 ক্যামেরা দিয়ে ছবি তুলুন</button>
                 <input type="file" id="pm-photo-camera" onchange="handlePhotoMeasFile(event)" accept="image/*" capture="environment" class="sr-only" tabindex="-1">
               </div>
               <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -1084,6 +1084,7 @@
     let editPmSampleBase64 = "";
     let editPmCatalogBase64List = [];
     let latestMemoObject = null;
+    let latestMemoShareFile = null;
     let tabHistoryStack = ['dashboard'];
     let activeTabId = 'dashboard';
     let filterNext7DaysActive = false;
@@ -2057,8 +2058,8 @@
     }
 
     function readFileAsDataURL(file, options = {}) {
-      const maxDim = options.maxDim || 560;
-      const quality = options.quality || 0.52;
+      const maxDim = options.maxDim || 480;
+      const quality = options.quality || 0.46;
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
@@ -2185,20 +2186,34 @@
     }
     window.__optimizeOrderItemsForFirestore = optimizeOrderItemsForFirestore;
 
+    function openDirectCamera(inputId) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      try {
+        input.setAttribute('capture', 'environment');
+        input.setAttribute('accept', 'image/*');
+        input.click();
+      } catch (err) {
+        console.warn('Direct camera open failed, opening image picker:', err);
+        input.removeAttribute('capture');
+        input.click();
+      }
+    }
+
     async function handleImageUpload(event, type) {
       const input = event && event.target;
       const files = Array.from(input?.files || []);
       if (!files.length) return;
       try {
         if (type === 'sample') {
-          uploadedSampleBase64 = await readFileAsDataURL(files[0], { maxDim: 560, quality: 0.52 });
+          uploadedSampleBase64 = await readFileAsDataURL(files[0], { maxDim: 480, quality: 0.46 });
           const img = document.getElementById('preview-sample-photo');
           img.src = uploadedSampleBase64;
           img.classList.remove('hidden');
         } else if (type === 'catalog') {
           const newImgs = [];
           for (const file of files.slice(0, 3)) {
-            newImgs.push(await readFileAsDataURL(file, { maxDim: 520, quality: 0.50 }));
+            newImgs.push(await readFileAsDataURL(file, { maxDim: 420, quality: 0.42 }));
           }
           uploadedCatalogBase64List = [...uploadedCatalogBase64List, ...newImgs].slice(-3);
           renderNewOrderCatalogPreviews();
@@ -2820,13 +2835,45 @@
       return generateKarigarBatchImageDataUrl([item]);
     }
 
-    function triggerDownloadDataUrl(dataUrl, filename) {
+    function triggerDownloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = dataUrl;
+      a.href = url;
       a.download = filename;
+      a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
-      document.body.removeChild(a);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+
+    function triggerDownloadDataUrl(dataUrl, filename) {
+      try {
+        const byteString = atob(String(dataUrl).split(',')[1] || '');
+        const mimeMatch = String(dataUrl).match(/^data:(.*?);base64,/);
+        const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+        const bytes = new Uint8Array(byteString.length);
+        for (let i = 0; i < byteString.length; i++) bytes[i] = byteString.charCodeAt(i);
+        const blob = new Blob([bytes], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      } catch (err) {
+        console.warn('Blob download fallback:', err);
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = filename;
+        a.target = '_blank';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
     }
 
     async function downloadMemoImageByOrderId(orderId) {
@@ -2847,15 +2894,23 @@
       if (!order) return alert('মেমো পাওয়া যায়নি।');
       const text = buildDirectMemoText(order);
       try {
-        const imageData = await generateCustomerMemoCanvasDataUrl(order);
-        const response = await fetch(imageData);
-        const blob = await response.blob();
-        const memoFile = new File([blob], `Customer-Memo-${order.memoNo || 'Memo'}.png`, { type: blob.type || 'image/png' });
+        let memoFile = latestMemoObject === order ? latestMemoShareFile : null;
+        if (!memoFile) {
+          const imageData = await generateCustomerMemoCanvasDataUrl(order);
+          const response = await fetch(imageData);
+          const blob = await response.blob();
+          memoFile = new File([blob], `Customer-Memo-${order.memoNo || 'Memo'}.png`, { type: blob.type || 'image/png' });
+        }
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [memoFile] })) {
           await navigator.share({ title: `মেমো ${order.memoNo || ''}`, text, files: [memoFile] });
           return;
         }
-        triggerDownloadDataUrl(imageData, `Customer-Memo-${order.memoNo || 'Memo'}.png`);
+        if (latestMemoShareFile) {
+          triggerDownloadBlob(latestMemoShareFile, `Customer-Memo-${order.memoNo || 'Memo'}.png`);
+        } else {
+          const imageData = await generateCustomerMemoCanvasDataUrl(order);
+          triggerDownloadDataUrl(imageData, `Customer-Memo-${order.memoNo || 'Memo'}.png`);
+        }
         openWhatsAppDirect(order.custPhone, text + '\nমেমো ইমেজ ডাউনলোড হয়েছে—WhatsApp-এ Attach করে পাঠান।');
       } catch (err) {
         if (err && err.name === 'AbortError') return;
@@ -2871,6 +2926,20 @@
 
     function renderLatestMemoCard(order) {
       latestMemoObject = order;
+      latestMemoShareFile = null;
+      generateCustomerMemoCanvasDataUrl(order).then(async (imageData) => {
+        try {
+          const response = await fetch(imageData);
+          const blob = await response.blob();
+          latestMemoShareFile = new File(
+            [blob],
+            `Customer-Memo-${order.memoNo || 'Memo'}.png`,
+            { type: blob.type || 'image/png' }
+          );
+        } catch (err) {
+          console.warn('Memo share file pre-cache failed:', err);
+        }
+      }).catch(err => console.warn('Memo image pre-cache failed:', err));
       const card = document.getElementById('latest-memo-preview-card');
       const title = document.getElementById('memo-card-title');
       const body = document.getElementById('memo-card-body');
@@ -3447,7 +3516,7 @@
       try {
         const newImgs = [];
         for (const file of files.slice(0, 3)) {
-          newImgs.push(await readFileAsDataURL(file, { maxDim: 520, quality: 0.50 }));
+          newImgs.push(await readFileAsDataURL(file, { maxDim: 420, quality: 0.42 }));
         }
         currentPmPhotosBase64 = [...currentPmPhotosBase64, ...newImgs].slice(-3);
         const box = document.getElementById('pm-photo-preview-box');
@@ -3481,7 +3550,17 @@
         photos: currentPmPhotosBase64.slice(0, 3),
         photo: currentPmPhotosBase64[0] || ''
       });
-      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      try {
+        try {
+          localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+        } catch (err) {
+          console.warn('Photo measurement update quota:', err);
+          alert('এডিট করা তথ্য সংরক্ষণ হয়নি। কম সাইজের ছবি বাছাই করুন।');
+        }
+      } catch (err) {
+        console.warn('Photo measurement local storage quota:', err);
+        alert('মাপ সেভ হয়েছে, তবে ছবির ডেটা ফোনের স্টোরেজে বেশি জায়গা নিচ্ছে। কম রেজোলিউশনের ছবি ব্যবহার করুন।');
+      }
       document.getElementById('pm-name').value = '';
       document.getElementById('pm-phone').value = '';
       document.getElementById('pm-address').value = '';
