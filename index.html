@@ -10,7 +10,7 @@
     body { font-family: 'Hind Siliguri', sans-serif; }
     .locked-time { background-color: #f3f4f6; cursor: not-allowed; }
   </style>
-</head>
+<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
   <!-- PHOTO ZOOM LIGHTBOX MODAL -->
@@ -24,6 +24,56 @@
       </div>
       <div class="flex items-center justify-center bg-slate-900 rounded-xl p-2 max-h-[75vh] overflow-auto">
         <img id="zoom-photo-img" src="" alt="Zoomed Design" class="max-h-[70vh] w-auto object-contain rounded-lg">
+      </div>
+    </div>
+  </div>
+
+  <!-- SAMPLE PHOTO CAMERA / GALLERY PICKER MODAL -->
+  <div id="sample-photo-picker-modal" onclick="closeSamplePhotoPicker()" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h4 class="font-bold text-base text-indigo-950">📸 স্যাম্পল ছবি যুক্ত করুন</h4>
+        <button type="button" onclick="closeSamplePhotoPicker()" class="text-xs bg-slate-200 hover:bg-slate-300 px-2.5 py-1 rounded-lg font-bold">বন্ধ</button>
+      </div>
+      <p class="text-xs text-slate-600">সরাসরি ক্যামেরা দিয়ে ছবি তুলুন অথবা ফোনের গ্যালারি থেকে সিলেক্ট করুন। ছবি অটো-কম্প্রেস হয়ে সেভ হবে।</p>
+      <div class="grid grid-cols-1 gap-3">
+        <label for="sample-photo-camera" onclick="setTimeout(closeSamplePhotoPicker, 150)" class="flex items-center justify-center gap-2 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm py-3 px-4 rounded-xl cursor-pointer shadow">
+          📷 ক্যামেরা দিয়ে নতুন ছবি তুলুন
+        </label>
+        <label for="sample-photo" onclick="setTimeout(closeSamplePhotoPicker, 150)" class="flex items-center justify-center gap-2 w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm py-3 px-4 rounded-xl cursor-pointer shadow">
+          🖼️ গ্যালারি / ফাইল থেকে সিলেক্ট করুন
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOBILE-SAFE WHATSAPP & IMAGE SHARE MODAL -->
+  <div id="mobile-safe-share-modal" onclick="closeMobileSafeShareModal()" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3 sm:p-4">
+    <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-5 space-y-3.5 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2.5">
+        <div>
+          <h4 id="mshare-modal-title" class="font-bold text-base text-indigo-950">📲 WhatsApp-এ পাঠান</h4>
+          <p id="mshare-modal-subtitle" class="text-[11px] text-slate-500">মোবাইল ও WebView-সাপোর্টেড নিরাপদ শেয়ারিং</p>
+        </div>
+        <button type="button" onclick="closeMobileSafeShareModal()" class="bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold px-3 py-1.5 rounded-lg">✖ বন্ধ</button>
+      </div>
+      <div id="mshare-preview-box" class="flex gap-2 overflow-x-auto pb-1 bg-slate-100 rounded-xl p-2 border justify-center"></div>
+      <p id="mshare-info-note" class="text-xs text-slate-700 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-medium"></p>
+      <div class="grid grid-cols-1 gap-2.5">
+        <button type="button" id="mshare-native-btn" onclick="triggerMobileShareSheet()" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm py-2.5 px-4 rounded-xl shadow">
+          📲 Share মেনু দিয়ে ছবি + মেসেজ পাঠান
+        </button>
+        <button type="button" id="mshare-wa-btn" onclick="triggerMobileShareDirectWhatsApp()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-2.5 px-4 rounded-xl shadow">
+          💬 সরাসরি WhatsApp চ্যাটে মেসেজ খুলুন
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="mshare-dl-btn" onclick="triggerMobileShareDownload()" class="w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs py-2.5 px-3 rounded-xl">
+            ⬇️ ইমেজ সেভ করুন
+          </button>
+          <button type="button" id="mshare-copy-btn" onclick="triggerMobileShareCopy()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs py-2.5 px-3 rounded-xl">
+            📋 মেসেজ কপি করুন
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -62,12 +112,22 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 rounded-xl bg-slate-50 border">
         <div class="space-y-2">
           <label class="block text-xs font-bold text-indigo-900">স্যাম্পল ফটো এডিট / বদলান</label>
-          <input type="file" id="edit-pm-sample-file" onchange="handleEditPmSample(event)" accept="image/*" class="text-xs w-full">
+          <div class="flex flex-wrap gap-1.5">
+            <label for="edit-pm-sample-camera" class="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-indigo-600 px-2.5 py-1.5 rounded-lg cursor-pointer">📷 ক্যামেরা</label>
+            <label for="edit-pm-sample-file" class="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-800 bg-white border border-indigo-200 px-2.5 py-1.5 rounded-lg cursor-pointer">🖼️ গ্যালারি</label>
+          </div>
+          <input type="file" id="edit-pm-sample-file" onchange="handleEditPmSample(event)" accept="image/*" class="sr-only" tabindex="-1">
+          <input type="file" id="edit-pm-sample-camera" onchange="handleEditPmSample(event)" accept="image/*" capture="environment" class="sr-only" tabindex="-1">
           <div id="edit-pm-sample-preview" class="flex items-center gap-2"></div>
         </div>
         <div class="space-y-2">
           <label class="block text-xs font-bold text-purple-900">ক্যাটালগ ছবি এডিট (২-৩টি)</label>
-          <input type="file" id="edit-pm-catalog-files" onchange="handleEditPmCatalog(event)" accept="image/*" multiple class="text-xs w-full">
+          <div class="flex flex-wrap gap-1.5">
+            <label for="edit-pm-catalog-camera" class="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-purple-600 px-2.5 py-1.5 rounded-lg cursor-pointer">📷 ক্যামেরা</label>
+            <label for="edit-pm-catalog-files" class="inline-flex items-center gap-1 text-[11px] font-bold text-purple-800 bg-white border border-purple-200 px-2.5 py-1.5 rounded-lg cursor-pointer">🖼️ গ্যালারি</label>
+          </div>
+          <input type="file" id="edit-pm-catalog-files" onchange="handleEditPmCatalog(event)" accept="image/*" multiple class="sr-only" tabindex="-1">
+          <input type="file" id="edit-pm-catalog-camera" onchange="handleEditPmCatalog(event)" accept="image/*" capture="environment" class="sr-only" tabindex="-1">
           <div id="edit-pm-catalog-preview" class="flex gap-2 flex-wrap"></div>
         </div>
       </div>
@@ -416,16 +476,26 @@
             <!-- Images, Pico & Interlock Price -->
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-6 p-4 bg-slate-50 rounded-xl border">
               <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">স্যাম্পল ফটো (ক্লিক করলে জুম)</label>
-                <input type="file" id="sample-photo" onchange="handleImageUpload(event, 'sample')" class="w-full text-xs" accept="image/*">
-                <button type="button" onclick="openDirectCamera('sample-photo-camera')" class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-indigo-700 px-2 py-1 rounded-lg border bg-white">📷 ক্যামেরা দিয়ে তুলুন</button>
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">স্যাম্পল ফটো (ক্যামেরা + গ্যালারি)</label>
+                <div class="flex flex-wrap gap-1.5">
+                  <label for="sample-photo-camera" class="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-indigo-600 hover:bg-indigo-700 px-2.5 py-1.5 rounded-lg cursor-pointer shadow-sm">📷 ক্যামেরা</label>
+                  <label for="sample-photo" class="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-800 bg-white hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg border border-indigo-200 cursor-pointer shadow-sm">🖼️ গ্যালারি</label>
+                  <button type="button" onclick="openSamplePhotoPicker()" class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-slate-200 hover:bg-slate-300 px-2 py-1.5 rounded-lg">অপশন</button>
+                </div>
+                <input type="file" id="sample-photo" onchange="handleImageUpload(event, 'sample')" class="sr-only" tabindex="-1" accept="image/*">
                 <input type="file" id="sample-photo-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'sample')" class="sr-only" tabindex="-1">
-                <img id="preview-sample-photo" onclick="openPhotoZoom(this.src, 'স্যাম্পল ফটো প্রিভিউ')" class="mt-2 h-14 w-14 object-cover rounded hidden border cursor-zoom-in">
+                <div class="mt-2 flex items-center gap-2 flex-wrap">
+                  <img id="preview-sample-photo" onclick="openPhotoZoom(this.src, 'স্যাম্পল ফটো প্রিভিউ')" class="h-14 w-14 object-cover rounded hidden border-2 border-indigo-300 cursor-zoom-in">
+                  <div id="sample-photo-status" class="text-[11px] text-emerald-700 font-bold"></div>
+                </div>
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">ক্যাটলগ ছবি (২-৩টি সিলেক্ট করুন)</label>
-                <input type="file" id="catalog-photos" onchange="handleImageUpload(event, 'catalog')" class="w-full text-xs" accept="image/*" multiple>
-                <button type="button" onclick="openDirectCamera('catalog-photos-camera')" class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-purple-700 px-2 py-1 rounded-lg border bg-white">📷 ক্যামেরা দিয়ে ক্যাটালগ ছবি তুলুন</button>
+                <label class="block text-xs font-semibold text-slate-600 mb-1.5">ক্যাটলগ ছবি (২-৩টি সিলেক্ট করুন)</label>
+                <div class="flex flex-wrap gap-1.5">
+                  <label for="catalog-photos-camera" class="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-purple-600 hover:bg-purple-700 px-2.5 py-1.5 rounded-lg cursor-pointer shadow-sm">📷 ক্যামেরা</label>
+                  <label for="catalog-photos" class="inline-flex items-center gap-1 text-[11px] font-bold text-purple-800 bg-white hover:bg-purple-50 px-2.5 py-1.5 rounded-lg border border-purple-200 cursor-pointer shadow-sm">🖼️ গ্যালারি</label>
+                </div>
+                <input type="file" id="catalog-photos" onchange="handleImageUpload(event, 'catalog')" class="sr-only" tabindex="-1" accept="image/*" multiple>
                 <input type="file" id="catalog-photos-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'catalog')" class="sr-only" tabindex="-1">
                 <div id="preview-catalog-photos" class="mt-2 flex gap-1.5 flex-wrap"></div>
               </div>
@@ -597,8 +667,11 @@
                 <input type="text" id="pm-address" placeholder="কাস্টমারের ঠিকানা" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="text" id="pm-tailor" placeholder="কারিগরের নাম" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="text" id="pm-meas-text" placeholder="মাপ ও ডিজাইন (যেমন: ঝুল ১৪.৫, বডি ৩৬)" class="border rounded-lg px-3 py-2 text-sm bg-white">
-                <input type="file" id="pm-photo-file" onchange="handlePhotoMeasFile(event)" accept="image/*" multiple class="border rounded-lg px-2 py-1.5 text-xs bg-white">
-                <button type="button" onclick="openDirectCamera('pm-photo-camera')" class="border rounded-lg px-2 py-2 text-xs bg-white text-indigo-700 font-bold text-center">📷 ক্যামেরা দিয়ে ছবি তুলুন</button>
+                <div class="flex flex-wrap gap-1.5 items-center">
+                  <label for="pm-photo-camera" class="flex-1 border rounded-lg px-2 py-2 text-xs bg-indigo-600 text-white font-bold text-center cursor-pointer">📷 ক্যামেরা</label>
+                  <label for="pm-photo-file" class="flex-1 border rounded-lg px-2 py-2 text-xs bg-white text-indigo-700 font-bold text-center cursor-pointer">🖼️ গ্যালারি</label>
+                </div>
+                <input type="file" id="pm-photo-file" onchange="handlePhotoMeasFile(event)" accept="image/*" multiple class="sr-only" tabindex="-1">
                 <input type="file" id="pm-photo-camera" onchange="handlePhotoMeasFile(event)" accept="image/*" capture="environment" class="sr-only" tabindex="-1">
               </div>
               <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -2057,44 +2130,349 @@
       sel.value = name.trim();
     }
 
-    function readFileAsDataURL(file, options = {}) {
-      const maxDim = options.maxDim || 480;
-      const quality = options.quality || 0.46;
+    function isAndroidWebView() {
+      const ua = navigator.userAgent || '';
+      return /; wv\)|\bWebView\b|ReactNativeWebView|Median|GoNative|Cordova|Capacitor/i.test(ua) ||
+        (/Android/i.test(ua) && /Version\/\d+\.\d+/i.test(ua) && !/Chrome\/\d+/i.test(ua));
+    }
+
+    function releaseCanvas(canvas) {
+      if (!canvas) return;
+      try {
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch (_) {}
+    }
+
+    function safeRoundRect(ctx, x, y, w, h, r) {
+      const radius = Math.max(0, Math.min(Number(r) || 0, Math.abs(w) / 2, Math.abs(h) / 2));
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, radius);
+        return;
+      }
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function dataUrlToBlob(dataUrl) {
+      const str = String(dataUrl || '');
+      const commaIdx = str.indexOf(',');
+      if (commaIdx < 0) return new Blob([], { type: 'image/jpeg' });
+      const header = str.slice(0, commaIdx);
+      const base64 = str.slice(commaIdx + 1);
+      const mimeMatch = header.match(/^data:(.*?);base64/i);
+      const mime = (mimeMatch && mimeMatch[1]) || 'image/jpeg';
+      const byteString = atob(base64);
+      const len = byteString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = byteString.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+
+    function estimateDataUrlKB(dataUrl) {
+      const s = String(dataUrl || '');
+      const idx = s.indexOf(',');
+      const b64Len = idx >= 0 ? s.length - idx - 1 : s.length;
+      return Math.max(1, Math.round((b64Len * 0.75) / 1024));
+    }
+
+    async function copyTextSafely(text) {
+      const value = String(text || '');
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(value);
+          return true;
+        } catch (_) {}
+      }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return !!ok;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function openSamplePhotoPicker() {
+      document.getElementById('sample-photo-picker-modal')?.classList.remove('hidden');
+    }
+
+    function closeSamplePhotoPicker() {
+      document.getElementById('sample-photo-picker-modal')?.classList.add('hidden');
+    }
+
+    function clearNewOrderSamplePhoto() {
+      uploadedSampleBase64 = '';
+      const img = document.getElementById('preview-sample-photo');
+      if (img) {
+        img.src = '';
+        img.classList.add('hidden');
+      }
+      const status = document.getElementById('sample-photo-status');
+      if (status) status.innerHTML = '';
+      const f1 = document.getElementById('sample-photo');
+      if (f1) f1.value = '';
+      const f2 = document.getElementById('sample-photo-camera');
+      if (f2) f2.value = '';
+    }
+
+    window.__activeShareModalState = null;
+
+    function closeMobileSafeShareModal() {
+      const modal = document.getElementById('mobile-safe-share-modal');
+      if (modal) modal.classList.add('hidden');
+      const preview = document.getElementById('mshare-preview-box');
+      if (preview) preview.innerHTML = '';
+      const state = window.__activeShareModalState;
+      if (state && Array.isArray(state.previewUrls)) {
+        state.previewUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (_) {} });
+      }
+      window.__activeShareModalState = null;
+    }
+
+    function openMobileSafeShareModal(config) {
+      closeMobileSafeShareModal();
+      const files = Array.isArray(config?.files) ? config.files.filter(Boolean) : [];
+      const previewUrls = files.map(f => URL.createObjectURL(f));
+      const totalKB = Math.round(files.reduce((sum, f) => sum + (f.size || 0), 0) / 1024);
+
+      window.__activeShareModalState = {
+        title: config?.title || 'শেয়ার করুন',
+        text: config?.text || '',
+        phone: config?.phone || '',
+        files,
+        previewUrls
+      };
+
+      const titleEl = document.getElementById('mshare-modal-title');
+      const subEl = document.getElementById('mshare-modal-subtitle');
+      const previewEl = document.getElementById('mshare-preview-box');
+      const noteEl = document.getElementById('mshare-info-note');
+      const nativeBtn = document.getElementById('mshare-native-btn');
+      const dlBtn = document.getElementById('mshare-dl-btn');
+
+      if (titleEl) titleEl.innerText = config?.title || '📲 WhatsApp-এ পাঠান';
+      if (subEl) subEl.innerText = files.length
+        ? `${files.length}টি হালকা JPEG ইমেজ প্রস্তুত (${totalKB} KB) • ক্র্যাশ-সুরক্ষিত মোড`
+        : 'মেসেজ পাঠানোর জন্য প্রস্তুত';
+
+      if (previewEl) {
+        previewEl.innerHTML = previewUrls.length
+          ? previewUrls.map((u, idx) => `<img src="${u}" alt="Preview ${idx + 1}" class="h-32 w-auto object-contain rounded-lg border bg-white">`).join('')
+          : `<p class="text-xs text-slate-500 py-4 text-center">ইমেজ ছাড়াই সরাসরি টেক্সট মেমো পাঠাতে পারবেন।</p>`;
+      }
+
+      const canNativeFileShare = !isAndroidWebView() && files.length > 0 &&
+        typeof navigator.share === 'function' &&
+        (!navigator.canShare || (() => { try { return navigator.canShare({ files }); } catch (_) { return false; } })());
+
+      if (nativeBtn) {
+        if (canNativeFileShare) nativeBtn.classList.remove('hidden');
+        else nativeBtn.classList.add('hidden');
+      }
+
+      if (dlBtn) {
+        dlBtn.style.display = files.length ? '' : 'none';
+      }
+
+      if (noteEl) {
+        noteEl.innerText = config?.note || (
+          isAndroidWebView()
+            ? 'অ্যান্ড্রয়েড অ্যাপ (WebView) মোড চালু: অ্যাপ বন্ধ হওয়া এড়াতে "ইমেজ সেভ করুন" চেপে ছবি সেভ করুন এবং "সরাসরি WhatsApp চ্যাটে মেসেজ খুলুন" বোতামে চাপুন।'
+            : (canNativeFileShare
+              ? 'উপরের "Share মেনু দিয়ে ছবি + মেসেজ পাঠান" বোতামে চাপলে সরাসরি WhatsApp-এ ছবি সহ পাঠানো যাবে।'
+              : 'প্রথমে "ইমেজ সেভ করুন" এবং তারপর "সরাসরি WhatsApp চ্যাটে মেসেজ খুলুন" বোতামে চাপুন।')
+        );
+      }
+
+      document.getElementById('mobile-safe-share-modal')?.classList.remove('hidden');
+    }
+
+    function triggerMobileShareSheet() {
+      const state = window.__activeShareModalState;
+      if (!state || !state.files || !state.files.length) return;
+      if (typeof navigator.share !== 'function') {
+        alert('এই ব্রাউজারে সরাসরি Share মেনু নেই। "ইমেজ সেভ করুন" ও "সরাসরি WhatsApp" ব্যবহার করুন।');
+        return;
+      }
+      try {
+        // Must execute synchronously inside user click handler before any await!
+        const shareData = { title: state.title, text: state.text, files: state.files };
+        const p = navigator.share(shareData);
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            closeMobileSafeShareModal();
+          }).catch((err) => {
+            if (err && err.name === 'AbortError') return;
+            console.warn('Native file share failed, keeping fallback buttons:', err);
+            alert('এই ডিভাইসে সরাসরি ফাইল শেয়ার কাজ করেনি। নিচের "ইমেজ সেভ করুন" এবং "সরাসরি WhatsApp" বোতাম ব্যবহার করুন।');
+          });
+        }
+      } catch (err) {
+        console.warn('Native share invocation error:', err);
+        alert('সরাসরি শেয়ার সাপোর্ট করছে না। "ইমেজ সেভ করুন" এবং "সরাসরি WhatsApp" ব্যবহার করুন।');
+      }
+    }
+
+    function triggerMobileShareDirectWhatsApp() {
+      const state = window.__activeShareModalState;
+      if (!state) return;
+      openWhatsAppDirect(state.phone || '', state.text || '');
+    }
+
+    function triggerMobileShareDownload() {
+      const state = window.__activeShareModalState;
+      if (!state || !state.files || !state.files.length) return;
+      // Download sequentially with small spacing so mobile WebView is never overloaded
+      state.files.forEach((file, index) => {
+        setTimeout(() => {
+          triggerDownloadBlob(file, file.name || `Tailor-Card-${index + 1}.jpg`);
+        }, index * 350);
+      });
+    }
+
+    async function triggerMobileShareCopy() {
+      const state = window.__activeShareModalState;
+      if (!state) return;
+      const ok = await copyTextSafely(state.text || '');
+      alert(ok ? '✅ মেসেজ কপি হয়েছে! এখন WhatsApp-এ Paste করুন।' : 'কপি করা যায়নি।');
+    }
+
+    function drawCompressedImageSourceToJpeg(imgSource, origW, origH, maxDim, quality) {
+      let w = origW || maxDim;
+      let h = origH || maxDim;
+      if (w > maxDim || h > maxDim) {
+        if (w >= h) {
+          h = Math.max(1, Math.round((h * maxDim) / w));
+          w = maxDim;
+        } else {
+          w = Math.max(1, Math.round((w * maxDim) / h));
+          h = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w));
+      canvas.height = Math.max(1, Math.round(h));
+      try {
+        const ctx = canvas.getContext('2d', { alpha: false });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(imgSource, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', quality);
+      } finally {
+        releaseCanvas(canvas);
+      }
+    }
+
+    async function readFileAsDataURL(file, options = {}) {
+      const maxDim = options.maxDim || 500;
+      const quality = options.quality || 0.48;
+      if (!file) return '';
+
+      if (!String(file.type || '').startsWith('image/')) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // 1. Try memory-safe native C++ downscale via createImageBitmap first
+      if (typeof createImageBitmap === 'function') {
+        let bitmap = null;
+        try {
+          bitmap = await createImageBitmap(file, { resizeWidth: maxDim * 2, resizeQuality: 'medium' });
+          if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
+            return drawCompressedImageSourceToJpeg(bitmap, bitmap.width, bitmap.height, maxDim, quality);
+          }
+        } catch (_) {
+          // Some WebViews reject resize options; fall back to objectURL below
+        } finally {
+          if (bitmap && typeof bitmap.close === 'function') {
+            try { bitmap.close(); } catch (_) {}
+          }
+        }
+      }
+
+      // 2. ObjectURL decode avoids loading raw 10MB+ file as a huge base64 string first
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const objUrl = URL.createObjectURL(file);
+        try {
+          const out = await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+              try {
+                const compressed = drawCompressedImageSourceToJpeg(
+                  img,
+                  img.naturalWidth || img.width,
+                  img.naturalHeight || img.height,
+                  maxDim,
+                  quality
+                );
+                resolve(compressed);
+              } catch (err) {
+                reject(err);
+              } finally {
+                img.onload = null;
+                img.onerror = null;
+                img.src = '';
+              }
+            };
+            img.onerror = (e) => {
+              img.onload = null;
+              img.onerror = null;
+              img.src = '';
+              reject(e);
+            };
+            img.src = objUrl;
+          });
+          if (out) return out;
+        } catch (_) {
+          // Fall back to FileReader below
+        } finally {
+          try { URL.revokeObjectURL(objUrl); } catch (_) {}
+        }
+      }
+
+      // 3. Last-resort FileReader fallback
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
           const rawDataUrl = reader.result;
-          if (!file || !String(file.type || '').startsWith('image/')) {
-            return resolve(rawDataUrl);
-          }
           const img = new Image();
           img.onload = () => {
             try {
-              let w = img.naturalWidth || img.width || maxDim;
-              let h = img.naturalHeight || img.height || maxDim;
-              if (w > maxDim || h > maxDim) {
-                if (w >= h) {
-                  h = Math.round((h * maxDim) / w);
-                  w = maxDim;
-                } else {
-                  w = Math.round((w * maxDim) / h);
-                  h = maxDim;
-                }
-              }
-              const canvas = document.createElement('canvas');
-              canvas.width = Math.max(1, w);
-              canvas.height = Math.max(1, h);
-              const ctx = canvas.getContext('2d');
-              ctx.fillStyle = '#ffffff';
-              ctx.fillRect(0, 0, canvas.width, canvas.height);
-              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              const compressed = canvas.toDataURL('image/jpeg', quality);
+              const compressed = drawCompressedImageSourceToJpeg(
+                img,
+                img.naturalWidth || img.width,
+                img.naturalHeight || img.height,
+                maxDim,
+                quality
+              );
               resolve(compressed && compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
-            } catch (err) {
+            } catch (_) {
               resolve(rawDataUrl);
+            } finally {
+              img.src = '';
             }
           };
-          img.onerror = () => resolve(rawDataUrl);
+          img.onerror = () => { img.src = ''; resolve(rawDataUrl); };
           img.src = rawDataUrl;
         };
         reader.onerror = reject;
@@ -2110,31 +2488,23 @@
         const img = new Image();
         img.onload = () => {
           try {
-            let w = img.naturalWidth || img.width || maxDim;
-            let h = img.naturalHeight || img.height || maxDim;
-            if (w > maxDim || h > maxDim) {
-              if (w >= h) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
-              }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, w);
-            canvas.height = Math.max(1, h);
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            const out = canvas.toDataURL('image/jpeg', quality);
+            const out = drawCompressedImageSourceToJpeg(
+              img,
+              img.naturalWidth || img.width,
+              img.naturalHeight || img.height,
+              maxDim,
+              quality
+            );
             resolve(out && out.length < dataUrl.length ? out : dataUrl);
-          } catch (e) {
+          } catch (_) {
             resolve(dataUrl);
+          } finally {
+            img.onload = null;
+            img.onerror = null;
+            img.src = '';
           }
         };
-        img.onerror = () => resolve(dataUrl);
+        img.onerror = () => { img.src = ''; resolve(dataUrl); };
         img.src = dataUrl;
       });
     }
@@ -2204,22 +2574,33 @@
       const input = event && event.target;
       const files = Array.from(input?.files || []);
       if (!files.length) return;
+      closeSamplePhotoPicker();
       try {
         if (type === 'sample') {
-          uploadedSampleBase64 = await readFileAsDataURL(files[0], { maxDim: 480, quality: 0.46 });
+          const status = document.getElementById('sample-photo-status');
+          if (status) status.innerText = '⏳ অটো-কম্প্রেস হচ্ছে...';
+          uploadedSampleBase64 = await readFileAsDataURL(files[0], { maxDim: 520, quality: 0.48 });
           const img = document.getElementById('preview-sample-photo');
-          img.src = uploadedSampleBase64;
-          img.classList.remove('hidden');
+          if (img) {
+            img.src = uploadedSampleBase64;
+            img.classList.remove('hidden');
+          }
+          if (status) {
+            const kb = estimateDataUrlKB(uploadedSampleBase64);
+            status.innerHTML = `✅ কম্প্রেসড (${kb} KB) <button type="button" onclick="clearNewOrderSamplePhoto()" class="ml-1 text-rose-600 underline">মুছুন</button>`;
+          }
         } else if (type === 'catalog') {
           const newImgs = [];
           for (const file of files.slice(0, 3)) {
-            newImgs.push(await readFileAsDataURL(file, { maxDim: 420, quality: 0.42 }));
+            newImgs.push(await readFileAsDataURL(file, { maxDim: 440, quality: 0.42 }));
           }
           uploadedCatalogBase64List = [...uploadedCatalogBase64List, ...newImgs].slice(-3);
           renderNewOrderCatalogPreviews();
         }
       } catch (err) {
         console.error('Image upload failed:', err);
+        const status = document.getElementById('sample-photo-status');
+        if (status) status.innerText = '';
         alert('ছবি লোড করা যায়নি। ছোট সাইজের ছবি দিয়ে আবার চেষ্টা করুন।');
       } finally {
         if (input) input.value = '';
@@ -2259,15 +2640,11 @@
       document.getElementById('chk-interlock').checked = false;
       document.getElementById('pico-price').value = '';
       document.getElementById('interlock-price').value = '';
-      document.getElementById('sample-photo').value = '';
-      const sampleCamera = document.getElementById('sample-photo-camera');
-      if (sampleCamera) sampleCamera.value = '';
+      clearNewOrderSamplePhoto();
       document.getElementById('catalog-photos').value = '';
       const catalogCamera = document.getElementById('catalog-photos-camera');
       if (catalogCamera) catalogCamera.value = '';
-      document.getElementById('preview-sample-photo').classList.add('hidden');
       document.getElementById('preview-catalog-photos').innerHTML = '';
-      uploadedSampleBase64 = '';
       uploadedCatalogBase64List = [];
       document.querySelectorAll('.m-field, .body-m-field, .blouse-m-field, .churidar-m-field, .fixed-m-field').forEach(inp => inp.value = '');
       ['body','blouse','churidar'].forEach(cat => { document.getElementById(`use-${cat}-measurements`).checked = false; });
@@ -2393,11 +2770,15 @@
 
       uploadedSampleBase64 = item.samplePhoto || '';
       const sampImg = document.getElementById('preview-sample-photo');
+      const sampStatus = document.getElementById('sample-photo-status');
       if (uploadedSampleBase64) {
         sampImg.src = uploadedSampleBase64;
         sampImg.classList.remove('hidden');
+        if (sampStatus) sampStatus.innerHTML = `✅ ছবি যুক্ত <button type="button" onclick="clearNewOrderSamplePhoto()" class="ml-1 text-rose-600 underline">মুছুন</button>`;
       } else {
+        sampImg.src = '';
         sampImg.classList.add('hidden');
+        if (sampStatus) sampStatus.innerHTML = '';
       }
 
       uploadedCatalogBase64List = Array.isArray(item.catalogPhotos) ? [...item.catalogPhotos] : [];
@@ -2474,7 +2855,20 @@
       document.getElementById('cart-due').innerText = `₹ ${Math.max(0, total - adv)}`;
     }
 
-    function autoAppendOrderToPhotoMeasurements(order) {
+    function persistPhotoMeasurementsSafely() {
+      try {
+        localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      } catch (storageErr) {
+        try {
+          // Keep the newest 20 items cached locally when browser storage quota is tight; cloud orders rebuild the rest.
+          localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements.slice(0, 20)));
+        } catch (_) {
+          console.warn('Measurement photo cache is full; cloud orders will rebuild this history on reload.', storageErr);
+        }
+      }
+    }
+
+    function autoAppendOrderToPhotoMeasurements(order, options = {}) {
       if (!order || !order.id) return;
       const items = Array.isArray(order.items) ? order.items : [];
       items.forEach((item, idx) => {
@@ -2515,16 +2909,19 @@
         if (existingIndex >= 0) photoMeasurements[existingIndex] = { ...photoMeasurements[existingIndex], ...record };
         else photoMeasurements.unshift(record);
       });
-      try { localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements)); }
-      catch (storageErr) { console.warn('Measurement photo cache is full; cloud orders will rebuild this history on reload.', storageErr); }
-      if (typeof renderPhotoMeasurements === 'function') renderPhotoMeasurements();
+      if (!options.deferSaveAndRender) {
+        persistPhotoMeasurementsSafely();
+        if (typeof renderPhotoMeasurements === 'function') renderPhotoMeasurements();
+      }
     }
 
     function syncSavedOrdersToPhotoMeasurements(orders) {
       (Array.isArray(orders) ? orders : []).forEach(order => {
-        try { autoAppendOrderToPhotoMeasurements(order); }
+        try { autoAppendOrderToPhotoMeasurements(order, { deferSaveAndRender: true }); }
         catch (err) { console.warn('Customer measurement history sync skipped:', err); }
       });
+      persistPhotoMeasurementsSafely();
+      if (typeof renderPhotoMeasurements === 'function') renderPhotoMeasurements();
     }
 
     function loadImageElement(src) {
@@ -2538,164 +2935,223 @@
       });
     }
 
-    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
-      const words = String(text || '').split(' ');
-      let line = '';
+    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, dryRun = false) {
+      const paragraphs = String(text || '').split(/\n/);
       let curY = y;
-      for (let n = 0; n < words.length; n++) {
-        const testLine = line + words[n] + ' ';
-        const metrics = ctx.measureText(testLine);
-        if (metrics.width > maxWidth && n > 0) {
-          ctx.fillText(line.trim(), x, curY);
-          line = words[n] + ' ';
+      for (const para of paragraphs) {
+        const words = para.split(' ');
+        let line = '';
+        for (let n = 0; n < words.length; n++) {
+          let word = words[n];
+          // Break very long tokens (e.g. URLs) so they fit inside the card
+          if (ctx.measureText(word).width > maxWidth) {
+            if (line.trim()) {
+              if (!dryRun) ctx.fillText(line.trim(), x, curY);
+              curY += lineHeight;
+              line = '';
+            }
+            let chunk = '';
+            for (const ch of word) {
+              if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+                if (!dryRun) ctx.fillText(chunk, x, curY);
+                curY += lineHeight;
+                chunk = ch;
+              } else {
+                chunk += ch;
+              }
+            }
+            line = chunk + ' ';
+            continue;
+          }
+          const testLine = line + word + ' ';
+          if (ctx.measureText(testLine).width > maxWidth && line.trim()) {
+            if (!dryRun) ctx.fillText(line.trim(), x, curY);
+            line = word + ' ';
+            curY += lineHeight;
+          } else {
+            line = testLine;
+          }
+        }
+        if (line.trim() || para === '') {
+          if (!dryRun && line.trim()) ctx.fillText(line.trim(), x, curY);
           curY += lineHeight;
-        } else {
-          line = testLine;
         }
       }
-      ctx.fillText(line.trim(), x, curY);
-      return curY + lineHeight;
+      return curY;
     }
 
-    async function generateCustomerMemoCanvasDataUrl(order) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 780;
+    async function generateCustomerMemoCanvasDataUrl(order, options = {}) {
       const items = order.items || [];
-      canvas.height = 630 + items.length * 108;
-      const ctx = canvas.getContext('2d');
+      const linkText = typeof window.__getCustomerStatusLink === 'function' ? window.__getCustomerStatusLink(order) : getShareableBaseUrl();
+      const termsText = erpConfig.shopTerms || DEFAULT_TERMS;
 
-      const outerGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-      outerGrad.addColorStop(0, '#ff007f');
-      outerGrad.addColorStop(0.5, '#7928ca');
-      outerGrad.addColorStop(1, '#00c6ff');
-      ctx.fillStyle = outerGrad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // Measure dynamic bottom height safely using a 1x1 temporary context
+      const mCanvas = document.createElement('canvas');
+      const mCtx = mCanvas.getContext('2d');
+      mCtx.font = 'bold 13px "Hind Siliguri", sans-serif';
+      const guideBottom = wrapCanvasText(mCtx, STATUS_LINK_GUIDE, 48, 0, 780 - 96, 17, true);
+      const linkBottom = wrapCanvasText(mCtx, `লিংক: ${linkText}`, 48, guideBottom, 780 - 96, 17, true);
+      mCtx.font = '13px "Hind Siliguri", sans-serif';
+      const termsHeight = Math.max(36, wrapCanvasText(mCtx, termsText, 60, 0, 780 - 120, 17, true));
+      releaseCanvas(mCanvas);
 
-      const cardGrad = ctx.createLinearGradient(24, 24, canvas.width - 24, canvas.height - 24);
-      cardGrad.addColorStop(0, '#fffbeb');
-      cardGrad.addColorStop(0.5, '#fdf2f8');
-      cardGrad.addColorStop(1, '#eef2ff');
-      ctx.fillStyle = cardGrad;
-      ctx.beginPath();
-      ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 24);
-      ctx.fill();
+      const logicalWidth = 780;
+      const itemsEndY = 238 + items.length * 106;
+      const billEndY = itemsEndY + 92;
+      const extraTextHeight = linkBottom + termsHeight + 82;
+      const logicalHeight = Math.max(630, billEndY + extraTextHeight);
 
-      const headGrad = ctx.createLinearGradient(40, 40, canvas.width - 40, 140);
-      headGrad.addColorStop(0, '#312e81');
-      headGrad.addColorStop(0.6, '#86198f');
-      headGrad.addColorStop(1, '#be123c');
-      ctx.fillStyle = headGrad;
-      ctx.beginPath();
-      ctx.roundRect(40, 40, canvas.width - 80, 102, 18);
-      ctx.fill();
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || isAndroidWebView();
+      const maxPixels = isMobile ? 550000 : 1800000;
+      const scale = Math.min(1, Math.sqrt(maxPixels / (logicalWidth * logicalHeight)));
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 26px "Hind Siliguri", sans-serif';
-      ctx.fillText(erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার', 60, 72);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(logicalWidth * scale));
+      canvas.height = Math.max(1, Math.floor(logicalHeight * scale));
+      try {
+        const ctx = canvas.getContext('2d', { alpha: false });
+        ctx.scale(scale, scale);
 
-      const shopAddrText = erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ';
-      const shopPhoneText = erpConfig.shopPhone ? ` | 📞 ${erpConfig.shopPhone}` : '';
-      ctx.fillStyle = '#e0e7ff';
-      ctx.font = '600 14px "Hind Siliguri", sans-serif';
-      ctx.fillText(`📍 ${shopAddrText}${shopPhoneText}`, 60, 98);
+        const outerGrad = ctx.createLinearGradient(0, 0, logicalWidth, logicalHeight);
+        outerGrad.addColorStop(0, '#ff007f');
+        outerGrad.addColorStop(0.5, '#7928ca');
+        outerGrad.addColorStop(1, '#00c6ff');
+        ctx.fillStyle = outerGrad;
+        ctx.fillRect(0, 0, logicalWidth, logicalHeight);
 
-      ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 17px "Hind Siliguri", sans-serif';
-      ctx.fillText(`মেমো নং: #${order.memoNo || '-'}   |   মেমো OTP: ${order.memoOtp || '-'}`, 60, 126);
-
-      ctx.fillStyle = '#e0e7ff';
-      ctx.beginPath();
-      ctx.roundRect(48, 156, canvas.width - 96, 68, 14);
-      ctx.fill();
-
-      ctx.fillStyle = '#1e1b4b';
-      ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
-      ctx.fillText(`কাস্টমার: ${order.custName} (${order.custPhone})`, 64, 184);
-      ctx.font = '600 16px "Hind Siliguri", sans-serif';
-      ctx.fillStyle = '#4338ca';
-      ctx.fillText(`ডেলিভারি তারিখ: ${order.deliveryDate}${order.custAddress ? ' • ঠিকানা: ' + order.custAddress : ''}`, 64, 210);
-
-      let y = 238;
-      for (let i = 0; i < items.length; i++) {
-        const it = items[i];
-        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#fef9c3';
-        ctx.strokeStyle = '#c084fc';
-        ctx.lineWidth = 2;
+        const cardGrad = ctx.createLinearGradient(24, 24, logicalWidth - 24, logicalHeight - 24);
+        cardGrad.addColorStop(0, '#fffbeb');
+        cardGrad.addColorStop(0.5, '#fdf2f8');
+        cardGrad.addColorStop(1, '#eef2ff');
+        ctx.fillStyle = cardGrad;
         ctx.beginPath();
-        ctx.roundRect(48, y, canvas.width - 96, 94, 14);
+        safeRoundRect(ctx, 24, 24, logicalWidth - 48, logicalHeight - 48, 24);
+        ctx.fill();
+
+        const headGrad = ctx.createLinearGradient(40, 40, logicalWidth - 40, 140);
+        headGrad.addColorStop(0, '#312e81');
+        headGrad.addColorStop(0.6, '#86198f');
+        headGrad.addColorStop(1, '#be123c');
+        ctx.fillStyle = headGrad;
+        ctx.beginPath();
+        safeRoundRect(ctx, 40, 40, logicalWidth - 80, 102, 18);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px "Hind Siliguri", sans-serif';
+        ctx.fillText(erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার', 60, 72);
+
+        const shopAddrText = erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ';
+        const shopPhoneText = erpConfig.shopPhone ? ` | 📞 ${erpConfig.shopPhone}` : '';
+        ctx.fillStyle = '#e0e7ff';
+        ctx.font = '600 14px "Hind Siliguri", sans-serif';
+        ctx.fillText(`📍 ${shopAddrText}${shopPhoneText}`, 60, 98);
+
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 17px "Hind Siliguri", sans-serif';
+        ctx.fillText(`মেমো নং: #${order.memoNo || '-'}   |   মেমো OTP: ${order.memoOtp || '-'}`, 60, 126);
+
+        ctx.fillStyle = '#e0e7ff';
+        ctx.beginPath();
+        safeRoundRect(ctx, 48, 156, logicalWidth - 96, 68, 14);
+        ctx.fill();
+
+        ctx.fillStyle = '#1e1b4b';
+        ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
+        ctx.fillText(`কাস্টমার: ${order.custName} (${order.custPhone})`, 64, 184);
+        ctx.font = '600 16px "Hind Siliguri", sans-serif';
+        ctx.fillStyle = '#4338ca';
+        ctx.fillText(`ডেলিভারি তারিখ: ${order.deliveryDate}${order.custAddress ? ' • ঠিকানা: ' + order.custAddress : ''}`, 64, 210);
+
+        let y = 238;
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#fef9c3';
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          safeRoundRect(ctx, 48, y, logicalWidth - 96, 94, 14);
+          ctx.fill();
+          ctx.stroke();
+
+          const primaryPhoto = it.samplePhoto || '';
+          const photoImg = await loadImageElement(primaryPhoto);
+          if (photoImg && photoImg.naturalWidth > 0) {
+            ctx.drawImage(photoImg, 60, y + 12, 70, 70);
+            photoImg.src = '';
+          } else {
+            ctx.fillStyle = '#fae8ff';
+            ctx.fillRect(60, y + 12, 70, 70);
+            ctx.fillStyle = '#86198f';
+            ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
+            ctx.fillText('স্যাম্পল', 74, y + 52);
+          }
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
+          ctx.fillText(`${i + 1}. ${it.garment} — ₹${it.price}`, 144, y + 36);
+
+          const photoTags = [
+            it.samplePhoto ? 'স্যাম্পল ছবি যুক্ত' : '',
+            it.designNo ? `ডিজাইন: ${it.designNo}` : '',
+            it.picoChecked ? `পিকো: ₹${it.picoPrice}` : '',
+            it.interlockChecked ? `ইন্টারলক: ₹${it.interlockPrice}` : ''
+          ].filter(Boolean).join(' • ');
+
+          ctx.fillStyle = '#6d28d9';
+          ctx.font = '600 14px "Hind Siliguri", sans-serif';
+          ctx.fillText(photoTags || 'স্ট্যান্ডার্ড সেলাই', 144, y + 66);
+
+          y += 106;
+        }
+
+        const billGrad = ctx.createLinearGradient(48, y + 4, logicalWidth - 48, y + 92);
+        billGrad.addColorStop(0, '#059669');
+        billGrad.addColorStop(1, '#0d9488');
+        ctx.fillStyle = billGrad;
+        ctx.beginPath();
+        safeRoundRect(ctx, 48, y + 4, logicalWidth - 96, 88, 16);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 19px "Hind Siliguri", sans-serif';
+        ctx.fillText(`মোট বিল: ₹${order.totalBill}   |   অ্যাডভান্স জমা: ₹${order.advance}`, 66, y + 38);
+
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 21px "Hind Siliguri", sans-serif';
+        ctx.fillText(`বকেয়া টাকা: ₹${order.dueAmount}`, 66, y + 72);
+
+        ctx.fillStyle = '#1e1b4b';
+        ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
+        let nextY = wrapCanvasText(ctx, STATUS_LINK_GUIDE, 48, y + 114, logicalWidth - 96, 17);
+        ctx.fillStyle = '#4338ca';
+        nextY = wrapCanvasText(ctx, `লিংক: ${linkText}`, 48, nextY, logicalWidth - 96, 17);
+
+        const termsBoxH = Math.max(66, termsHeight + 36);
+        ctx.fillStyle = '#fff1f2';
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        safeRoundRect(ctx, 48, nextY + 4, logicalWidth - 96, termsBoxH, 12);
         ctx.fill();
         ctx.stroke();
 
-        const primaryPhoto = it.samplePhoto || '';
-        const photoImg = await loadImageElement(primaryPhoto);
-        if (photoImg) {
-          ctx.drawImage(photoImg, 60, y + 12, 70, 70);
-        } else {
-          ctx.fillStyle = '#fae8ff';
-          ctx.fillRect(60, y + 12, 70, 70);
-          ctx.fillStyle = '#86198f';
-          ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
-          ctx.fillText('স্যাম্পল', 74, y + 52);
+        ctx.fillStyle = '#9f1239';
+        ctx.font = 'bold 14px "Hind Siliguri", sans-serif';
+        ctx.fillText('দোকানের শর্তাবলী:', 60, nextY + 24);
+        ctx.fillStyle = '#334155';
+        ctx.font = '13px "Hind Siliguri", sans-serif';
+        wrapCanvasText(ctx, termsText, 60, nextY + 44, logicalWidth - 120, 17);
+
+        if (options.asBlob && canvas.toBlob) {
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.80));
+          if (blob) return blob;
         }
-
-        ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
-        ctx.fillText(`${i + 1}. ${it.garment} — ₹${it.price}`, 144, y + 36);
-
-        const photoTags = [
-          it.samplePhoto ? 'স্যাম্পল ছবি যুক্ত' : '',
-          '' ,
-          it.designNo ? `ডিজাইন: ${it.designNo}` : '',
-          it.picoChecked ? `পিকো: ₹${it.picoPrice}` : '',
-          it.interlockChecked ? `ইন্টারলক: ₹${it.interlockPrice}` : ''
-        ].filter(Boolean).join(' • ');
-
-        ctx.fillStyle = '#6d28d9';
-        ctx.font = '600 14px "Hind Siliguri", sans-serif';
-        ctx.fillText(photoTags || 'স্ট্যান্ডার্ড সেলাই', 144, y + 66);
-
-        y += 106;
+        const outUrl = canvas.toDataURL('image/jpeg', 0.82);
+        return options.asBlob ? dataUrlToBlob(outUrl) : outUrl;
+      } finally {
+        releaseCanvas(canvas);
       }
-
-      const billGrad = ctx.createLinearGradient(48, y + 4, canvas.width - 48, y + 92);
-      billGrad.addColorStop(0, '#059669');
-      billGrad.addColorStop(1, '#0d9488');
-      ctx.fillStyle = billGrad;
-      ctx.beginPath();
-      ctx.roundRect(48, y + 4, canvas.width - 96, 88, 16);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 19px "Hind Siliguri", sans-serif';
-      ctx.fillText(`মোট বিল: ₹${order.totalBill}   |   অ্যাডভান্স জমা: ₹${order.advance}`, 66, y + 38);
-
-      ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 21px "Hind Siliguri", sans-serif';
-      ctx.fillText(`বকেয়া টাকা: ₹${order.dueAmount}`, 66, y + 72);
-
-      const linkText = typeof window.__getCustomerStatusLink === 'function' ? window.__getCustomerStatusLink(order) : getShareableBaseUrl();
-      ctx.fillStyle = '#1e1b4b';
-      ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
-      let nextY = wrapCanvasText(ctx, STATUS_LINK_GUIDE, 48, y + 114, canvas.width - 96, 17);
-      ctx.fillStyle = '#4338ca';
-      nextY = wrapCanvasText(ctx, `লিংক: ${linkText}`, 48, nextY, canvas.width - 96, 17);
-
-      ctx.fillStyle = '#fff1f2';
-      ctx.strokeStyle = '#fb7185';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(48, nextY + 4, canvas.width - 96, 76, 12);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#9f1239';
-      ctx.font = 'bold 14px "Hind Siliguri", sans-serif';
-      ctx.fillText('দোকানের শর্তাবলী:', 60, nextY + 24);
-      ctx.fillStyle = '#334155';
-      ctx.font = '13px "Hind Siliguri", sans-serif';
-      wrapCanvasText(ctx, erpConfig.shopTerms || DEFAULT_TERMS, 60, nextY + 44, canvas.width - 120, 17);
-
-      return canvas.toDataURL('image/png');
     }
 
     function collectAllItemPhotos(item) {
@@ -2721,11 +3177,15 @@
       const cats = item.measurementCategories && typeof item.measurementCategories === 'object' ? item.measurementCategories : {};
       const lines = Object.entries(cats).map(([cat, values]) => {
         const entries = Object.entries(values || {}).filter(([,v]) => v !== undefined && v !== null && String(v).trim() !== '');
-        return entries.length ? `${labels[cat] || cat}: ${entries.map(([k,v]) => `${k}: ${v}`).join('  •  ')}` : '';
+        return entries.length ? `${labels[cat] || cat}: ${entries.map(([k,v]) => `${k}: ${valueFormatSafe(v)}`).join('  •  ')}` : '';
       }).filter(Boolean);
       if (lines.length) return lines;
       const legacy = String(item.measText || '').trim();
       return legacy && legacy !== 'মাপ উল্লেখ করা হয়নি' ? legacy.split(/\n+/).filter(Boolean) : ['মাপ উল্লেখ করা হয়নি'];
+    }
+
+    function valueFormatSafe(v) {
+      return String(v ?? '').trim();
     }
 
     function getKarigarMeasurementTitle(item) {
@@ -2740,95 +3200,96 @@
       const items = Array.isArray(itemsList) && itemsList.length ? itemsList : [];
       if (!items.length) return '';
       const first = items[0];
-      // Desktop keeps 2x output. Mobile uses a memory-safe 1x canvas so
-      // Android browsers/WebViews do not get killed while creating large cards.
       const logicalWidth = 1200;
       const rowHeight = 500;
       const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        isAndroidWebView() ||
         (window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
-      const requestedScale = isMobileDevice ? 1 : 2;
-      const maxCanvasPixels = isMobileDevice ? 850000 : 12000000;
+      const requestedScale = isMobileDevice ? 0.85 : 1.5;
+      const maxCanvasPixels = isMobileDevice ? 580000 : 8000000;
       const logicalHeight = 190 + items.length * rowHeight;
       const scale = Math.min(requestedScale, Math.sqrt(maxCanvasPixels / (logicalWidth * logicalHeight)));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.floor(logicalWidth * scale));
       canvas.height = Math.max(1, Math.floor(logicalHeight * scale));
-      const ctx = canvas.getContext('2d', { alpha: false });
-      ctx.scale(scale, scale);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
+      try {
+        const ctx = canvas.getContext('2d', { alpha: false });
+        ctx.scale(scale, scale);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = isMobileDevice ? 'medium' : 'high';
 
-      ctx.fillStyle = '#1e1b4b'; ctx.fillRect(0, 0, logicalWidth, canvas.height / scale);
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(20, 20, logicalWidth - 40, canvas.height / scale - 40, 22); ctx.fill();
-      ctx.fillStyle = '#4338ca'; ctx.beginPath(); ctx.roundRect(36, 36, logicalWidth - 72, 76, 14); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px "Hind Siliguri", sans-serif';
-      const batchBadge = items.length > 1 ? ` • মোট ${items.length}টি পোশাক একসাথে` : '';
-      ctx.fillText(`কারিগর কার্ড ভিউ ${first.memoNo ? '(মেমো #' + first.memoNo + ')' : ''}${batchBadge}`, 52, 70);
-      ctx.font = '600 14px "Hind Siliguri", sans-serif'; ctx.fillStyle = '#e0e7ff';
-      ctx.fillText(`কাস্টমার: ${first.name || '-'} (${first.phone || '-'}) | কারিগর: ${first.tailor || '-'}`, 52, 98);
+        ctx.fillStyle = '#1e1b4b'; ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); safeRoundRect(ctx, 20, 20, logicalWidth - 40, logicalHeight - 40, 22); ctx.fill();
+        ctx.fillStyle = '#4338ca'; ctx.beginPath(); safeRoundRect(ctx, 36, 36, logicalWidth - 72, 76, 14); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px "Hind Siliguri", sans-serif';
+        const batchBadge = items.length > 1 ? ` • মোট ${items.length}টি পোশাক একসাথে` : '';
+        ctx.fillText(`কারিগর কার্ড ভিউ ${first.memoNo ? '(মেমো #' + first.memoNo + ')' : ''}${batchBadge}`, 52, 70);
+        ctx.font = '600 14px "Hind Siliguri", sans-serif'; ctx.fillStyle = '#e0e7ff';
+        ctx.fillText(`কাস্টমার: ${first.name || '-'} (${first.phone || '-'}) | কারিগর: ${first.tailor || '-'}`, 52, 98);
 
-      let y = 128;
-      for (let idx = 0; idx < items.length; idx++) {
-        const it = items[idx];
-        ctx.fillStyle = idx % 2 === 0 ? '#f8fafc' : '#eef2ff'; ctx.strokeStyle = '#c7d2fe'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(36, y, logicalWidth - 72, rowHeight - 14, 16); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#312e81'; ctx.font = 'bold 20px "Hind Siliguri", sans-serif';
-        ctx.fillText(`${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' • ডিজাইন: ' + it.designNo : ''}`, 52, y + 30);
+        let y = 128;
+        for (let idx = 0; idx < items.length; idx++) {
+          const it = items[idx];
+          ctx.fillStyle = idx % 2 === 0 ? '#f8fafc' : '#eef2ff'; ctx.strokeStyle = '#c7d2fe'; ctx.lineWidth = 2;
+          ctx.beginPath(); safeRoundRect(ctx, 36, y, logicalWidth - 72, rowHeight - 14, 16); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#312e81'; ctx.font = 'bold 20px "Hind Siliguri", sans-serif';
+          ctx.fillText(`${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' • ডিজাইন: ' + it.designNo : ''}`, 52, y + 30);
 
-        const photos = collectAllItemPhotos(it).slice(0, 3);
-        const photoSlots = [52, 286, 520];
-        if (photos.length) {
-          for (let pIdx = 0; pIdx < photos.length; pIdx++) {
-            const imgEl = await loadImageElement(photos[pIdx].src);
-            const px = photoSlots[pIdx];
-            if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
-              // Larger catalog/sample previews; fit without cropping or stretching.
-              const maxW = 214, maxH = 232;
-              const ratio = Math.min(maxW / imgEl.naturalWidth, maxH / imgEl.naturalHeight, 1);
-              const w = imgEl.naturalWidth * ratio, h = imgEl.naturalHeight * ratio;
-              ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
-              ctx.beginPath(); ctx.roundRect(px - 5, y + 48 - 5, maxW + 10, maxH + 10, 8); ctx.fill(); ctx.stroke();
-              ctx.drawImage(imgEl, px + (maxW - w) / 2, y + 48 + (maxH - h) / 2, w, h);
-              ctx.fillStyle = '#1e1b4b'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
-              ctx.fillText(photos[pIdx].label, px, y + 302);
+          const photos = collectAllItemPhotos(it).slice(0, 3);
+          const photoSlots = [52, 286, 520];
+          if (photos.length) {
+            for (let pIdx = 0; pIdx < photos.length; pIdx++) {
+              const imgEl = await loadImageElement(photos[pIdx].src);
+              const px = photoSlots[pIdx];
+              if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+                const maxW = 214, maxH = 232;
+                const ratio = Math.min(maxW / imgEl.naturalWidth, maxH / imgEl.naturalHeight, 1);
+                const w = imgEl.naturalWidth * ratio, h = imgEl.naturalHeight * ratio;
+                ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+                ctx.beginPath(); safeRoundRect(ctx, px - 5, y + 48 - 5, maxW + 10, maxH + 10, 8); ctx.fill(); ctx.stroke();
+                ctx.drawImage(imgEl, px + (maxW - w) / 2, y + 48 + (maxH - h) / 2, w, h);
+                imgEl.src = '';
+                ctx.fillStyle = '#1e1b4b'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
+                ctx.fillText(photos[pIdx].label, px, y + 302);
+              }
             }
+          } else {
+            ctx.fillStyle = '#e2e8f0'; ctx.fillRect(52, y + 48, 214, 232);
+            ctx.fillStyle = '#475569'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif'; ctx.fillText('ছবি নেই', 125, y + 170);
           }
-        } else {
-          ctx.fillStyle = '#e2e8f0'; ctx.fillRect(52, y + 48, 214, 232);
-          ctx.fillStyle = '#475569'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif'; ctx.fillText('ছবি নেই', 125, y + 170);
+
+          const panelX = 760, panelW = 390;
+          ctx.fillStyle = '#eef2ff'; ctx.strokeStyle = '#818cf8'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); safeRoundRect(ctx, panelX, y + 46, panelW, 205, 12); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#312e81'; ctx.font = 'bold 25px "Hind Siliguri", sans-serif';
+          ctx.fillText(getKarigarMeasurementTitle(it), panelX + 14, y + 80);
+          ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
+          let my = y + 108;
+          for (const line of getKarigarMeasurementLines(it)) {
+            my = wrapCanvasText(ctx, line, panelX + 14, my, panelW - 28, 19);
+            if (my > y + 238) break;
+          }
+
+          ctx.fillStyle = '#fff7ed'; ctx.strokeStyle = '#fdba74';
+          ctx.beginPath(); safeRoundRect(ctx, panelX, y + 264, panelW, 180, 12); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#9a3412'; ctx.font = 'bold 17px "Hind Siliguri", sans-serif'; ctx.fillText('📝 বিবরণ / বিশেষ নির্দেশনা', panelX + 14, y + 294);
+          ctx.fillStyle = '#1f2937'; ctx.font = '14px "Hind Siliguri", sans-serif';
+          wrapCanvasText(ctx, it.extraNotes || it.description || 'বিশেষ কোনো বিবরণ নেই', panelX + 14, y + 324, panelW - 28, 21);
+          y += rowHeight;
         }
 
-        // Measurement box is slightly shorter; description box gets more writing space.
-        const panelX = 760, panelW = 390;
-        ctx.fillStyle = '#eef2ff'; ctx.strokeStyle = '#818cf8'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.roundRect(panelX, y + 46, panelW, 205, 12); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#312e81'; ctx.font = 'bold 25px "Hind Siliguri", sans-serif';
-        ctx.fillText(getKarigarMeasurementTitle(it), panelX + 14, y + 80);
-        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
-        let my = y + 108;
-        for (const line of getKarigarMeasurementLines(it)) {
-          my = wrapCanvasText(ctx, line, panelX + 14, my, panelW - 28, 19);
-          if (my > y + 238) break;
+        ctx.fillStyle = '#334155'; ctx.font = '13px "Hind Siliguri", sans-serif';
+        const shopFooter = `${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} • ${erpConfig.shopAddress || ''}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
+        ctx.fillText(shopFooter, 40, logicalHeight - 34);
+
+        if (canvas.toBlob) {
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.74));
+          if (blob) return blob;
         }
-
-        ctx.fillStyle = '#fff7ed'; ctx.strokeStyle = '#fdba74';
-        ctx.beginPath(); ctx.roundRect(panelX, y + 264, panelW, 180, 12); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#9a3412'; ctx.font = 'bold 17px "Hind Siliguri", sans-serif'; ctx.fillText('📝 বিবরণ / বিশেষ নির্দেশনা', panelX + 14, y + 294);
-        ctx.fillStyle = '#1f2937'; ctx.font = '14px "Hind Siliguri", sans-serif';
-        wrapCanvasText(ctx, it.extraNotes || it.description || 'বিশেষ কোনো বিবরণ নেই', panelX + 14, y + 324, panelW - 28, 21);
-        y += rowHeight;
+        return canvas.toDataURL('image/jpeg', 0.74);
+      } finally {
+        releaseCanvas(canvas);
       }
-
-      ctx.fillStyle = '#334155'; ctx.font = '13px "Hind Siliguri", sans-serif';
-      const shopFooter = `${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} • ${erpConfig.shopAddress || ''}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
-      ctx.fillText(shopFooter, 40, canvas.height / scale - 34);
-      // Prefer Blob output to avoid creating an additional huge base64 string
-      // in mobile memory. Keep a data-URL fallback for older browsers.
-      if (canvas.toBlob) {
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.78));
-        if (blob) return blob;
-      }
-      return canvas.toDataURL('image/png');
     }
 
     async function generateKarigarImageDataUrl(item) {
@@ -2836,6 +3297,24 @@
     }
 
     function triggerDownloadBlob(blob, filename) {
+      if (!blob) return;
+      // Inside restrictive Android WebViews, blob: URLs on <a download> sometimes fail; fall back to DataURL if needed.
+      if (isAndroidWebView() && typeof FileReader !== 'undefined' && blob.size < 2500000) {
+        try {
+          const fr = new FileReader();
+          fr.onload = () => {
+            const a = document.createElement('a');
+            a.href = fr.result;
+            a.download = filename;
+            a.rel = 'noopener';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          };
+          fr.readAsDataURL(blob);
+          return;
+        } catch (_) {}
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -2849,21 +3328,8 @@
 
     function triggerDownloadDataUrl(dataUrl, filename) {
       try {
-        const byteString = atob(String(dataUrl).split(',')[1] || '');
-        const mimeMatch = String(dataUrl).match(/^data:(.*?);base64,/);
-        const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
-        const bytes = new Uint8Array(byteString.length);
-        for (let i = 0; i < byteString.length; i++) bytes[i] = byteString.charCodeAt(i);
-        const blob = new Blob([bytes], { type: mime });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        const blob = dataUrlToBlob(dataUrl);
+        triggerDownloadBlob(blob, filename);
       } catch (err) {
         console.warn('Blob download fallback:', err);
         const a = document.createElement('a');
@@ -2880,43 +3346,50 @@
       const orders = window.__erpSavedOrders || [];
       const order = orders.find(o => o.id === orderId) || latestMemoObject;
       if (!order) return alert('মেমো পাওয়া যায়নি।');
-      const url = await generateCustomerMemoCanvasDataUrl(order);
-      triggerDownloadDataUrl(url, `Memo-${order.memoNo || order.custName}.png`);
+      try {
+        const blob = await generateCustomerMemoCanvasDataUrl(order, { asBlob: true });
+        triggerDownloadBlob(blob, `Memo-${order.memoNo || order.custName}.jpg`);
+      } catch (err) {
+        console.error('Memo download failed:', err);
+        alert('মেমো ইমেজ তৈরি করা যায়নি।');
+      }
     }
 
     async function downloadLatestMemoImage() {
       if (!latestMemoObject) return alert('কোনো সাম্প্রতিক মেমো নেই।');
-      const url = await generateCustomerMemoCanvasDataUrl(latestMemoObject);
-      triggerDownloadDataUrl(url, `Memo-${latestMemoObject.memoNo || latestMemoObject.custName}.png`);
+      try {
+        const blob = await generateCustomerMemoCanvasDataUrl(latestMemoObject, { asBlob: true });
+        triggerDownloadBlob(blob, `Memo-${latestMemoObject.memoNo || latestMemoObject.custName}.jpg`);
+      } catch (err) {
+        console.error('Latest memo download failed:', err);
+        alert('মেমো ইমেজ তৈরি করা যায়নি।');
+      }
     }
 
     async function shareCustomerMemoOrder(order) {
       if (!order) return alert('মেমো পাওয়া যায়নি।');
       const text = buildDirectMemoText(order);
+      let memoFiles = [];
       try {
-        let memoFile = latestMemoObject === order ? latestMemoShareFile : null;
-        if (!memoFile) {
-          const imageData = await generateCustomerMemoCanvasDataUrl(order);
-          const response = await fetch(imageData);
-          const blob = await response.blob();
-          memoFile = new File([blob], `Customer-Memo-${order.memoNo || 'Memo'}.png`, { type: blob.type || 'image/png' });
+        const blobOrUrl = await generateCustomerMemoCanvasDataUrl(order, { asBlob: true });
+        const blob = typeof blobOrUrl === 'string' ? dataUrlToBlob(blobOrUrl) : blobOrUrl;
+        if (blob && blob.size > 0) {
+          memoFiles = [new File(
+            [blob],
+            `Customer-Memo-${order.memoNo || 'Memo'}.jpg`,
+            { type: blob.type || 'image/jpeg' }
+          )];
         }
-        if (navigator.share && navigator.canShare && navigator.canShare({ files: [memoFile] })) {
-          await navigator.share({ title: `মেমো ${order.memoNo || ''}`, text, files: [memoFile] });
-          return;
-        }
-        if (latestMemoShareFile) {
-          triggerDownloadBlob(latestMemoShareFile, `Customer-Memo-${order.memoNo || 'Memo'}.png`);
-        } else {
-          const imageData = await generateCustomerMemoCanvasDataUrl(order);
-          triggerDownloadDataUrl(imageData, `Customer-Memo-${order.memoNo || 'Memo'}.png`);
-        }
-        openWhatsAppDirect(order.custPhone, text + '\nমেমো ইমেজ ডাউনলোড হয়েছে—WhatsApp-এ Attach করে পাঠান।');
       } catch (err) {
-        if (err && err.name === 'AbortError') return;
-        console.error('Customer memo image share failed:', err);
-        alert('মেমো ইমেজ শেয়ার করা যায়নি। মেমো ইমেজ ডাউনলোড করে WhatsApp-এ Attach করুন।');
+        console.warn('Memo canvas creation skipped, falling back to WhatsApp text share:', err);
       }
+
+      openMobileSafeShareModal({
+        title: `🧾 কাস্টমার মেমো #${order.memoNo || '-'} (${order.custName || ''})`,
+        text,
+        phone: order.custPhone || '',
+        files: memoFiles
+      });
     }
 
     async function sendLatestMemoWhatsApp() {
@@ -2927,19 +3400,6 @@
     function renderLatestMemoCard(order) {
       latestMemoObject = order;
       latestMemoShareFile = null;
-      generateCustomerMemoCanvasDataUrl(order).then(async (imageData) => {
-        try {
-          const response = await fetch(imageData);
-          const blob = await response.blob();
-          latestMemoShareFile = new File(
-            [blob],
-            `Customer-Memo-${order.memoNo || 'Memo'}.png`,
-            { type: blob.type || 'image/png' }
-          );
-        } catch (err) {
-          console.warn('Memo share file pre-cache failed:', err);
-        }
-      }).catch(err => console.warn('Memo image pre-cache failed:', err));
       const card = document.getElementById('latest-memo-preview-card');
       const title = document.getElementById('memo-card-title');
       const body = document.getElementById('memo-card-body');
@@ -3599,18 +4059,37 @@
     }
 
     async function handleEditPmSample(event) {
-      const f = (event.target.files || [])[0];
+      const input = event && event.target;
+      const f = (input?.files || [])[0];
       if (!f) return;
-      editPmSampleBase64 = await readFileAsDataURL(f);
-      renderEditPmPhotoPreviews();
+      try {
+        editPmSampleBase64 = await readFileAsDataURL(f, { maxDim: 520, quality: 0.48 });
+        renderEditPmPhotoPreviews();
+      } catch (err) {
+        console.error('Edit sample photo failed:', err);
+        alert('ছবি লোড করা যায়নি।');
+      } finally {
+        if (input) input.value = '';
+      }
     }
 
     async function handleEditPmCatalog(event) {
-      const files = Array.from(event.target.files || []);
+      const input = event && event.target;
+      const files = Array.from(input?.files || []);
       if (!files.length) return;
-      const imgs = await Promise.all(files.map(readFileAsDataURL));
-      editPmCatalogBase64List = [...editPmCatalogBase64List, ...imgs].slice(-3);
-      renderEditPmPhotoPreviews();
+      try {
+        const imgs = [];
+        for (const file of files.slice(0, 3)) {
+          imgs.push(await readFileAsDataURL(file, { maxDim: 440, quality: 0.42 }));
+        }
+        editPmCatalogBase64List = [...editPmCatalogBase64List, ...imgs].slice(-3);
+        renderEditPmPhotoPreviews();
+      } catch (err) {
+        console.error('Edit catalog photos failed:', err);
+        alert('ছবি লোড করা যায়নি।');
+      } finally {
+        if (input) input.value = '';
+      }
     }
 
     function renderEditPmPhotoPreviews() {
@@ -3649,7 +4128,7 @@
         photos: combinedPhotos.slice(0, 4),
         photo: combinedPhotos[0] || ''
       };
-      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      persistPhotoMeasurementsSafely();
       closePmEditModal();
       renderPhotoMeasurements();
     }
@@ -3657,7 +4136,7 @@
     function deletePhotoMeasurement(id) {
       if (!confirm('এই রেকর্ডটি ডিলিট করতে চান?')) return;
       photoMeasurements = photoMeasurements.filter(x => x.id !== id);
-      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      persistPhotoMeasurementsSafely();
       renderPhotoMeasurements();
     }
 
@@ -3690,68 +4169,27 @@
       return related.length ? related : [baseItem];
     }
 
-    // Cached files allow the second tap to invoke the native share sheet
-    // directly inside the user's click gesture (before any await).
     window.__karigarShareCache = window.__karigarShareCache || {};
 
     function isKarigarMobileDevice() {
       return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        isAndroidWebView() ||
         (navigator.userAgentData && navigator.userAgentData.mobile === true);
     }
+
     function downloadKarigarCardFiles(files) {
-      // Trigger one download per user gesture to avoid mobile browser/WebView crashes.
       const list = Array.from(files || []);
       if (!list.length) return;
       list.forEach((file, index) => {
-        const url = URL.createObjectURL(file);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = file.name || `Karigar-Card-${index + 1}.png`;
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60000 + index * 1000);
+        setTimeout(() => {
+          triggerDownloadBlob(file, file.name || `Karigar-Card-${index + 1}.jpg`);
+        }, index * 350);
       });
     }
 
     async function shareMeasurementToKarigarWhatsApp(id) {
       const item = photoMeasurements.find(x => x.id === id);
       if (!item) return;
-
-      const cached = window.__karigarShareCache[id];
-      if (cached && cached.files && cached.files.length) {
-        try {
-          if (navigator.share && navigator.canShare && navigator.canShare({ files: cached.files })) {
-            // IMPORTANT: invoke share immediately, before awaiting anything.
-            const sharePromise = navigator.share({
-              title: cached.title,
-              text: cached.text,
-              files: cached.files
-            });
-            await sharePromise;
-            delete window.__karigarShareCache[id];
-            return;
-          }
-          cached.files.forEach(file => {
-            const url = URL.createObjectURL(file);
-            const a = document.createElement('a');
-            a.href = url; a.download = file.name;
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 30000);
-          });
-          if (typeof window.__openWhatsAppDirect === 'function') {
-            window.__openWhatsAppDirect(cached.phone || '', cached.text + '\nছবিগুলি ডাউনলোড হয়েছে—এই WhatsApp চ্যাটে Attach করে Send করুন।');
-          }
-          alert('ছবিগুলি ডাউনলোড হয়েছে। WhatsApp চ্যাটে Attach করে পাঠিয়ে দিন।');
-          return;
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-          console.error('Karigar native share failed:', err);
-          alert('শেয়ার করা যায়নি। আবার বোতাম চাপুন অথবা ডাউনলোড করা ছবি WhatsApp-এ Attach করুন।');
-          return;
-        }
-      }
 
       const batchItems = getRelatedKarigarItems(item);
       const first = batchItems[0] || item;
@@ -3772,82 +4210,63 @@
         `${first.address ? `ঠিকানা: ${first.address}\n` : ''}মোট পোশাক: *${batchItems.length}টি*\n` +
         `======================\n${itemBlocks}\n======================\nমাপ ও ছবি কার্ড সংযুক্ত।`;
 
+      const files = [];
       try {
+        // Clear previous cache entries immediately to free mobile memory
+        window.__karigarShareCache = {};
+
         const chunks = [];
-        // On phones, generate one garment card per image to avoid large canvas
-        // allocations that can terminate the browser/WebView.
         const chunkSize = isKarigarMobileDevice() ? 1 : 3;
         for (let i = 0; i < batchItems.length; i += chunkSize) {
           chunks.push(batchItems.slice(i, i + chunkSize));
         }
 
-        const files = [];
         for (let i = 0; i < chunks.length; i++) {
           const generatedImage = await generateKarigarBatchImageDataUrl(chunks[i]);
           if (!generatedImage) continue;
-          let imageBlob = generatedImage;
-          if (typeof generatedImage === 'string') {
-            const response = await fetch(generatedImage);
-            imageBlob = await response.blob();
-          }
+          const imageBlob = typeof generatedImage === 'string'
+            ? dataUrlToBlob(generatedImage)
+            : generatedImage;
+          if (!imageBlob || !imageBlob.size) continue;
+          const ext = (imageBlob.type || '').includes('png') ? 'png' : 'jpg';
           files.push(new File(
             [imageBlob],
-            `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.jpg`,
-            { type: 'image/jpeg' }
+            `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.${ext}`,
+            { type: imageBlob.type || 'image/jpeg' }
           ));
         }
-
-        if (!files.length) throw new Error('ছবি তৈরি করা যায়নি।');
-
-        // Store generated files. A second tap starts navigator.share directly
-        // from the click handler, satisfying the browser's user-gesture rule.
-        window.__karigarShareCache[id] = {
-          files,
-          title: `মাপ ও ছবি — মেমো ${first.memoNo || ''}`,
-          text,
-          phone: karigarPhone || ''
-        };
-
-        if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
-          alert('মাপ ও ছবির কারিগর কার্ড তৈরি হয়েছে। এখন একই “কারিগরকে ইমেজ + WhatsApp” বোতামটি আর একবার চাপুন—মোবাইলের Share মেনু থেকে WhatsApp নির্বাচন করুন।');
-          return;
-        }
-        if (isKarigarMobileDevice()) {
-          downloadKarigarCardFiles(files);
-          alert('মাপের কার্ড ছবি ডাউনলোড হয়েছে। WhatsApp খুলে Attach > Gallery/Files থেকে ছবিগুলি পাঠান।');
-          return;
-        }
-
-        // Older browsers: download image files and open WhatsApp with the text.
-        files.forEach(file => {
-          const url = URL.createObjectURL(file);
-          const a = document.createElement('a');
-          a.href = url; a.download = file.name;
-          document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 30000);
-        });
-        if (typeof window.__openWhatsAppDirect === 'function') {
-          window.__openWhatsAppDirect(
-            karigarPhone || '',
-            text + '\nছবিগুলি ডাউনলোড হয়েছে—এই WhatsApp চ্যাটে Attach করে Send করুন।'
-          );
-        }
-        alert('মাপের ছবি ডাউনলোড হয়েছে এবং WhatsApp খোলা হয়েছে। চ্যাটে ছবিগুলি Attach করে Send করুন।');
       } catch (err) {
-        console.error('Karigar WhatsApp share failed:', err);
-        const detail = err && err.message ? err.message : 'অজানা সমস্যা';
-        alert('কারিগর কার্ড তৈরি বা শেয়ার করা যায়নি। মোবাইলে মেমরি সুরক্ষার জন্য ছোট রেজোলিউশনে আবার চেষ্টা করুন। আপনার অর্ডারের ডেটা অক্ষত আছে। বিস্তারিত: ' + detail);
+        console.error('Karigar card generation failed:', err);
       }
+
+      openMobileSafeShareModal({
+        title: `✂️ কারিগর মাপ ও ক্যাটালগ কার্ড ${first.memoNo ? '(#' + first.memoNo + ')' : ''}`,
+        text,
+        phone: karigarPhone || '',
+        files,
+        note: files.length
+          ? undefined
+          : 'কম মেমরির কারণে ইমেজ ছাড়াই সম্পূর্ণ মাপ ও বিবরণ সরাসরি WhatsApp-এ পাঠাতে পারবেন।'
+      });
+    }
+
+    window.__pmDisplayLimit = 24;
+    function showMorePhotoMeasurements() {
+      window.__pmDisplayLimit = (window.__pmDisplayLimit || 24) + 24;
+      renderPhotoMeasurements();
     }
 
     function renderPhotoMeasurements() {
-      const q = (document.getElementById('photo-meas-search')?.value || '').toLowerCase();
-      const list = photoMeasurements.filter(item =>
+      const q = (document.getElementById('photo-meas-search')?.value || '').toLowerCase().trim();
+      const filtered = photoMeasurements.filter(item =>
         (item.name || '').toLowerCase().includes(q) ||
         (item.phone || '').includes(q) ||
         String(item.memoNo || '').includes(q) ||
         String(item.garment || '').toLowerCase().includes(q)
       );
+      const limit = q ? filtered.length : (window.__pmDisplayLimit || 24);
+      const list = filtered.slice(0, limit);
+      const hasMore = !q && filtered.length > list.length;
       const box = document.getElementById('photo-measurements-grid');
       if (!box) return;
       box.innerHTML = list.length ? list.map(item => {
@@ -3883,7 +4302,7 @@
             </div>
             <div class="rounded-lg border bg-white p-3 space-y-2">
               <p class="text-xs font-bold text-amber-800">কাস্টমারের আসল স্যাম্পল ছবি</p>
-              ${sample ? `<img src="${sample}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - স্যাম্পল')" class="w-28 h-28 object-cover rounded-lg border cursor-zoom-in">` : '<p class="text-xs text-slate-400">স্যাম্পল ছবি দেওয়া হয়নি</p>'}
+              ${sample ? `<img src="${sample}" loading="lazy" decoding="async" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - স্যাম্পল')" class="w-28 h-28 object-cover rounded-lg border cursor-zoom-in">` : '<p class="text-xs text-slate-400">স্যাম্পল ছবি দেওয়া হয়নি</p>'}
               <p class="text-xs font-bold text-slate-700">এই পোশাকের নিজস্ব মাপ</p>
               <div class="rounded-lg border-2 border-indigo-200 bg-indigo-50 p-3 space-y-2">
                 <p class="text-xl font-extrabold text-indigo-950">📏 ${safeText(getKarigarMeasurementTitle(item))}</p>
@@ -3895,7 +4314,7 @@
               </div>
               ${item.designNo ? `<p class="text-xs">ডিজাইন নম্বর: <b>${safeText(item.designNo)}</b></p>` : ''}
             </div>
-            ${catalogs.length ? `<div class="rounded-lg border bg-purple-50 p-3"><p class="text-xs font-bold text-purple-800 mb-2">অ্যাডমিন/কারিগর ক্যাটালগ রেফারেন্স (মেমোতে নয়)</p><div class="flex flex-wrap gap-2">${catalogs.map((p,idx)=>`<img src="${p}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - ক্যাটালগ ${idx+1}')" class="w-28 h-28 object-contain bg-white rounded-lg border-2 border-purple-200 cursor-zoom-in">`).join('')}</div></div>` : ''}
+            ${catalogs.length ? `<div class="rounded-lg border bg-purple-50 p-3"><p class="text-xs font-bold text-purple-800 mb-2">অ্যাডমিন/কারিগর ক্যাটালগ রেফারেন্স (মেমোতে নয়)</p><div class="flex flex-wrap gap-2">${catalogs.map((p,idx)=>`<img src="${p}" loading="lazy" decoding="async" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - ক্যাটালগ ${idx+1}')" class="w-28 h-28 object-contain bg-white rounded-lg border-2 border-purple-200 cursor-zoom-in">`).join('')}</div></div>` : ''}
             <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t text-xs font-bold">
               <button type="button" onclick="shareMeasurementToKarigarWhatsApp('${item.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg">${getRelatedKarigarItems(item).length > 1 ? `📦 সব (${getRelatedKarigarItems(item).length}টি) কার্ড + WhatsApp` : '🖼️ কারিগরকে ইমেজ + WhatsApp'}</button>
               <div class="flex gap-2">
@@ -3904,7 +4323,7 @@
               </div>
             </div>
           </div>`;
-      }).join('') : `<p class="text-slate-400 col-span-full text-center py-6">কোনো রেকর্ড পাওয়া যায়নি।</p>`;
+      }).join('') + (hasMore ? `<div class="col-span-full text-center pt-2"><button type="button" onclick="showMorePhotoMeasurements()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-2.5 rounded-xl">আরও মাপ দেখুন (${filtered.length - list.length}টি বাকি)</button></div>` : '') : `<p class="text-slate-400 col-span-full text-center py-6">কোনো রেকর্ড পাওয়া যায়নি।</p>`;
     }
 
     // Home Delivery Management (Full Memo Details + Sample & Catalog Photos + Boy Dispatch + Accept/Cancel)
@@ -5261,10 +5680,29 @@
     function openWhatsAppDirect(phoneRaw, text) {
       let phone = (phoneRaw || "").replace(/\D/g, "");
       if (phone.length === 10) phone = "91" + phone;
+      const safeText = String(text || "").slice(0, 3500);
       const url = phone
-        ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
-        : `https://wa.me/?text=${encodeURIComponent(text)}`;
-      window.open(url, "_blank");
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(safeText)}`
+        : `https://wa.me/?text=${encodeURIComponent(safeText)}`;
+      try {
+        if (typeof isAndroidWebView === "function" && isAndroidWebView() && window.top === window.self) {
+          window.location.href = url;
+          return;
+        }
+        const win = window.open(url, "_blank", "noopener");
+        if (!win || win.closed) {
+          const a = document.createElement("a");
+          a.href = url;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.style.display = "none";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+      } catch (_) {
+        window.location.href = url;
+      }
     }
     window.__openWhatsAppDirect = openWhatsAppDirect;
 
