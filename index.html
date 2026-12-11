@@ -256,6 +256,8 @@
         <button type="button" onclick="openNext7DaysDeliveries()" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📅 ৭ দিনের ডেলিভারি</button>
         <button type="button" onclick="switchTab('customer-photo-measurements')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📏 মাপ ছবি সহ</button>
         <button type="button" onclick="switchTab('shop-delivery')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">🛍️ ডেলিভারি ও OTP</button>
+        <button type="button" onclick="switchTab('karigar-ledger')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">🧵 কারিগর</button>
+        <button type="button" onclick="switchTab('supplier-ledger')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📦 সাপ্লায়ার</button>
         <button type="button" onclick="switchTab('home-delivery')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">🛵 হোম ডেলিভারি <span id="mobile-hd-badge" class="hidden bg-rose-500 text-white px-1.5 rounded-full text-[10px]">0</span></button>
         <button type="button" onclick="switchTab('reports')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📈 রিপোর্টস</button>
         <button type="button" onclick="switchTab('staff-control')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">👥 পারমিশন</button>
@@ -416,11 +418,17 @@
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">স্যাম্পল ফটো (ক্লিক করলে জুম)</label>
                 <input type="file" id="sample-photo" onchange="handleImageUpload(event, 'sample')" class="w-full text-xs" accept="image/*">
+                <label class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-indigo-700">📷 ক্যামেরা দিয়ে তুলুন
+                  <input type="file" id="sample-photo-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'sample')" class="hidden">
+                </label>
                 <img id="preview-sample-photo" onclick="openPhotoZoom(this.src, 'স্যাম্পল ফটো প্রিভিউ')" class="mt-2 h-14 w-14 object-cover rounded hidden border cursor-zoom-in">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">ক্যাটলগ ছবি (২-৩টি সিলেক্ট করুন)</label>
                 <input type="file" id="catalog-photos" onchange="handleImageUpload(event, 'catalog')" class="w-full text-xs" accept="image/*" multiple>
+                <label class="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-purple-700">📷 ক্যামেরা দিয়ে ক্যাটালগ ছবি তুলুন
+                  <input type="file" id="catalog-photos-camera" accept="image/*" capture="environment" onchange="handleImageUpload(event, 'catalog')" class="hidden">
+                </label>
                 <div id="preview-catalog-photos" class="mt-2 flex gap-1.5 flex-wrap"></div>
               </div>
               <div>
@@ -524,6 +532,15 @@
                 <div id="customer-directory-total" class="text-2xl font-extrabold text-indigo-950">0</div>
               </div>
             </div>
+            <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 space-y-2">
+              <h4 class="text-sm font-bold text-indigo-950">➕ নতুন কাস্টমার যুক্ত করুন</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input id="directory-new-name" type="text" placeholder="কাস্টমারের নাম *" class="border rounded-lg px-3 py-2 text-sm bg-white">
+                <input id="directory-new-phone" type="tel" placeholder="মোবাইল নম্বর *" class="border rounded-lg px-3 py-2 text-sm bg-white">
+                <input id="directory-new-address" type="text" placeholder="ঠিকানা" class="border rounded-lg px-3 py-2 text-sm bg-white">
+              </div>
+              <button type="button" onclick="addDirectoryCustomer()" class="bg-indigo-700 hover:bg-indigo-800 text-white px-4 py-2 rounded-lg text-xs font-bold">💾 কাস্টমার সেভ করুন</button>
+            </div>
             <input id="customer-directory-manage-search" type="search" oninput="renderCustomerDirectoryManager()" placeholder="নাম বা ফোন নম্বর দিয়ে খুঁজুন..." class="w-full border rounded-lg px-3 py-2 text-sm">
             <div id="customer-directory-manager-list" class="space-y-2"></div>
           </div>
@@ -583,6 +600,9 @@
                 <input type="text" id="pm-tailor" placeholder="কারিগরের নাম" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="text" id="pm-meas-text" placeholder="মাপ ও ডিজাইন (যেমন: ঝুল ১৪.৫, বডি ৩৬)" class="border rounded-lg px-3 py-2 text-sm bg-white">
                 <input type="file" id="pm-photo-file" onchange="handlePhotoMeasFile(event)" accept="image/*" multiple class="border rounded-lg px-2 py-1.5 text-xs bg-white">
+                <label class="border rounded-lg px-2 py-2 text-xs bg-white text-indigo-700 font-bold text-center">📷 ক্যামেরা দিয়ে ছবি তুলুন
+                  <input type="file" id="pm-photo-camera" onchange="handlePhotoMeasFile(event)" accept="image/*" capture="environment" class="hidden">
+                </label>
               </div>
               <div class="flex items-center justify-between gap-3 flex-wrap">
                 <div id="pm-photo-preview-box" class="flex gap-2 flex-wrap"></div>
@@ -1275,6 +1295,33 @@
         </div>`;
       }).join('');
       window.__customerDirectoryManagerRows = rows;
+    }
+
+    async function addDirectoryCustomer() {
+      const nameEl = document.getElementById('directory-new-name');
+      const phoneEl = document.getElementById('directory-new-phone');
+      const addressEl = document.getElementById('directory-new-address');
+      const name = (nameEl?.value || '').trim();
+      const phone = (phoneEl?.value || '').trim();
+      const address = (addressEl?.value || '').trim();
+      if (!name || !normalizePhoneKey(phone)) return alert('কাস্টমারের সঠিক নাম ও মোবাইল নম্বর দিন।');
+      const phoneKey = normalizePhoneKey(phone);
+      const exists = (customerDirectory || []).some(c => normalizePhoneKey(c.phone) === phoneKey);
+      if (exists) return alert('এই মোবাইল নম্বরের কাস্টমার তালিকায় আগে থেকেই আছে।');
+      try {
+        syncCustomerDirectory(name, phone, address);
+        if (typeof window.__syncCustomerDirectoryToFirebase === 'function') {
+          await window.__syncCustomerDirectoryToFirebase({ name, phone, address });
+        }
+        if (nameEl) nameEl.value = '';
+        if (phoneEl) phoneEl.value = '';
+        if (addressEl) addressEl.value = '';
+        renderCustomerDirectoryManager();
+        alert('✅ নতুন কাস্টমার যুক্ত হয়েছে।');
+      } catch (e) {
+        console.error('Customer create failed:', e);
+        alert('কাস্টমার সেভ হয়নি। ইন্টারনেট/Firebase সংযোগ পরীক্ষা করুন।');
+      }
     }
 
     async function editDirectoryCustomer(index) {
@@ -2182,7 +2229,11 @@
       document.getElementById('pico-price').value = '';
       document.getElementById('interlock-price').value = '';
       document.getElementById('sample-photo').value = '';
+      const sampleCamera = document.getElementById('sample-photo-camera');
+      if (sampleCamera) sampleCamera.value = '';
       document.getElementById('catalog-photos').value = '';
+      const catalogCamera = document.getElementById('catalog-photos-camera');
+      if (catalogCamera) catalogCamera.value = '';
       document.getElementById('preview-sample-photo').classList.add('hidden');
       document.getElementById('preview-catalog-photos').innerHTML = '';
       uploadedSampleBase64 = '';
@@ -2665,7 +2716,7 @@
       const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
         (window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
       const requestedScale = isMobileDevice ? 1 : 2;
-      const maxCanvasPixels = isMobileDevice ? 3500000 : 12000000;
+      const maxCanvasPixels = isMobileDevice ? 1800000 : 12000000;
       const logicalHeight = 190 + items.length * rowHeight;
       const scale = Math.min(requestedScale, Math.sqrt(maxCanvasPixels / (logicalWidth * logicalHeight)));
       const canvas = document.createElement('canvas');
@@ -3389,6 +3440,8 @@
       document.getElementById('pm-tailor').value = '';
       document.getElementById('pm-meas-text').value = '';
       document.getElementById('pm-photo-file').value = '';
+      const pmCamera = document.getElementById('pm-photo-camera');
+      if (pmCamera) pmCamera.value = '';
       document.getElementById('pm-photo-preview-box').innerHTML = '';
       currentPmPhotosBase64 = [];
       renderPhotoMeasurements();
@@ -3519,11 +3572,19 @@
         (navigator.userAgentData && navigator.userAgentData.mobile === true);
     }
     function downloadKarigarCardFiles(files) {
-      files.forEach((file, index) => {
-        const url = URL.createObjectURL(file); const a = document.createElement('a');
-        a.href = url; a.download = file.name || `Karigar-Card-${index + 1}.png`;
-        a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      // Trigger one download per user gesture to avoid mobile browser/WebView crashes.
+      const list = Array.from(files || []);
+      if (!list.length) return;
+      list.forEach((file, index) => {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = file.name || `Karigar-Card-${index + 1}.png`;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000 + index * 1000);
       });
     }
 
@@ -3594,8 +3655,11 @@
 
       try {
         const chunks = [];
-        for (let i = 0; i < batchItems.length; i += 3) {
-          chunks.push(batchItems.slice(i, i + 3));
+        // On phones, generate one garment card per image to avoid large canvas
+        // allocations that can terminate the browser/WebView.
+        const chunkSize = isKarigarMobileDevice() ? 1 : 3;
+        for (let i = 0; i < batchItems.length; i += chunkSize) {
+          chunks.push(batchItems.slice(i, i + chunkSize));
         }
 
         const files = [];
