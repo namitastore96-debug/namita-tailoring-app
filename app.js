@@ -1754,7 +1754,7 @@
 
     async function downloadGeneratedImageResult(result, filename) {
       const file = await toFileFromImageResult(result, filename, 'image/jpeg');
-      if (file) downloadKarigarCardFiles([file]);
+      if (file) saveOrDownloadFiles([file]);
       else alert('ছবি তৈরি করা যায়নি।');
     }
 
@@ -2514,6 +2514,10 @@
       return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
         (navigator.userAgentData && navigator.userAgentData.mobile === true);
     }
+    // পুরনো পদ্ধতি: Blob URL + <a download> ক্লিক। ব্রাউজারে ঠিকঠাক কাজ করে, কিন্তু
+    // APK/WebView-র মতো র‍্যাপড অ্যাপে এই "ডাউনলোড Intent" হ্যান্ডল করার মতো কিছু না
+    // থাকলে পুরো অ্যাপ ক্র্যাশ ("keeps stopping") করে বেরিয়ে যায়। তাই এটি এখন শুধু
+    // ডেস্কটপ ব্রাউজারে ব্যবহার হয় — মোবাইলে showImagesForSave() ব্যবহার হয়।
     function downloadKarigarCardFiles(files) {
       files.forEach((file, index) => {
         const url = URL.createObjectURL(file); const a = document.createElement('a');
@@ -2521,6 +2525,58 @@
         a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       });
+    }
+
+    // মোবাইল/APK-র জন্য নিরাপদ পদ্ধতি: কোনো ডাউনলোড Intent ট্রিগার করা হয় না, শুধু
+    // ছবিটা পেজের ভেতরেই <img> হিসেবে দেখানো হয় — ব্যবহারকারী ছবিতে আঙুল চেপে ধরে
+    // ("Long Press") নিজের ফোনের নিজস্ব "Save image" / "ছবি সংরক্ষণ করুন" অপশনে
+    // ট্যাপ করে গ্যালারিতে সেভ করবেন। এটি WhatsApp-এও শেয়ার করা যায় একইভাবে।
+    function nltCloseImagePreview() { document.getElementById('nlt-image-preview')?.remove(); }
+    async function showImagesForSave(files) {
+      nltCloseImagePreview();
+      const dataUrls = await Promise.all((files || []).map(file => new Promise(resolve => {
+        try {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result || '');
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        } catch (e) { resolve(''); }
+      })));
+      const validUrls = dataUrls.filter(Boolean);
+
+      const wrap = document.createElement('div');
+      wrap.id = 'nlt-image-preview';
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#0f172a;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:14px;align-items:center';
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.textContent = '✕ বন্ধ করুন';
+      closeBtn.style.cssText = 'align-self:flex-end;background:#334155;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;border:none';
+      closeBtn.onclick = nltCloseImagePreview;
+      wrap.appendChild(closeBtn);
+
+      const hint = document.createElement('p');
+      hint.textContent = validUrls.length
+        ? '📌 ছবিতে আঙুল দিয়ে চেপে ধরুন (Long Press), তারপর "Save image" / "ছবি সংরক্ষণ করুন" চাপলে গ্যালারিতে সেভ হয়ে যাবে। এরপর WhatsApp খুলে গ্যালারি থেকে ছবি Attach করে পাঠান।'
+        : 'ছবি দেখানো যায়নি।';
+      hint.style.cssText = `color:${validUrls.length ? '#fef08a' : '#fecaca'};font-weight:700;text-align:center;font-size:14px;max-width:480px`;
+      wrap.appendChild(hint);
+
+      validUrls.forEach(src => {
+        const img = document.createElement('img');
+        img.src = src;
+        img.style.cssText = 'max-width:100%;width:100%;max-width:480px;border-radius:10px;border:2px solid #334155;background:#fff';
+        wrap.appendChild(img);
+      });
+
+      document.body.appendChild(wrap);
+    }
+
+    // ডিভাইস অনুযায়ী ঠিক পদ্ধতিটা বেছে নেয়: মোবাইল/অ্যাপে নিরাপদ প্রিভিউ,
+    // ডেস্কটপে আগের মতোই সরাসরি ডাউনলোড।
+    function saveOrDownloadFiles(files) {
+      if (isKarigarMobileDevice()) return showImagesForSave(files);
+      return downloadKarigarCardFiles(files);
     }
 
     async function shareMeasurementToKarigarWhatsApp(id) {
@@ -3302,10 +3358,14 @@ function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', 
     if (navigator.canShare && navigator.canShare({ files })) {
       add('button', '📤 ছবিসহ শেয়ার করুন', '#4338ca', async () => {
         try { navigator.clipboard?.writeText(text).catch(() => {}); await navigator.share({ files, text }); }
-        catch (e) { if (e.name !== 'AbortError') alert('শেয়ার হয়নি। ছবি ডাউনলোড করে WhatsApp-এ Attach করুন।'); }
+        catch (e) { if (e.name !== 'AbortError') showImagesForSave(files); }
       });
     }
-    add('button', '⬇️ ছবি ডাউনলোড করুন', '#7c3aed', () => downloadKarigarCardFiles(files));
+    // আগে এখানে Blob URL + <a download> ক্লিক করানো হতো, যা র‍্যাপড অ্যাপে (APK/WebView)
+    // "ডাউনলোড Intent" হ্যান্ডল করার কিছু না থাকায় পুরো অ্যাপ ক্র্যাশ করিয়ে দিতে পারত।
+    // এখন saveOrDownloadFiles() মোবাইলে শুধু ছবি দেখায় (Long Press করে সেভ করার জন্য),
+    // কোনো ডাউনলোড Intent ট্রিগার করে না — তাই এতে অ্যাপ ক্র্যাশ করার কথা নয়।
+    add('button', isKarigarMobileDevice() ? '🖼️ ছবি দেখুন (চেপে ধরে সেভ করুন)' : '⬇️ ছবি ডাউনলোড করুন', '#7c3aed', () => saveOrDownloadFiles(files));
   }
   const a = add('a', '💬 WhatsApp-এ লেখা পাঠান', '#059669');
   a.href = url; a.target = '_blank'; a.rel = 'noopener';
