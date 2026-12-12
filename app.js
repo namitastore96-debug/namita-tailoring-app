@@ -1410,6 +1410,27 @@
       });
     }
 
+    // মোবাইলে বড় ছবি/ক্যানভাস থেকে File বানানোর নিরাপদ পদ্ধতি।
+    // canvas.toBlob() থেকে পাওয়া Blob সরাসরি ব্যবহার হয় (কোনো fetch(dataURL) নয়,
+    // কারণ বড় base64 স্ট্রিং fetch করলে মোবাইল WebView-তে মেমরি ওভারফ্লো/ক্র্যাশ হতে পারে)।
+    // শুধু পুরনো ব্রাউজার যেখানে canvas.toBlob নেই, সেখানেই data URL ফলব্যাক হিসেবে fetch হয়।
+    async function toFileFromImageResult(result, filename, fallbackType) {
+      if (!result) return null;
+      try {
+        if (result instanceof Blob) {
+          return new File([result], filename, { type: result.type || fallbackType || 'image/jpeg' });
+        }
+        if (typeof result === 'string' && result.startsWith('data:')) {
+          const response = await fetch(result);
+          const blob = await response.blob();
+          return new File([blob], filename, { type: blob.type || fallbackType || 'image/jpeg' });
+        }
+      } catch (e) {
+        console.warn('toFileFromImageResult failed:', e);
+      }
+      return null;
+    }
+
     function loadImageElement(src) {
       return new Promise((resolve) => {
         if (!src) return resolve(null);
@@ -1444,8 +1465,10 @@
       const canvas = document.createElement('canvas');
       canvas.width = 780;
       const items = order.items || [];
-      canvas.height = 630 + items.length * 108;
-      const ctx = canvas.getContext('2d');
+      // অনেক আইটেম থাকলে মেমোর উচ্চতা বাড়ে; মোবাইলে মেমরি সুরক্ষার জন্য একটি
+      // যৌক্তিক সর্বোচ্চ সীমা রাখা হলো (সাধারণ অর্ডারে এটি কখনোই স্পর্শ করবে না)।
+      canvas.height = Math.min(630 + items.length * 108, 9000);
+      const ctx = canvas.getContext('2d', { alpha: false });
 
       const outerGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
       outerGrad.addColorStop(0, '#ff007f');
@@ -1578,7 +1601,18 @@
       ctx.font = '13px "Hind Siliguri", sans-serif';
       wrapCanvasText(ctx, erpConfig.shopTerms || DEFAULT_TERMS, 60, nextY + 44, canvas.width - 120, 17);
 
-      return canvas.toDataURL('image/png');
+      // আগে এখানে canvas.toDataURL('image/png') রিটার্ন হতো, আর কল করার জায়গায়
+      // সেই বিশাল base64 স্ট্রিংকে আবার fetch() দিয়ে Blob-এ রূপান্তর করা হতো।
+      // মোবাইল WebView-তে এই fetch(dataURL) ধাপটিই মূলত মেমরি ওভারফ্লো করিয়ে
+      // অ্যাপ ক্র্যাশ করাচ্ছিল (ইনভয়েস/মেমো ছবিসহ পাঠানোর সময়)। এখন canvas.toBlob()
+      // দিয়ে সরাসরি (ও হালকা JPEG ফরম্যাটে) Blob বানানো হচ্ছে, কোনো দ্বিতীয় বড় কপি ছাড়াই।
+      if (canvas.toBlob) {
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+        canvas.width = canvas.height = 0;
+        if (blob) return blob;
+      }
+      // শুধু পুরনো ব্রাউজারের জন্য ফলব্যাক (canvas.toBlob না থাকলে)
+      return canvas.toDataURL('image/jpeg', 0.85);
     }
 
     function collectAllItemPhotos(item) {
@@ -1718,24 +1752,24 @@
       return generateKarigarBatchImageDataUrl([item]);
     }
 
-    function triggerDownloadDataUrl(dataUrl, filename) {
-      const [meta, b64] = dataUrl.split(',');
-      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-      downloadKarigarCardFiles([new File([bytes], filename, { type: meta.slice(5, meta.indexOf(';')) })]);
+    async function downloadGeneratedImageResult(result, filename) {
+      const file = await toFileFromImageResult(result, filename, 'image/jpeg');
+      if (file) downloadKarigarCardFiles([file]);
+      else alert('ছবি তৈরি করা যায়নি।');
     }
 
     async function downloadMemoImageByOrderId(orderId) {
       const orders = window.__erpSavedOrders || [];
       const order = orders.find(o => o.id === orderId) || latestMemoObject;
-      if (!order) return alert('মেমো পাওয়া যায়নি।');
-      const url = await generateCustomerMemoCanvasDataUrl(order);
-      triggerDownloadDataUrl(url, `Memo-${order.memoNo || order.custName}.png`);
+      if (!order) return alert('মেমো পাওয়া যায়নি।');
+      const result = await generateCustomerMemoCanvasDataUrl(order);
+      await downloadGeneratedImageResult(result, `Memo-${order.memoNo || order.custName}.jpg`);
     }
 
     async function downloadLatestMemoImage() {
       if (!latestMemoObject) return alert('কোনো সাম্প্রতিক মেমো নেই।');
-      const url = await generateCustomerMemoCanvasDataUrl(latestMemoObject);
-      triggerDownloadDataUrl(url, `Memo-${latestMemoObject.memoNo || latestMemoObject.custName}.png`);
+      const result = await generateCustomerMemoCanvasDataUrl(latestMemoObject);
+      await downloadGeneratedImageResult(result, `Memo-${latestMemoObject.memoNo || latestMemoObject.custName}.jpg`);
     }
 
     function sendLatestMemoWhatsApp() {
@@ -2512,36 +2546,48 @@
         `${first.address ? `ঠিকানা: ${first.address}\n` : ''}মোট পোশাক: *${batchItems.length}টি*\n` +
         `======================\n${itemBlocks}\n======================\nমাপ ও ছবি কার্ড সংযুক্ত।`;
 
-      try {
-        const chunks = [];
-        for (let i = 0; i < batchItems.length; i += 3) {
-          chunks.push(batchItems.slice(i, i + 3));
-        }
-
-        const files = [];
-        for (let i = 0; i < chunks.length; i++) {
-          const generatedImage = await generateKarigarBatchImageDataUrl(chunks[i]);
-          if (!generatedImage) continue;
-          let imageBlob = generatedImage;
-          if (typeof generatedImage === 'string') {
-            const response = await fetch(generatedImage);
-            imageBlob = await response.blob();
-          }
-          files.push(new File(
-            [imageBlob],
-            `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.jpg`,
-            { type: 'image/jpeg' }
-          ));
-        }
-
-        if (!files.length) throw new Error('ছবি তৈরি করা যায়নি।');
-
-        nltShowShareSheet({ title: 'কারিগরকে পাঠান', text, phone: karigarPhone, files });
-      } catch (err) {
-        console.error('Karigar WhatsApp share failed:', err);
-        const detail = err && err.message ? err.message : 'অজানা সমস্যা';
-        alert('কারিগর কার্ড তৈরি বা শেয়ার করা যায়নি। মোবাইলে মেমরি সুরক্ষার জন্য ছোট রেজোলিউশনে আবার চেষ্টা করুন। আপনার অর্ডারের ডেটা অক্ষত আছে। বিস্তারিত: ' + detail);
+      // ৩টি আইটেম একসাথে বড় ছবিতে বানাতে গেলে মোবাইলে মেমরি চাপ পড়তে পারে।
+      // তাই প্রতিটি চাঙ্ক আলাদাভাবে চেষ্টা হয়; কোনো একটি চাঙ্ক ব্যর্থ হলে সেটি একবার
+      // ছোট আকারে (একটি করে পোশাক) আবার চেষ্টা করা হয়, ব্যর্থ হলেও বাকি চাঙ্কগুলো
+      // চলতে থাকে — একটি ছবি তৈরি না হলেই পুরো WhatsApp পাঠানো আটকে যাবে না।
+      const chunks = [];
+      for (let i = 0; i < batchItems.length; i += 3) {
+        chunks.push(batchItems.slice(i, i + 3));
       }
+
+      const files = [];
+      for (let i = 0; i < chunks.length; i++) {
+        let generatedImage = null;
+        try {
+          generatedImage = await generateKarigarBatchImageDataUrl(chunks[i]);
+        } catch (chunkErr) {
+          console.warn(`Karigar card chunk ${i + 1} failed, retrying smaller:`, chunkErr);
+          for (const singleItem of chunks[i]) {
+            try {
+              const singleImage = await generateKarigarBatchImageDataUrl([singleItem]);
+              const singleFile = await toFileFromImageResult(
+                singleImage, `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}-${files.length + 1}.jpg`, 'image/jpeg'
+              );
+              if (singleFile) files.push(singleFile);
+            } catch (singleErr) {
+              console.warn('Karigar single-item card also failed, skipping that one:', singleErr);
+            }
+          }
+          continue;
+        }
+        const file = await toFileFromImageResult(
+          generatedImage, `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.jpg`, 'image/jpeg'
+        );
+        if (file) files.push(file);
+      }
+
+      if (!files.length) {
+        // ছবি একদমই তৈরি করা না গেলেও কারিগরের কাছে মাপ ও ক্যাটালগের লেখা তথ্য
+        // (text) ঠিকই WhatsApp-এ পাঠানো যাবে — অ্যাপ ক্র্যাশ বা পুরোপুরি ব্যর্থ হবে না।
+        alert('⚠️ কার্ডের ছবি তৈরি করা যায়নি (মোবাইলে মেমরি কম থাকতে পারে), কিন্তু মাপ ও বিবরণ লেখা আকারে WhatsApp-এ পাঠানো হচ্ছে। আপনার অর্ডারের ডেটা অক্ষত আছে।');
+      }
+
+      nltShowShareSheet({ title: 'কারিগরকে পাঠান', text, phone: karigarPhone, files });
     }
 
     function renderPhotoMeasurements() {
@@ -4338,8 +4384,12 @@ try {
       (async () => {
         let files = [];
         try {
-          const blob = await (await fetch(await generateCustomerMemoCanvasDataUrl(o))).blob();
-          files = [new File([blob], `Memo-${o.memoNo || 'order'}.png`, { type: 'image/png' })];
+          // ছবিসহ মেমো/ইনভয়েস তৈরি হয় canvas.toBlob() দিয়ে এবং সরাসরি Blob থেকে File
+          // বানানো হয় — আগের মতো fetch(dataURL) করা হয় না, তাই মোবাইলে মেমরি ওভারফ্লো
+          // হয়ে অ্যাপ ক্র্যাশ করার সম্ভাবনা থাকে না।
+          const imageResult = await generateCustomerMemoCanvasDataUrl(o);
+          const file = await toFileFromImageResult(imageResult, `Memo-${o.memoNo || 'order'}.jpg`, 'image/jpeg');
+          if (file) files = [file];
         } catch (e) { console.warn('memo image failed', e); }
         nltShowShareSheet({ title: `মেমো #${o.memoNo || '-'} — ${o.custName}`, text, phone: o.custPhone, files });
       })();
