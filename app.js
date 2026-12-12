@@ -1606,13 +1606,14 @@
       // মোবাইল WebView-তে এই fetch(dataURL) ধাপটিই মূলত মেমরি ওভারফ্লো করিয়ে
       // অ্যাপ ক্র্যাশ করাচ্ছিল (ইনভয়েস/মেমো ছবিসহ পাঠানোর সময়)। এখন canvas.toBlob()
       // দিয়ে সরাসরি (ও হালকা JPEG ফরম্যাটে) Blob বানানো হচ্ছে, কোনো দ্বিতীয় বড় কপি ছাড়াই।
+      // কোয়ালিটি বাড়ানো হলো (0.85 → 0.93) যাতে মেমোর লেখা/সংখ্যা স্পষ্ট ও পড়ার মতো থাকে।
       if (canvas.toBlob) {
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.93));
         canvas.width = canvas.height = 0;
         if (blob) return blob;
       }
       // শুধু পুরনো ব্রাউজারের জন্য ফলব্যাক (canvas.toBlob না থাকলে)
-      return canvas.toDataURL('image/jpeg', 0.85);
+      return canvas.toDataURL('image/jpeg', 0.93);
     }
 
     function collectAllItemPhotos(item) {
@@ -1741,11 +1742,12 @@
       ctx.fillText(shopFooter, 40, canvas.height / scale - 34);
       // Prefer Blob output to avoid creating an additional huge base64 string
       // in mobile memory. Keep a data-URL fallback for older browsers.
+      // কোয়ালিটি বাড়ানো হলো (0.9 → 0.93) যাতে মাপ ও ক্যাটালগ ছবি কারিগরের কাছে স্পষ্ট দেখায়।
       if (canvas.toBlob) {
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.93));
         if (blob) { canvas.width = canvas.height = 0; return blob; }
       }
-      return canvas.toDataURL('image/jpeg', 0.9);
+      return canvas.toDataURL('image/jpeg', 0.93);
     }
 
     async function generateKarigarImageDataUrl(item) {
@@ -2532,17 +2534,35 @@
     // ("Long Press") নিজের ফোনের নিজস্ব "Save image" / "ছবি সংরক্ষণ করুন" অপশনে
     // ট্যাপ করে গ্যালারিতে সেভ করবেন। এটি WhatsApp-এও শেয়ার করা যায় একইভাবে।
     function nltCloseImagePreview() { document.getElementById('nlt-image-preview')?.remove(); }
-    async function showImagesForSave(files) {
+
+    // কিছু WebView/APK-তে ছবিতে Long Press করলে "Save image" অপশন আসে না (কারণ এটা
+    // data: URL, কোনো আসল সার্ভার URL না)। তাই এখন প্রধান উপায় হলো Clipboard-এ কপি
+    // করা — এটা একটা JavaScript Clipboard API কল মাত্র, কোনো নেটিভ ডাউনলোড/Intent
+    // দরকার হয় না, তাই এটি WebView-তেও কাজ করার কথা। কপি হয়ে গেলে WhatsApp খুলে
+    // চ্যাটের টাইপিং বক্সে আঙুল চেপে ধরে Paste করলেই ছবি চলে যাবে।
+    async function copyImageFileToClipboard(file) {
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') return false;
+        const item = new ClipboardItem({ [file.type || 'image/jpeg']: file });
+        await navigator.clipboard.write([item]);
+        return true;
+      } catch (e) {
+        console.warn('copyImageFileToClipboard failed:', e);
+        return false;
+      }
+    }
+
+    async function showImagesForSave(files, captionText) {
       nltCloseImagePreview();
-      const dataUrls = await Promise.all((files || []).map(file => new Promise(resolve => {
+      const items = await Promise.all((files || []).map(file => new Promise(resolve => {
         try {
           const reader = new FileReader();
-          reader.onload = () => resolve(reader.result || '');
-          reader.onerror = () => resolve('');
+          reader.onload = () => resolve({ file, dataUrl: reader.result || '' });
+          reader.onerror = () => resolve({ file, dataUrl: '' });
           reader.readAsDataURL(file);
-        } catch (e) { resolve(''); }
+        } catch (e) { resolve({ file, dataUrl: '' }); }
       })));
-      const validUrls = dataUrls.filter(Boolean);
+      const validItems = items.filter(it => it.dataUrl);
 
       const wrap = document.createElement('div');
       wrap.id = 'nlt-image-preview';
@@ -2556,26 +2576,62 @@
       wrap.appendChild(closeBtn);
 
       const hint = document.createElement('p');
-      hint.textContent = validUrls.length
-        ? '📌 ছবিতে আঙুল দিয়ে চেপে ধরুন (Long Press), তারপর "Save image" / "ছবি সংরক্ষণ করুন" চাপলে গ্যালারিতে সেভ হয়ে যাবে। এরপর WhatsApp খুলে গ্যালারি থেকে ছবি Attach করে পাঠান।'
+      hint.textContent = validItems.length
+        ? (captionText
+            ? '📌 প্রথমে "ছবি কপি করুন" চাপুন ও WhatsApp চ্যাটে Paste করুন, তারপর নিচের "ক্যাপশন/লিংক কপি করুন" চেপে সেটাও একই মেসেজ বক্সে Paste করে পাঠান। (কপি কাজ না করলে ছবিতে নিজে আঙুল চেপে ধরে Save/Download চেষ্টা করুন।)'
+            : '📌 নিচের "ছবি কপি করুন" বাটনে চাপুন, তারপর WhatsApp খুলে চ্যাটের লেখার বক্সে আঙুল চেপে ধরে Paste চাপুন — ছবি চলে যাবে। (কপি কাজ না করলে ছবিতে নিজে আঙুল চেপে ধরে Save/Download চেষ্টা করুন।)')
         : 'ছবি দেখানো যায়নি।';
-      hint.style.cssText = `color:${validUrls.length ? '#fef08a' : '#fecaca'};font-weight:700;text-align:center;font-size:14px;max-width:480px`;
+      hint.style.cssText = `color:${validItems.length ? '#fef08a' : '#fecaca'};font-weight:700;text-align:center;font-size:14px;max-width:480px`;
       wrap.appendChild(hint);
 
-      validUrls.forEach(src => {
+      validItems.forEach(({ file, dataUrl }) => {
+        const card = document.createElement('div');
+        card.style.cssText = 'width:100%;max-width:480px;display:flex;flex-direction:column;gap:8px;align-items:center';
+
         const img = document.createElement('img');
-        img.src = src;
-        img.style.cssText = 'max-width:100%;width:100%;max-width:480px;border-radius:10px;border:2px solid #334155;background:#fff';
-        wrap.appendChild(img);
+        img.src = dataUrl;
+        img.style.cssText = 'max-width:100%;width:100%;border-radius:10px;border:2px solid #334155;background:#fff';
+        card.appendChild(img);
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.textContent = '📋 ছবি কপি করুন (WhatsApp-এ পেস্ট করতে)';
+        copyBtn.style.cssText = 'width:100%;background:#059669;color:#fff;padding:12px;border-radius:10px;font-weight:700;border:none';
+        copyBtn.onclick = async () => {
+          const ok = await copyImageFileToClipboard(file);
+          if (ok) alert('✅ ছবি কপি হয়েছে! এখন WhatsApp খুলে চ্যাটে গিয়ে লেখার বক্সে আঙুল চেপে ধরে "Paste" চাপুন।');
+          else alert('❌ এই ফোনে ছবি কপি করা গেল না। ছবিতে নিজে আঙুল চেপে ধরে (Long Press) "Save image" / "ছবি ডাউনলোড করুন" অপশন খুঁজে দেখুন।');
+        };
+        card.appendChild(copyBtn);
+
+        wrap.appendChild(card);
       });
+
+      // কাস্টমারের ক্ষেত্রে স্ট্যাটাস লিংক-ক্যাপশনটা আলাদাভাবে কপি করার বোতাম; কারিগরের
+      // ক্ষেত্রে captionText খালি/null থাকায় এই বোতামটা দেখাবেই না।
+      if (captionText) {
+        const captionBtn = document.createElement('button');
+        captionBtn.type = 'button';
+        captionBtn.textContent = '📋 ক্যাপশন/লিংক কপি করুন';
+        captionBtn.style.cssText = 'width:100%;max-width:480px;background:#0ea5e9;color:#fff;padding:12px;border-radius:10px;font-weight:700;border:none';
+        captionBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(captionText);
+            alert('✅ ক্যাপশন/লিংক কপি হয়েছে! WhatsApp চ্যাটে ছবির নিচে একই মেসেজ বক্সে Paste করে পাঠান।');
+          } catch (e) {
+            alert('❌ ক্যাপশন কপি করা যায়নি।');
+          }
+        };
+        wrap.appendChild(captionBtn);
+      }
 
       document.body.appendChild(wrap);
     }
 
-    // ডিভাইস অনুযায়ী ঠিক পদ্ধতিটা বেছে নেয়: মোবাইল/অ্যাপে নিরাপদ প্রিভিউ,
-    // ডেস্কটপে আগের মতোই সরাসরি ডাউনলোড।
-    function saveOrDownloadFiles(files) {
-      if (isKarigarMobileDevice()) return showImagesForSave(files);
+    // ডিভাইস অনুযায়ী ঠিক পদ্ধতিটা বেছে নেয়: মোবাইল/অ্যাপে নিরাপদ প্রিভিউ (+ ক্যাপশন কপি
+    // অপশন, যদি দেওয়া থাকে), ডেস্কটপে আগের মতোই সরাসরি ডাউনলোড।
+    function saveOrDownloadFiles(files, captionText) {
+      if (isKarigarMobileDevice()) return showImagesForSave(files, captionText);
       return downloadKarigarCardFiles(files);
     }
 
@@ -2643,7 +2699,10 @@
         alert('⚠️ কার্ডের ছবি তৈরি করা যায়নি (মোবাইলে মেমরি কম থাকতে পারে), কিন্তু মাপ ও বিবরণ লেখা আকারে WhatsApp-এ পাঠানো হচ্ছে। আপনার অর্ডারের ডেটা অক্ষত আছে।');
       }
 
-      nltShowShareSheet({ title: 'কারিগরকে পাঠান', text, phone: karigarPhone, files });
+      // ছবির সাথে কোনো ক্যাপশন/টেক্সট যাবে না (imageCaptionText: '') — শুধু ছবিই যাবে।
+      // বিস্তারিত মাপ/ক্যাটালগের লেখা টেক্সট আলাদাভাবে "💬 WhatsApp-এ লেখা পাঠান"
+      // বাটনে চাইলে পাঠানো যাবে, সেটা এখনও পুরোপুরি কাজ করবে।
+      nltShowShareSheet({ title: 'কারিগরকে পাঠান', text, imageCaptionText: '', phone: karigarPhone, files });
     }
 
     function renderPhotoMeasurements() {
@@ -3333,11 +3392,15 @@ const nltNativeOpen = window.open.bind(window);
 function nltCloseSheet() { document.getElementById('nlt-sheet')?.remove(); }
 
 // অ্যাপ ছেড়ে কিছু নিজে থেকে খোলে না; ইউজার বোতাম চাপলে তবেই খোলে
-function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', phone = '', files = [], waUrl = '' }) {
+function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', imageCaptionText = null, phone = '', files = [], waUrl = '' }) {
   nltCloseSheet();
   let num = String(phone || '').replace(/\D/g, '');
   if (num.length === 10) num = '91' + num;
   const url = waUrl || `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
+  // ছবির সাথে যে ক্যাপশন/টেক্সট যাবে সেটা আলাদা হতে পারে (যেমন কাস্টমারের ক্ষেত্রে শুধু
+  // স্ট্যাটাস লিংক, কারিগরের ক্ষেত্রে কিছুই না) — কিন্তু "💬 WhatsApp-এ লেখা পাঠান" বাটনটা
+  // সবসময় পূর্ণ/বিস্তারিত টেক্সট (text প্যারামিটার) ব্যবহার করে।
+  const captionForImage = imageCaptionText !== null ? imageCaptionText : text;
   const wrap = document.createElement('div');
   wrap.id = 'nlt-sheet';
   wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.65);display:flex;align-items:flex-end;justify-content:center';
@@ -3357,15 +3420,18 @@ function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', 
   if (files.length) {
     if (navigator.canShare && navigator.canShare({ files })) {
       add('button', '📤 ছবিসহ শেয়ার করুন', '#4338ca', async () => {
-        try { navigator.clipboard?.writeText(text).catch(() => {}); await navigator.share({ files, text }); }
-        catch (e) { if (e.name !== 'AbortError') showImagesForSave(files); }
+        try {
+          if (captionForImage) navigator.clipboard?.writeText(captionForImage).catch(() => {});
+          await navigator.share(captionForImage ? { files, text: captionForImage } : { files });
+        }
+        catch (e) { if (e.name !== 'AbortError') showImagesForSave(files, captionForImage); }
       });
     }
     // আগে এখানে Blob URL + <a download> ক্লিক করানো হতো, যা র‍্যাপড অ্যাপে (APK/WebView)
     // "ডাউনলোড Intent" হ্যান্ডল করার কিছু না থাকায় পুরো অ্যাপ ক্র্যাশ করিয়ে দিতে পারত।
-    // এখন saveOrDownloadFiles() মোবাইলে শুধু ছবি দেখায় (Long Press করে সেভ করার জন্য),
+    // এখন saveOrDownloadFiles() মোবাইলে শুধু ছবি দেখায় (Long Press/কপি করে সেভ করার জন্য),
     // কোনো ডাউনলোড Intent ট্রিগার করে না — তাই এতে অ্যাপ ক্র্যাশ করার কথা নয়।
-    add('button', isKarigarMobileDevice() ? '🖼️ ছবি দেখুন (চেপে ধরে সেভ করুন)' : '⬇️ ছবি ডাউনলোড করুন', '#7c3aed', () => saveOrDownloadFiles(files));
+    add('button', isKarigarMobileDevice() ? '🖼️ ছবি দেখুন (চেপে ধরে/কপি করে সেভ করুন)' : '⬇️ ছবি ডাউনলোড করুন', '#7c3aed', () => saveOrDownloadFiles(files, captionForImage));
   }
   const a = add('a', '💬 WhatsApp-এ লেখা পাঠান', '#059669');
   a.href = url; a.target = '_blank'; a.rel = 'noopener';
@@ -4308,6 +4374,10 @@ try {
         document.getElementById("customer-directory-search").value = "";
         document.getElementById("delivery-date").value = "";
         document.getElementById("advance-paid").value = "0";
+        // পুরনো কাস্টমারের নাম/ফোন যাতে পরের অর্ডারে আবার ফিরে না আসে, তাই ফর্ম খালি
+        // করার সাথে সাথেই সেই খালি অবস্থাটা ড্রাফটে সেভ করা হলো (নইলে অ্যাপ পুনরায়
+        // চালু হলে আগের সেভ-করা পুরনো ড্রাফট থেকে কাস্টমারের তথ্য আবার চলে আসতে পারত)।
+        if (typeof nltSaveDraft === "function") nltSaveDraft();
       } catch (e) {
         console.error("Order save failed:", e);
         const detail = e?.message || String(e || "অজানা সমস্যা");
@@ -4451,7 +4521,14 @@ try {
           const file = await toFileFromImageResult(imageResult, `Memo-${o.memoNo || 'order'}.jpg`, 'image/jpeg');
           if (file) files = [file];
         } catch (e) { console.warn('memo image failed', e); }
-        nltShowShareSheet({ title: `মেমো #${o.memoNo || '-'} — ${o.custName}`, text, phone: o.custPhone, files });
+        // টেমপ্লেট/ছবিসহ পাঠানোর সময় ক্যাপশনে শুধু স্ট্যাটাস লিংকটাই যাবে — নাম/বিল/বকেয়া
+        // ইত্যাদি বাকি সব তথ্য তো ছবির মধ্যেই লেখা আছে। পুরো বিস্তারিত টেক্সট (buildDirectMemoText)
+        // শুধুই "💬 WhatsApp-এ লেখা পাঠান" (টেক্সট-শুধু) বাটনে ব্যবহার হবে, ইচ্ছা করলে সেটাও পাঠানো যাবে।
+        const statusLink = typeof getCustomerStatusLink === 'function' ? getCustomerStatusLink(o) : '';
+        const imageCaptionText = statusLink
+          ? `🔗 স্ট্যাটাস ও হোম ডেলিভারি লিংক: ${statusLink}`
+          : '';
+        nltShowShareSheet({ title: `মেমো #${o.memoNo || '-'} — ${o.custName}`, text, imageCaptionText, phone: o.custPhone, files });
       })();
     };
     window.__sendOrderMemoNow = sendOrderMemoNow;

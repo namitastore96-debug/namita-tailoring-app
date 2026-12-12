@@ -333,22 +333,22 @@
             <!-- Saved Customer Search & Auto-Select -->
             <div class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 relative">
               <label class="block text-xs font-bold text-amber-950 mb-1">🔎 পুরনো কাস্টমার খুঁজুন (নাম বা ফোন নম্বর লিখলে সিলেক্ট করতে পারবেন)</label>
-              <input type="text" id="customer-directory-search" oninput="filterCustomerSuggestions()" onfocus="filterCustomerSuggestions()" placeholder="নাম বা ফোন নম্বর দিয়ে খুঁজুন..." class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+              <input type="text" id="customer-directory-search" autocomplete="off" oninput="filterCustomerSuggestions()" onfocus="filterCustomerSuggestions()" placeholder="নাম বা ফোন নম্বর দিয়ে খুঁজুন..." class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
               <div id="customer-suggestion-dropdown" class="hidden mt-1 bg-white border rounded-xl shadow-lg max-h-48 overflow-y-auto divide-y text-sm z-20"></div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-6 pb-6 border-b">
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">কাস্টমারের নাম *</label>
-                <input type="text" id="cust-name" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="নাম লিখুন">
+                <input type="text" id="cust-name" autocomplete="off" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="নাম লিখুন">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">মোবাইল নম্বর *</label>
-                <input type="text" id="cust-phone" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="১০ ডিজিট নম্বর">
+                <input type="text" id="cust-phone" autocomplete="off" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="১০ ডিজিট নম্বর">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">কাস্টমারের ঠিকানা</label>
-                <input type="text" id="cust-address" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="গ্রাম / মহল্লা / ঠিকানা">
+                <input type="text" id="cust-address" autocomplete="off" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="গ্রাম / মহল্লা / ঠিকানা">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">ডেলিভারির তারিখ *</label>
