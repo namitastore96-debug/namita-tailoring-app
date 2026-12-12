@@ -1,0 +1,4486 @@
+    const PERMISSION_LABELS = {
+      'new-order': 'নতুন অর্ডার ও মাপ',
+      'orders-list': 'অর্ডার স্ট্যাটাস ও WhatsApp',
+      'customer-photo-measurements': 'মাপ ছবি সহ',
+      'shop-delivery': 'দোকান ডেলিভারি ও OTP',
+      'dues-ledger': 'বকেয়া পেমেন্ট খাতা',
+      'karigar-ledger': 'কারিগর খাতা',
+      'supplier-ledger': 'সাপ্লায়ার খাতা',
+      'home-delivery': 'হোম ডেলিভারি'
+    };
+
+    const PAGE_TITLES = {
+      'dashboard': '📊 বিজনেস ড্যাশবোর্ড ও লাইভ সামারি',
+      'new-order': '✂️ নতুন অর্ডার ও মাপ',
+      'orders-list': '📋 অর্ডার, মেমো, স্ট্যাটাস ও WhatsApp',
+      'customer-directory': '👤 কাস্টমার তালিকা ও ম্যানেজমেন্ট',
+      'customer-photo-measurements': '📏🖼️ কাস্টমার মাপ ছবি সহ',
+      'shop-delivery': '🛍️ দোকান ডেলিভারি ও OTP',
+      'dues-ledger': '💰 বকেয়া পেমেন্ট খাতা',
+      'karigar-ledger': '🧵 কারিগর খাতা ও কাঁচামাল',
+      'supplier-ledger': '📦 সাপ্লায়ার খাতা ও কাঁচামাল',
+      'home-delivery': '🛵 হোম ডেলিভারি ম্যানেজমেন্ট',
+      'reports': '📈 নেট প্রফিট রিপোর্ট ও তারিখ অনুযায়ী হিস্টরি',
+      'staff-control': '👥 স্টাফ ও পারমিশন কন্ট্রোল',
+      'portal-links': '🔗 আলাদা পোর্টাল লিংক',
+      'settings': '⚙️ সেটিংস, শর্তাবলী ও WhatsApp API'
+    };
+
+    const DEFAULT_TERMS = '১. ডেলিভারির তারিখের ১৫ দিনের মধ্যে মাল সংগ্রহ করতে হবে। ২. মেমো বা OTP ছাড়া মাল দেওয়া হবে না। ৩. কাপড় বা ডিজাইন সংক্রান্ত কোনো অভিযোগ ডেলিভারির সময় জানাতে হবে।';
+    const STATUS_LINK_GUIDE = 'লিংকে ক্লিক করে রেজিস্টার্ড ফোন নম্বর ও OTP দিয়ে লগইন করে বাড়িতে বসেই নিজের অর্ডারের স্ট্যাটাস দেখুন এবং হোম ডেলিভারি পেতে রিকোয়েস্ট পাঠান।';
+
+    let orderCart = [];
+    let editingCartIndex = -1;
+    let uploadedSampleBase64 = "";
+    let uploadedCatalogBase64List = [];
+    let currentPmPhotosBase64 = [];
+    let editPmSampleBase64 = "";
+    let editPmCatalogBase64List = [];
+    let latestMemoObject = null;
+    let tabHistoryStack = ['dashboard'];
+    let activeTabId = 'dashboard';
+    let filterNext7DaysActive = false;
+
+    let erpConfig = JSON.parse(localStorage.getItem('nlt_erp_cfg_v7') || localStorage.getItem('nlt_erp_cfg_v6') || 'null') || {
+      shopName: 'নিউ নমিতা লেডিস টেলার',
+      shopPhone: '',
+      shopAddress: 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ',
+      homeDeliveryCharge: 50,
+      shopTerms: DEFAULT_TERMS,
+      ownerPass: '1234',
+      waToken: '',
+      waPhoneId: ''
+    };
+    // Cross-device settings are loaded from Firebase before owner login is accepted.
+    window.__erpConfigReady = false;
+    window.__applyRemoteErpConfig = function(remoteConfig) {
+      if (!remoteConfig || typeof remoteConfig !== 'object') return;
+      erpConfig = { ...erpConfig, ...remoteConfig };
+      if (!erpConfig.shopTerms) erpConfig.shopTerms = DEFAULT_TERMS;
+      localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
+      const hint = document.getElementById('hintDefaultPass');
+      if (hint) hint.innerText = 'নিরাপত্তার জন্য গোপন';
+      const portalInfo = document.getElementById('portal-shop-info');
+      if (portalInfo) portalInfo.innerText = `${erpConfig.shopName} • ${erpConfig.shopAddress}`;
+      if (document.getElementById('owner-erp-app') && !document.getElementById('owner-erp-app').classList.contains('hidden')) {
+        applyShopConfigUI();
+      }
+      // Refresh an already-open customer portal so the latest delivery charge is shown.
+      const phoneInput = document.getElementById('custPortalPhone');
+      const otpInput = document.getElementById('custPortalOtp');
+      if (getPortalMode() === 'customer' && phoneInput?.value && otpInput?.value &&
+          typeof checkCustomerOrderByOtp === 'function') {
+        checkCustomerOrderByOtp();
+      }
+    };
+    if (!erpConfig.shopTerms) erpConfig.shopTerms = DEFAULT_TERMS;
+
+    let portalMembers = JSON.parse(localStorage.getItem('nlt_portal_members_v7') || localStorage.getItem('nlt_portal_members_v6') || '[]').map(m => ({
+      ...m,
+      permissions: Array.isArray(m.permissions) ? m.permissions : (m.role === 'ডেলিভারি বয়' ? ['home-delivery', 'shop-delivery'] : ['new-order', 'orders-list', 'customer-photo-measurements'])
+    }));
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    let karigarRecords = JSON.parse(localStorage.getItem('nlt_karigar_records_v7') || localStorage.getItem('nlt_karigar_records_v6') || '[]').map(k => ({
+      ...k,
+      paid: Number(k.paid) || 0,
+      due: Number(k.due) || 0,
+      date: k.date || todayIso,
+      dueHistory: Array.isArray(k.dueHistory) ? k.dueHistory : [{ date: k.date || todayIso, dueAdded: Number(k.due) || 0, paidAdded: Number(k.paid) || 0, note: k.work || 'প্রারম্ভিক এন্ট্রি' }]
+    }));
+
+    let supplierRecords = JSON.parse(localStorage.getItem('nlt_supplier_records_v7') || localStorage.getItem('nlt_supplier_records_v6') || '[]').map(s => ({
+      ...s,
+      paid: Number(s.paid) || 0,
+      due: Number(s.due) || 0,
+      date: s.date || todayIso,
+      dueHistory: Array.isArray(s.dueHistory) ? s.dueHistory : [{ date: s.date || todayIso, dueAdded: Number(s.due) || 0, paidAdded: Number(s.paid) || 0, note: s.items || 'প্রারম্ভিক এন্ট্রি' }]
+    }));
+
+    let customerDueLogs = JSON.parse(localStorage.getItem('nlt_cust_due_logs_v7') || '{}');
+
+    let photoMeasurements = JSON.parse(localStorage.getItem('nlt_photo_meas_v7') || localStorage.getItem('nlt_photo_meas_v6') || '[]').map(pm => ({
+      ...pm,
+      photos: Array.isArray(pm.photos) ? pm.photos : (pm.photo ? [pm.photo] : [])
+    }));
+
+    let homeDeliveries = JSON.parse(localStorage.getItem('nlt_home_del_v7') || localStorage.getItem('nlt_home_del_v6') || '[]');
+    let customerDirectory = JSON.parse(localStorage.getItem('nlt_cust_dir_v7') || localStorage.getItem('nlt_cust_dir_v6') || '[]');
+
+    function normalizePhoneKey(p) {
+      const digits = String(p || '').replace(/\D/g, '');
+      return digits.length >= 10 ? digits.slice(-10) : digits;
+    }
+
+    // Merge legacy duplicate ledger rows by phone (or name when phone is absent).
+    karigarRecords = consolidateLedgerRecords(karigarRecords, 'karigar');
+    supplierRecords = consolidateLedgerRecords(supplierRecords, 'supplier');
+    localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+    localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+
+    function consolidateLedgerRecords(records, kind) {
+      const groups = new Map();
+      (records || []).forEach(rec => {
+        const phone = normalizePhoneKey(rec.phone || '');
+        const name = String(rec.name || '').trim().toLowerCase();
+        const key = phone ? `phone:${phone}` : `name:${name}`;
+        if (!key || key === 'name:') return;
+        if (!groups.has(key)) {
+          groups.set(key, { ...rec, paid: 0, due: 0, dueHistory: [], _ids: [] });
+        }
+        const target = groups.get(key);
+        target.paid += Number(rec.paid) || 0;
+        target.due += Number(rec.due) || 0;
+        target.dueHistory.push(...(Array.isArray(rec.dueHistory) ? rec.dueHistory : []));
+        target._ids.push(rec.id);
+        if (!target.name && rec.name) target.name = rec.name;
+        if (!target.phone && rec.phone) target.phone = rec.phone;
+        if (rec.work || rec.items) {
+          const field = kind === 'karigar' ? 'work' : 'items';
+          target[field] = [target[field], rec[field]].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' • ');
+        }
+      });
+      return Array.from(groups.values()).map(r => {
+        delete r._ids;
+        r.dueHistory.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+        return r;
+      });
+    }
+    function openPhotoZoom(src, caption = 'ছবি জুম ভিউ') {
+      if (!src) return;
+      document.getElementById('zoom-photo-img').src = src;
+      document.getElementById('zoom-photo-caption').innerText = caption;
+      document.getElementById('photo-zoom-modal').classList.remove('hidden');
+    }
+
+    function closePhotoZoom() {
+      document.getElementById('photo-zoom-modal').classList.add('hidden');
+      document.getElementById('zoom-photo-img').src = '';
+    }
+
+    function syncCustomerDirectory(name, phone, address = '') {
+      const cleanName = (name || '').trim();
+      const cleanPhone = (phone || '').trim();
+      const cleanAddr = (address || '').trim();
+      if (!cleanName && !cleanPhone) return;
+      const pKey = normalizePhoneKey(cleanPhone);
+      const idx = customerDirectory.findIndex(c =>
+        (pKey && normalizePhoneKey(c.phone) === pKey) ||
+        (cleanName && (c.name || '').toLowerCase() === cleanName.toLowerCase())
+      );
+      if (idx >= 0) {
+        customerDirectory[idx] = {
+          name: cleanName || customerDirectory[idx].name,
+          phone: cleanPhone || customerDirectory[idx].phone,
+          address: cleanAddr || customerDirectory[idx].address || ''
+        };
+      } else {
+        customerDirectory.unshift({ name: cleanName, phone: cleanPhone, address: cleanAddr });
+      }
+      localStorage.setItem('nlt_cust_dir_v7', JSON.stringify(customerDirectory));
+      // Keep the customer directory shared across desktop and mobile devices.
+      if (typeof window.__syncCustomerDirectoryToFirebase === 'function') {
+        window.__syncCustomerDirectoryToFirebase({ name: cleanName, phone: cleanPhone, address: cleanAddr });
+      }
+      if (typeof filterCustomerSuggestions === 'function') filterCustomerSuggestions();
+    }
+
+    function filterCustomerSuggestions() {
+      const q = (document.getElementById('customer-directory-search').value || '').trim().toLowerCase();
+      const dropdown = document.getElementById('customer-suggestion-dropdown');
+      const matches = customerDirectory.filter(c =>
+        !q || (c.name || '').toLowerCase().includes(q) || (c.phone || '').toLowerCase().includes(q) || (c.address || '').toLowerCase().includes(q)
+      ).slice(0, 8);
+
+      if (!matches.length) {
+        dropdown.innerHTML = `<div class="p-3 text-xs text-slate-400">কোনো সেভ করা কাস্টমার পাওয়া যায়নি।</div>`;
+        dropdown.classList.remove('hidden');
+        return;
+      }
+
+      dropdown.innerHTML = matches.map((c, i) => `
+        <button type="button" onclick="selectDirectoryCustomer(${i})" class="w-full text-left px-3 py-2 hover:bg-indigo-50 flex justify-between items-center gap-2">
+          <div>
+            <span class="font-bold text-slate-800">${c.name || 'নাম নেই'}</span>
+            ${c.address ? `<span class="block text-xs text-slate-500">📍 ${c.address}</span>` : ''}
+          </div>
+          <span class="text-xs font-semibold text-indigo-700 shrink-0">📞 ${c.phone || '-'}</span>
+        </button>
+      `).join('');
+      window.__filteredCustMatches = matches;
+      dropdown.classList.remove('hidden');
+    }
+
+    function selectDirectoryCustomer(index) {
+      const matches = window.__filteredCustMatches || [];
+      const c = matches[index];
+      if (!c) return;
+      document.getElementById('cust-name').value = c.name || '';
+      document.getElementById('cust-phone').value = c.phone || '';
+      const addrInp = document.getElementById('cust-address');
+      if (addrInp) addrInp.value = c.address || '';
+      document.getElementById('customer-directory-search').value = `${c.name} (${c.phone})`;
+      document.getElementById('customer-suggestion-dropdown').classList.add('hidden');
+    }
+
+    function customerTextSafe(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    function renderCustomerDirectoryManager() {
+      const totalEl = document.getElementById('customer-directory-total');
+      const listEl = document.getElementById('customer-directory-manager-list');
+      if (!totalEl || !listEl) return;
+      const unique = new Map();
+      (customerDirectory || []).forEach(c => {
+        const key = normalizePhoneKey(c.phone) || String(c.name || '').trim().toLowerCase();
+        if (key) unique.set(key, { ...unique.get(key), ...c });
+      });
+      const rows = Array.from(unique.values()).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+      totalEl.textContent = String(rows.length);
+      const q = (document.getElementById('customer-directory-manage-search')?.value || '').trim().toLowerCase();
+      const filtered = rows.filter(c => !q || String(c.name||'').toLowerCase().includes(q) || String(c.phone||'').toLowerCase().includes(q));
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="p-5 text-center text-sm text-slate-400">কোনো কাস্টমার পাওয়া যায়নি।</div>';
+        return;
+      }
+      listEl.innerHTML = filtered.map((c) => {
+        const key = normalizePhoneKey(c.phone) || String(c.name||'').toLowerCase();
+        const idx = rows.findIndex(x => (normalizePhoneKey(x.phone) || String(x.name||'').toLowerCase()) === key);
+        return `<div class="border rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0"><div class="font-bold text-slate-800">${customerTextSafe(c.name || 'নাম নেই')}</div><div class="text-sm text-indigo-700">📞 ${customerTextSafe(c.phone || '-')}</div><div class="text-xs text-slate-500">${customerTextSafe(c.address || '')}</div></div>
+          <div class="flex gap-2 shrink-0"><button type="button" onclick="editDirectoryCustomer(${idx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-3 py-2 rounded-lg text-xs font-bold">✏️ এডিট</button><button type="button" onclick="deleteDirectoryCustomer(${idx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-3 py-2 rounded-lg text-xs font-bold">🗑️ ডিলিট</button></div>
+        </div>`;
+      }).join('');
+      window.__customerDirectoryManagerRows = rows;
+    }
+
+    async function editDirectoryCustomer(index) {
+      const c = (window.__customerDirectoryManagerRows || [])[index];
+      if (!c) return;
+      const name = prompt('কাস্টমারের নাম:', c.name || '');
+      if (name === null) return;
+      const phone = prompt('কাস্টমারের মোবাইল নম্বর:', c.phone || '');
+      if (phone === null) return;
+      const address = prompt('কাস্টমারের ঠিকানা:', c.address || '');
+      if (address === null) return;
+      if (!String(name).trim() || !normalizePhoneKey(phone)) return alert('সঠিক কাস্টমারের নাম ও ফোন নম্বর দিন।');
+      try {
+        if (typeof window.__updateCustomerDirectoryInFirebase === 'function') await window.__updateCustomerDirectoryInFirebase(c, { name: String(name).trim(), phone: String(phone).trim(), address: String(address).trim() });
+        const oldKey = normalizePhoneKey(c.phone);
+        customerDirectory = customerDirectory.filter(x => normalizePhoneKey(x.phone) !== oldKey);
+        customerDirectory.unshift({ name: String(name).trim(), phone: String(phone).trim(), address: String(address).trim() });
+        localStorage.setItem('nlt_cust_dir_v7', JSON.stringify(customerDirectory));
+        renderCustomerDirectoryManager();
+        alert('✅ কাস্টমারের তথ্য আপডেট হয়েছে। পুরোনো অর্ডারের তথ্য অপরিবর্তিত থাকবে।');
+      } catch (e) { console.error(e); alert('কাস্টমার আপডেট হয়নি। Firebase Rules/নেটওয়ার্ক পরীক্ষা করুন।'); }
+    }
+
+    async function deleteDirectoryCustomer(index) {
+      const c = (window.__customerDirectoryManagerRows || [])[index];
+      if (!c) return;
+      if (!confirm(`${c.name || 'এই কাস্টমার'}-কে কাস্টমার তালিকা থেকে মুছবেন? পুরোনো অর্ডার ও হিসাব মুছবে না।`)) return;
+      try {
+        if (typeof window.__deleteCustomerDirectoryFromFirebase === 'function') await window.__deleteCustomerDirectoryFromFirebase(c);
+        const key = normalizePhoneKey(c.phone);
+        customerDirectory = customerDirectory.filter(x => normalizePhoneKey(x.phone) !== key);
+        localStorage.setItem('nlt_cust_dir_v7', JSON.stringify(customerDirectory));
+        renderCustomerDirectoryManager();
+        alert('✅ কাস্টমার তালিকা থেকে মুছে দেওয়া হয়েছে। পুরোনো অর্ডার সংরক্ষিত আছে।');
+      } catch (e) { console.error(e); alert('কাস্টমার ডিলিট হয়নি। Firebase Rules/নেটওয়ার্ক পরীক্ষা করুন।'); }
+    }
+
+    function getPortalMode() {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('portal');
+    }
+
+    function initScreens() {
+      const mode = getPortalMode();
+      document.getElementById('login-shop-title').innerText = erpConfig.shopName;
+      document.getElementById('login-shop-sub').innerText = `${erpConfig.shopAddress}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
+      document.getElementById('hintDefaultPass').innerText = 'নিরাপত্তার জন্য গোপন';
+
+      if (mode === 'customer' || mode === 'delivery' || mode === 'staff') {
+        document.getElementById('owner-login-screen').classList.add('hidden');
+        document.getElementById('owner-erp-app').classList.add('hidden');
+        document.getElementById('external-portal-screen').classList.remove('hidden');
+        document.getElementById('portal-shop-info').innerText = `${erpConfig.shopName} • ${erpConfig.shopAddress}`;
+
+        if (mode === 'customer') {
+          document.getElementById('portal-heading').innerText = '🔍 কাস্টমার অর্ডার স্ট্যাটাস ও হোম ডেলিভারি রিকোয়েস্ট';
+          document.getElementById('portal-customer-box').classList.remove('hidden');
+          document.getElementById('portal-member-box').classList.add('hidden');
+          const p = new URLSearchParams(window.location.search);
+          if (p.get('phone')) document.getElementById('custPortalPhone').value = p.get('phone');
+          if (p.get('otp')) document.getElementById('custPortalOtp').value = p.get('otp');
+          if (p.get('phone') && p.get('otp') && (window.__erpSavedOrders || []).length) {
+            checkCustomerOrderByOtp();
+          }
+        } else {
+          document.getElementById('portal-heading').innerText = mode === 'delivery' ? '🛵 ডেলিভারি বয় লগইন পোর্টাল' : '👥 দোকানের স্টাফ লগইন পোর্টাল';
+          document.getElementById('portal-member-box').classList.remove('hidden');
+          document.getElementById('portal-customer-box').classList.add('hidden');
+        }
+        return;
+      }
+
+      const loggedIn = nltOwnerLoggedIn();
+      if (loggedIn) {
+        document.getElementById('owner-login-screen').classList.add('hidden');
+        document.getElementById('external-portal-screen').classList.add('hidden');
+        document.getElementById('owner-erp-app').classList.remove('hidden');
+        applyShopConfigUI();
+        updateHomeDeliveryNotifications();
+        updateUpcoming7DaysBadge();
+        recalculateAllReports();
+      } else {
+        document.getElementById('owner-login-screen').classList.remove('hidden');
+        document.getElementById('owner-erp-app').classList.add('hidden');
+        document.getElementById('external-portal-screen').classList.add('hidden');
+      }
+    }
+
+    function toggleOwnerPasswordVisibility() {
+      const input = document.getElementById('loginOwnerPass');
+      if (input) input.type = input.type === 'password' ? 'text' : 'password';
+    }
+    function showAdminForgotPanel() {
+      document.getElementById('admin-forgot-panel')?.classList.toggle('hidden');
+      const label = document.getElementById('admin-reset-phone-label');
+      if (label) label.innerText = erpConfig.adminPhone ? `OTP যাবে: ${erpConfig.adminPhone}` : 'প্রথমে Settings-এ Admin ফোন নম্বর সংরক্ষণ করুন।';
+    }
+    async function sendAdminResetOtp() {
+      const phone = String(erpConfig.adminPhone || '').trim();
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) return alert('Settings-এ Admin ফোন নম্বর +91XXXXXXXXXX ফরম্যাটে সংরক্ষণ করুন।');
+      if (typeof window.__sendAdminResetOtp !== 'function') return alert('Firebase Phone Authentication প্রস্তুত হয়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।');
+      try { await window.__sendAdminResetOtp(phone); alert('OTP পাঠানো হয়েছে। SMS দেখে ৬ সংখ্যার OTP লিখুন।'); }
+      catch (err) { console.error(err); alert('OTP পাঠানো যায়নি: ' + (err?.message || 'Firebase Phone Auth / SMS সেটিংস পরীক্ষা করুন।')); }
+    }
+    async function confirmAdminPasswordReset() {
+      const code = document.getElementById('admin-reset-otp').value.trim();
+      const newPass = document.getElementById('admin-reset-newpass').value;
+      if (!/^\d{6}$/.test(code)) return alert('৬ সংখ্যার সঠিক OTP লিখুন।');
+      if (newPass.length < 6) return alert('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      if (typeof window.__confirmAdminResetOtp !== 'function') return alert('OTP যাচাই ব্যবস্থা প্রস্তুত নয়।');
+      try {
+        await window.__confirmAdminResetOtp(code, newPass);
+        erpConfig.ownerPass = newPass;
+        localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
+        document.getElementById('loginOwnerPass').value = '';
+        document.getElementById('admin-reset-otp').value = '';
+        document.getElementById('admin-reset-newpass').value = '';
+        document.getElementById('admin-forgot-panel').classList.add('hidden');
+        alert('OTP যাচাই হয়েছে এবং Admin পাসওয়ার্ড পরিবর্তন হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগইন করুন।');
+      } catch (err) { console.error(err); alert('পাসওয়ার্ড পরিবর্তন হয়নি: ' + (err?.message || 'OTP ভুল/মেয়াদ শেষ অথবা Firebase Rules অনুমতি দেয়নি।')); }
+    }
+
+    document.getElementById('ownerLoginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (window.__erpConfigReady !== true) {
+        alert('⚠️ Firebase থেকে সর্বশেষ সেটিংস লোড হচ্ছে। ইন্টারনেট সংযোগ পরীক্ষা করে কয়েক সেকেন্ড পরে আবার লগইন করুন।');
+        return;
+      }
+      const pass = document.getElementById('loginOwnerPass').value;
+      if (pass === (erpConfig.ownerPass || '1234')) {
+        localStorage.setItem('nlt_owner_until', String(Date.now() + 12 * 3600 * 1000));
+        document.getElementById('loginOwnerPass').value = '';
+        initScreens();
+      } else {
+        alert('❌ ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।');
+      }
+    });
+
+    function ownerLogout() {
+      localStorage.removeItem('nlt_owner_until');
+      initScreens();
+    }
+
+    function extractOrderPhotosAndDetails(order) {
+      const items = Array.isArray(order?.items) ? order.items : [];
+      const photos = [];
+      const itemSummaries = [];
+      items.forEach((it, idx) => {
+        const garment = it.garment || it.name || 'আইটেম';
+        const sample = it.samplePhoto || it.sampleImage || it.photo || '';
+        if (sample) photos.push({ src: sample, label: `${garment} - কাস্টমার স্যাম্পল ছবি #${idx + 1}`, type: 'sample' });
+
+        const catalogs = Array.isArray(it.catalogPhotos) ? it.catalogPhotos :
+          (Array.isArray(it.catalogImages) ? it.catalogImages : []);
+        catalogs.forEach((src, cIdx) => {
+          const imageSrc = typeof src === 'string' ? src : (src?.src || src?.url || src?.dataUrl || '');
+          if (imageSrc) photos.push({ src: imageSrc, label: `${garment} - ক্যাটালগ ছবি ${cIdx + 1}`, type: 'catalog' });
+        });
+
+        itemSummaries.push(
+          `${idx + 1}. ${garment}${it.designNo ? ' (' + it.designNo + ')' : ''} — ₹${it.price || 0}` +
+          `${it.picoChecked ? ' [পিকো ₹' + (it.picoPrice || 0) + ']' : ''}` +
+          `${it.interlockChecked ? ' [ইন্টারলক ₹' + (it.interlockPrice || 0) + ']' : ''}`
+        );
+      });
+      return { photos, itemsText: itemSummaries.join(', ') || 'আইটেম তথ্য নেই' };
+    }
+
+    function checkCustomerOrderByOtp() {
+      const phoneKey = normalizePhoneKey(document.getElementById('custPortalPhone').value || '');
+      const otp = (document.getElementById('custPortalOtp').value || '').trim();
+      const box = document.getElementById('custPortalResult');
+
+      if (!phoneKey || !otp) {
+        box.innerHTML = `<span class="text-rose-600 font-bold">⚠️ অনুগ্রহ করে ফোন নম্বর এবং ৪ সংখ্যার মেমো OTP দিন।</span>`;
+        return;
+      }
+
+      const orders = window.__erpSavedOrders || [];
+      if (!orders.length && window.__erpOrdersLoading) {
+        box.innerHTML = `<span class="text-indigo-700 font-bold">⏳ ডাটাবেস থেকে তথ্য লোড হচ্ছে, ২ সেকেন্ড পর আবার ক্লিক করুন...</span>`;
+        return;
+      }
+
+      const found = orders.find(o => {
+        const orderPhoneKey = normalizePhoneKey(o.custPhone || '');
+        return orderPhoneKey && orderPhoneKey === phoneKey && String(o.memoOtp || '').trim() === otp;
+      });
+
+      if (!found) {
+        box.innerHTML = `<span class="text-rose-600 font-bold">❌ ফোন নম্বর বা মেমো OTP মেলেনি। সঠিক তথ্য দিয়ে আবার চেষ্টা করুন।</span>`;
+        return;
+      }
+
+      const defaultCharge = Number.isFinite(Number(erpConfig.homeDeliveryCharge)) ? Number(erpConfig.homeDeliveryCharge) : 50;
+      const existingReq = homeDeliveries.find(d =>
+        (found.id && d.orderId === found.id) ||
+        (normalizePhoneKey(d.phone) === phoneKey && String(d.memoNo || '') === String(found.memoNo || ''))
+      );
+
+      const statusLabel = found.delivered
+        ? 'ডেলিভারি সম্পন্ন ✅'
+        : (found.workStatus || 'কাজ চলছে (Processing)');
+
+      const statusBadgeColor = statusLabel.includes('রেডি') || statusLabel.includes('সম্পন্ন') || statusLabel.includes('Accepted')
+        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+        : (statusLabel.includes('Cancelled') ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-800 border-amber-300');
+
+      const prefillAddr = existingReq?.address || found.custAddress || '';
+
+      let hdStatusBlock = '';
+      if (existingReq) {
+        const isAccepted = existingReq.status === 'Accepted';
+        const isDispatched = isAccepted && existingReq.dispatchStatus === 'Out for Delivery';
+        const isCancelled = existingReq.status === 'Cancelled';
+        const reqBadgeClass = isAccepted
+          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+          : (isCancelled ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
+
+        const reqStatusText = existingReq.status === 'Return Pending'
+          ? 'ডেলিভারি সম্পন্ন হয়নি — পণ্য দোকানে ফেরত আসছে। পুনরায় ডেলিভারির ব্যবস্থা করা হবে।'
+          : (existingReq.status === 'Returned to Shop'
+            ? 'পণ্য দোকানে ফেরত এসেছে — পুনরায় ডেলিভারির প্রস্তুতি চলছে।'
+            : (isDispatched
+              ? 'আপনার অর্ডারটি ডেলিভারির জন্য পাঠানো হয়েছে — Out for Delivery 🛵'
+              : (isAccepted
+                ? 'আপনার হোম ডেলিভারি রিকোয়েস্ট Accept হয়েছে ✅'
+                : (isCancelled ? 'হোম ডেলিভারি রিকোয়েস্ট Cancel হয়েছে ❌' : 'হোম ডেলিভারি রিকোয়েস্ট পেন্ডিং (Pending Request) ⏳'))));
+
+        hdStatusBlock = `
+          <div class="p-3 rounded-lg bg-white border space-y-1.5 text-xs">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <span class="font-bold text-indigo-950">🛵 হোম ডেলিভারি স্ট্যাটাস:</span>
+              <span class="px-2.5 py-0.5 rounded-full font-bold border ${reqBadgeClass}">${reqStatusText}</span>
+            </div>
+            <p class="text-slate-700">ঠিকানা: <b>${existingReq.address}</b> • চার্জ: <b>₹${existingReq.charge}</b></p>
+            ${isDispatched && existingReq.deliveryBoy ? `<p class="text-emerald-800 font-bold">🛵 ডেলিভারি বয়: ${existingReq.deliveryBoy}</p><p class="text-emerald-700 font-semibold">আপনার অর্ডারটি এখন ডেলিভারির পথে।</p>` : ''}
+            ${isCancelled ? `
+              <button type="button" onclick="resubmitCustomerHomeDeliveryRequest('${existingReq.id}', '${found.id}', '${String(found.memoNo || '').replace(/'/g, '')}', '${String(found.custName || '').replace(/'/g, '')}', '${String(found.custPhone || '').replace(/'/g, '')}', '${prefillAddr.replace(/'/g, '')}', ${defaultCharge})" class="mt-1 bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-3 py-1.5 rounded-lg text-xs">
+                পুনরায় রিকোয়েস্ট পাঠান
+              </button>
+            ` : ''}
+          </div>
+        `;
+      } else {
+        hdStatusBlock = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="text" id="custHdAddressInput" value="${prefillAddr.replace(/"/g, '&quot;')}" placeholder="আপনার সম্পূর্ণ ঠিকানা লিখুন *" class="sm:col-span-2 border rounded-lg px-3 py-2 text-xs sm:text-sm bg-white">
+            <button type="button" onclick="submitCustomerHomeDeliveryRequest('${found.id}', '${String(found.memoNo || '').replace(/'/g, '')}', '${String(found.custName || '').replace(/'/g, '')}', '${String(found.custPhone || '').replace(/'/g, '')}', ${defaultCharge})" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg px-3 py-2 text-xs sm:text-sm">
+              রিকোয়েস্ট পাঠান (₹${defaultCharge})
+            </button>
+          </div>
+        `;
+      }
+
+      box.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <span class="text-xs font-bold bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">মেমো #${found.memoNo || '-'}</span>
+              <p class="font-bold text-indigo-950 text-base mt-1">${found.custName} (${found.custPhone})</p>
+              ${found.custAddress ? `<p class="text-xs text-slate-600">📍 ${found.custAddress}</p>` : ''}
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold border ${statusBadgeColor}">${statusLabel}</span>
+          </div>
+          <p>ডেলিভারি তারিখ: <b>${found.deliveryDate}</b></p>
+          <p>মোট বিল: <b>₹${found.totalBill}</b> • জমা: <b>₹${found.advance}</b> • অর্ডার বাকি: <b>₹${found.dueAmount}</b></p>
+          ${existingReq ? `<p class="text-rose-700">ডেলিভারি চার্জ: <b>₹${Number(existingReq.charge)||0}</b> • হোম ডেলিভারিসহ মোট বাকি: <b>₹${Math.max(0, Number(existingReq.dueAmount)||0)}</b></p>` : ''}
+
+          <div class="pt-3 border-t space-y-2.5 bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-100">
+            <p class="font-bold text-indigo-950 text-xs sm:text-sm">🛵 হোম ডেলিভারি রিকোয়েস্ট ও স্ট্যাটাস</p>
+            <p class="text-xs text-slate-700">নির্ধারিত হোম ডেলিভারি চার্জ: <b class="text-emerald-700 text-sm">₹${defaultCharge}</b></p>
+            ${hdStatusBlock}
+          </div>
+        </div>
+      `;
+    }
+
+    function buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge, existingId = null) {
+      const orders = window.__erpSavedOrders || [];
+      const matchedOrder = orders.find(o =>
+        (orderId && o.id === orderId) ||
+        (normalizePhoneKey(o.custPhone) === normalizePhoneKey(custPhone) && String(o.memoNo || '') === String(memoNo || ''))
+      ) || {};
+
+      const extracted = extractOrderPhotosAndDetails(matchedOrder);
+
+      return {
+        id: existingId || ('hd_' + Date.now()),
+        orderId: matchedOrder.id || orderId || '',
+        memoNo: matchedOrder.memoNo || memoNo || '',
+        memoOtp: matchedOrder.memoOtp || '',
+        name: matchedOrder.custName || custName || '',
+        phone: matchedOrder.custPhone || custPhone || '',
+        address,
+        charge: Number(charge) || 0,
+        totalBill: Number(matchedOrder.totalBill) || 0,
+        advance: Number(matchedOrder.advance) || 0,
+        orderDueAmount: Number(matchedOrder.dueAmount) || 0,
+        dueAmount: Math.max(0, (Number(matchedOrder.dueAmount) || 0) + (Number(charge) || 0)),
+        totalDueAmount: Math.max(0, (Number(matchedOrder.dueAmount) || 0) + (Number(charge) || 0)),
+        deliveryDate: matchedOrder.deliveryDate || '',
+        workStatus: matchedOrder.delivered ? 'ডেলিভারি সম্পন্ন' : (matchedOrder.workStatus || 'কাজ চলছে (Processing)'),
+        itemsText: extracted.itemsText,
+        memoPhotos: extracted.photos,
+        deliveryBoy: '',
+        status: 'Pending Request',
+        requestedByCustomer: true,
+        updatedAtIso: new Date().toISOString()
+      };
+    }
+
+    async function submitCustomerHomeDeliveryRequest(orderId, memoNo, custName, custPhone, charge) {
+      const addrInput = document.getElementById('custHdAddressInput');
+      const address = (addrInput ? addrInput.value : '').trim();
+      if (!address) {
+        alert('⚠️ অনুগ্রহ করে আপনার ডেলিভারি ঠিকানা লিখুন।');
+        return;
+      }
+
+      const payload = buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge);
+      homeDeliveries.unshift(payload);
+      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      try {
+        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
+        await window.__syncHomeDeliveryToFirebase(payload);
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert(`✅ আপনার হোম ডেলিভারি রিকোয়েস্ট (চার্জ ₹${charge}) সফলভাবে জমা হয়েছে!`);
+      } catch (err) {
+        console.error(err);
+        homeDeliveries = homeDeliveries.filter(d => d.id !== payload.id);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        alert('❌ রিকোয়েস্ট ডাটাবেসে জমা হয়নি। ইন্টারনেট/Firebase Rules পরীক্ষা করে আবার চেষ্টা করুন।');
+        return;
+      }
+      checkCustomerOrderByOtp();
+    }
+
+    async function resubmitCustomerHomeDeliveryRequest(existingId, orderId, memoNo, custName, custPhone, address, charge) {
+      const payload = buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge, existingId);
+      homeDeliveries = homeDeliveries.map(d => d.id === existingId ? payload : d);
+      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      try {
+        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
+        await window.__syncHomeDeliveryToFirebase(payload);
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('✅ হোম ডেলিভারি রিকোয়েস্ট পুনরায় জমা হয়েছে!');
+      } catch (err) {
+        console.error(err);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        alert('❌ রিকোয়েস্ট জমা হয়নি। Firebase Rules/ইন্টারনেট পরীক্ষা করুন।');
+        return;
+      }
+      checkCustomerOrderByOtp();
+    }
+
+    document.getElementById('memberPortalLoginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const mode = getPortalMode();
+      const loginValue = (document.getElementById('memberLoginPhone').value || '').trim();
+      const loginKey = loginValue.toLowerCase();
+      const inputPhoneKey = normalizePhoneKey(loginValue);
+      const pass = (document.getElementById('memberLoginPass').value || '').trim();
+      const expectedRole = mode === 'delivery' ? 'ডেলিভারি বয়' : 'দোকানের স্টাফ';
+
+      const allMembersMap = new Map();
+      [...portalMembers, ...(window.__erpFirebaseMembers || [])].forEach(m => {
+        if (!m) return;
+        const key = m.id || `${normalizePhoneKey(m.phone)}:${String(m.username || '').toLowerCase()}`;
+        allMembersMap.set(key, { ...(allMembersMap.get(key) || {}), ...m });
+      });
+      const allMembers = Array.from(allMembersMap.values());
+
+      const member = allMembers.find(m => {
+        const username = String(m.username || '').trim().toLowerCase();
+        const memberId = String(m.id || '').trim().toLowerCase();
+        const phoneMatches = inputPhoneKey && normalizePhoneKey(m.phone) === inputPhoneKey;
+        const idMatches = loginKey && (username === loginKey || memberId === loginKey);
+        return (phoneMatches || idMatches) &&
+          String(m.password || '').trim() === pass &&
+          String(m.role || '').trim() === expectedRole;
+      });
+
+      if (!member) {
+        alert('❌ ইউজার আইডি/ফোন নম্বর, পাসওয়ার্ড বা পোর্টাল সঠিক নয়।');
+        return;
+      }
+      if (member.active === false) {
+        alert('⚠️ আপনার অ্যাকাউন্টটি বর্তমানে Inactive রয়েছে। মালিকের সাথে যোগাযোগ করুন।');
+        return;
+      }
+
+      document.getElementById('memberPortalDashboard').classList.remove('hidden');
+      document.getElementById('memberWelcomeText').innerText = `স্বাগতম, ${member.name} (${member.role})`;
+      const perms = member.permissions || [];
+      document.getElementById('memberPermissionsBadge').innerText = perms.length
+        ? 'অনুমোদিত পারমিশন: ' + perms.map(p => PERMISSION_LABELS[p] || p).join(', ')
+        : 'এখনো কোনো পারমিশন দেওয়া হয়নি।';
+
+      const workArea = document.getElementById('memberPermissionWorkArea');
+      const orders = window.__erpSavedOrders || [];
+      let html = '';
+
+      if (perms.includes('orders-list') || perms.includes('shop-delivery') || member.role === 'ডেলিভারি বয়') {
+        html += `<div class="space-y-2"><h4 class="font-bold text-slate-800">অর্ডার তালিকা:</h4>` +
+          (orders.length
+            ? orders.map(o => `<div class="p-2.5 bg-white rounded-lg border flex justify-between gap-2"><span><b>মেমো #${o.memoNo || '-'} • ${o.custName || '-'}</b> — ${o.workStatus || 'Processing'} (${o.deliveryDate || '-'})</span><span>বাকি: ₹${Number(o.dueAmount) || 0}</span></div>`).join('')
+            : `<p class="text-slate-500">কোনো অর্ডার ডেটা পাওয়া যায়নি।</p>`) +
+          `</div>`;
+      }
+
+      if (perms.includes('home-delivery') || member.role === 'ডেলিভারি বয়') {
+        renderDeliveryBoyPortal(member);
+        if (member.role === 'ডেলিভারি বয়') return;
+      }
+
+      if (!html) {
+        html = `<p class="text-slate-500">আপনার অ্যাকাউন্টে বাড়তি কোনো ট্যাবের পারমিশন সক্রিয় নেই। মালিকের সাথে যোগাযোগ করুন।</p>`;
+      }
+      workArea.innerHTML = html;
+    });
+
+    let activeDeliveryPortalMember = null;
+
+    function renderDeliveryBoyPortal(member) {
+      activeDeliveryPortalMember = member;
+      const workArea = document.getElementById('memberPermissionWorkArea');
+      if (!workArea) return;
+      const phoneKey = normalizePhoneKey(member.phone);
+      const nameKey = String(member.name || '').trim().toLowerCase();
+      const isMine = d => {
+        const assigned = [d.deliveryBoy, d.completedBy, d.deliveryBoyPhone, d.completedByPhone].filter(Boolean).join(' ').toLowerCase();
+        const digits = assigned.replace(/\D/g, '');
+        return !!((phoneKey && (digits.includes(phoneKey) || digits.slice(-10) === phoneKey)) || (nameKey && assigned.includes(nameKey)));
+      };
+      const allRows = (Array.isArray(homeDeliveries) ? homeDeliveries : []).filter(isMine);
+      const activeAssignedRows = allRows.filter(d => !['cancelled','canceled','রিকোয়েস্ট বাতিল'].includes(String(d.status || '').trim().toLowerCase()));
+      const pending = allRows.filter(d => ['Accepted','Dispatched','Out for Delivery','Return Pending'].includes(String(d.status || '')));
+      const returnPending = allRows.filter(d => String(d.status || '') === 'Return Pending');
+      const completed = allRows.filter(d => String(d.status || '').toLowerCase() === 'completed');
+      // Total product/piece quantity assigned to this delivery boy (pending + completed).
+      const totalAssignedProducts = activeAssignedRows.reduce((sum, d) => {
+        const qty = Number(d.deliveryPieceCount ?? d.pieceCount);
+        return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1);
+      }, 0);
+      const totalAssignedDeliveries = activeAssignedRows.length;
+      const cashCollected = completed.reduce((sum,d) => sum + Math.max(0, Number(d.cashCollected) || 0), 0);
+      const cashDeposited = completed.reduce((sum,d) => sum + Math.max(0, Number(d.cashDepositedAmount ?? (d.settlementId ? d.cashCollected : 0)) || 0), 0);
+      const cashToDeposit = Math.max(0, cashCollected - cashDeposited);
+      const rate = Math.max(0, Number(member.deliveryRatePerPiece) || 0);
+      const earned = completed.reduce((sum,d) => sum + Math.max(1, Number(d.deliveryPieceCount ?? d.pieceCount) || 1) * Math.max(0, Number(d.deliveryRatePerPiece ?? rate) || 0), 0);
+      const payments = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]')
+        .filter(p => p.boyKey === (phoneKey || member.id) || normalizePhoneKey(p.phone) === phoneKey);
+      const totalPaid = payments.reduce((sum,p) => sum + Math.max(0, Number(p.amount) || 0), 0);
+      const wageDue = Math.max(0, earned - totalPaid);
+      const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const pendingCards = pending.map(d => `
+        <div class="p-3 bg-white rounded-xl border space-y-2">
+          <div class="flex flex-wrap justify-between gap-2">
+            <div><b>${esc(d.name || '-')}</b> • ${esc(d.phone || '-')}<p class="text-xs text-indigo-800 font-bold">মেমো #${esc(d.memoNo || '-')} • ${esc(d.address || '')}</p></div>
+            <span class="text-xs font-bold text-rose-700">আদায় ₹${Number(d.dueAmount)||0}</span>
+          </div>
+          <p class="text-xs text-slate-700">ডেলিভারি চার্জ ₹${Number(d.charge)||0} • স্ট্যাটাস: ${esc(d.status)}</p>
+          ${d.status === 'Return Pending' ? `
+            <div class="rounded-lg bg-amber-50 border border-amber-300 p-2 text-sm text-amber-900">
+              <b>⚠️ কাস্টমার মাল নেননি — দোকানে ফেরত দিন।</b>
+              <p class="text-xs mt-1">কারণ: ${esc(d.deliveryAttemptReason || 'কারণ উল্লেখ নেই')} • ${esc(String(d.deliveryAttemptAtIso || '').replace('T',' ').slice(0,16))}</p>
+              <button type="button" onclick="confirmDeliveryReturnToShop('${esc(d.id)}')" class="w-full mt-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg py-2">📦 মাল দোকানে ফেরত দিলাম</button>
+            </div>` : `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="boyOtp-${esc(d.id)}" inputmode="numeric" class="border rounded-lg px-2 py-2 text-sm" placeholder="কাস্টমারের OTP">
+              <input id="boyCash-${esc(d.id)}" type="number" min="0" step="0.01" class="border rounded-lg px-2 py-2 text-sm" placeholder="Collected Amount ₹" value="${Number(d.dueAmount)||0}">
+            </div>
+            <button type="button" onclick="completeDeliveryBoyDelivery('${esc(d.id)}')" class="w-full bg-emerald-600 text-white font-bold rounded-lg py-2">OTP ও টাকা যাচাই করে ডেলিভারি সফল করুন</button>
+            <button type="button" onclick="reportDeliveryNotReceived('${esc(d.id)}')" class="w-full bg-rose-50 border border-rose-300 text-rose-700 font-bold rounded-lg py-2">কাস্টমার মাল রিসিভ করেননি</button>`}
+        </div>`).join('');
+      const historyCards = completed.slice().sort((a,b) => String(b.deliveryCompletedAtIso || b.collectedAtIso || '').localeCompare(String(a.deliveryCompletedAtIso || a.collectedAtIso || ''))).map(d => {
+        const pieces = Math.max(1, Number(d.deliveryPieceCount ?? d.pieceCount) || 1);
+        const rowEarned = pieces * Math.max(0, Number(d.deliveryRatePerPiece ?? rate) || 0);
+        return `<div class="p-2.5 bg-white border rounded-lg flex flex-wrap justify-between gap-2 text-xs"><span>মেমো #${esc(d.memoNo || '-')} • ${esc(d.name || '-')} • ${pieces} পিস • ${esc(String(d.deliveryCompletedAtIso || d.collectedAtIso || '').slice(0,10))}</span><b>আদায় ₹${Number(d.cashCollected)||0} • পারিশ্রমিক ₹${rowEarned.toFixed(2)}</b></div>`;
+      }).join('');
+      workArea.innerHTML = `
+        <div class="grid grid-cols-2 lg:grid-cols-3 gap-2">
+          <div class="bg-cyan-50 border border-cyan-200 rounded-xl p-3"><p class="text-xs font-semibold text-cyan-900">📦 মোট বরাদ্দ প্রোডাক্ট / পিস</p><b class="text-2xl text-cyan-900">${totalAssignedProducts}টি</b><p class="text-[11px] text-cyan-800 mt-1">মোট ${totalAssignedDeliveries}টি ডেলিভারি অর্ডার</p></div>
+          <div class="bg-indigo-50 border rounded-xl p-3"><p class="text-xs">ডেলিভারি বাকি</p><b class="text-xl">${pending.length}টি</b></div>
+          <div class="bg-amber-50 border rounded-xl p-3"><p class="text-xs">মালিককে জমা বাকি</p><b class="text-xl">₹${cashToDeposit.toFixed(2)}</b></div>
+          <div class="bg-emerald-50 border rounded-xl p-3"><p class="text-xs">মোট ডেলিভারি সম্পন্ন</p><b class="text-xl">${completed.length}টি</b></div>
+          <div class="bg-sky-50 border rounded-xl p-3"><p class="text-xs">মোট আদায়</p><b class="text-xl">₹${cashCollected.toFixed(2)}</b></div>
+          <div class="bg-purple-50 border rounded-xl p-3"><p class="text-xs">মোট পারিশ্রমিক (আগে+এখন)</p><b class="text-xl">₹${earned.toFixed(2)}</b></div>
+          <div class="bg-rose-50 border rounded-xl p-3"><p class="text-xs">আগে পেয়েছেন / এখন পাওনা</p><b class="text-lg">₹${totalPaid.toFixed(2)} / ₹${wageDue.toFixed(2)}</b></div>
+        </div>
+        <div class="rounded-xl bg-white border p-3 space-y-2">
+          <h4 class="font-bold">📦 আপনার নির্ধারিত বাকি ডেলিভারি (${pending.length})</h4>
+          ${pendingCards || '<p class="text-slate-500 text-sm">আপনার নামে কোনো পেন্ডিং ডেলিভারি নেই।</p>'}
+        </div>
+        <div class="rounded-xl bg-slate-50 border p-3 space-y-2">
+          <h4 class="font-bold">📚 সম্পন্ন ডেলিভারি ও পারিশ্রমিক হিস্ট্রি (${completed.length})</h4>
+          ${historyCards || '<p class="text-slate-500 text-sm">এখনও কোনো ডেলিভারি সম্পন্ন হয়নি।</p>'}
+          <div class="border-t pt-2 text-xs">মোট সংগ্রহ ₹${cashCollected.toFixed(2)} − দোকানে জমা ₹${cashDeposited.toFixed(2)} = জমা বাকি ₹${cashToDeposit.toFixed(2)}</div>
+          <div class="text-xs">মোট পারিশ্রমিক ₹${earned.toFixed(2)} − আগে পাওয়া ₹${totalPaid.toFixed(2)} = এখন পাওনা ₹${wageDue.toFixed(2)}</div>
+          ${payments.length ? `<div class="border-t pt-2 text-xs"><b>পেমেন্টের তারিখভিত্তিক হিস্ট্রি:</b>${payments.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(p=>`<div class="flex justify-between gap-2 py-1"><span>${esc(String(p.date || '').slice(0,10))}</span><b>₹${Number(p.amount||0).toFixed(2)}</b></div>`).join('')}</div>` : ''}
+        </div>`;
+    }
+
+    window.reportDeliveryNotReceived = async function(id) {
+      const delivery = homeDeliveries.find(d => d.id === id);
+      if (!delivery || !activeDeliveryPortalMember) return alert('ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+      if (!['Accepted','Dispatched','Out for Delivery'].includes(String(delivery.status || ''))) return alert('এই অর্ডারের বর্তমান স্ট্যাটাসে ব্যর্থ ডেলিভারি রিপোর্ট করা যাবে না।');
+      const reason = prompt('কাস্টমার কেন মাল রিসিভ করেননি? কারণ লিখুন।\nউদাহরণ: কাস্টমার বাড়িতে ছিলেন না / নিতে রাজি নন / ফোনে যোগাযোগ হয়নি।', 'কাস্টমার মাল রিসিভ করেননি');
+      if (reason === null) return;
+      if (!reason.trim()) return alert('অনুগ্রহ করে কারণ লিখুন।');
+      if (!confirm('এই অর্ডারটি কি দোকানে ফেরত আনার জন্য Return Pending করবেন? দোকানে ফেরত না আসা পর্যন্ত অন্য কাউকে দেওয়া যাবে না।')) return;
+      const now = new Date().toISOString();
+      const updated = { ...delivery, status: 'Return Pending', dispatchStatus: 'Return Pending', deliveryAttemptReason: reason.trim(), deliveryAttemptAtIso: now, deliveryAttemptBy: activeDeliveryPortalMember.name || '', deliveryAttemptByPhone: activeDeliveryPortalMember.phone || '', deliveryAttempts: [...(Array.isArray(delivery.deliveryAttempts) ? delivery.deliveryAttempts : []), { atIso: now, reason: reason.trim(), by: activeDeliveryPortalMember.name || '', byPhone: activeDeliveryPortalMember.phone || '', status: 'Return Pending' }], updatedAtIso: now };
+      try {
+        await window.__syncHomeDeliveryToFirebase(updated);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        renderDeliveryBoyPortal(activeDeliveryPortalMember);
+        if (typeof renderHomeDeliveries === 'function') renderHomeDeliveries();
+        alert('ব্যর্থ ডেলিভারি নথিভুক্ত হয়েছে। মাল দোকানে ফেরত দিয়ে “মাল দোকানে ফেরত দিলাম” চাপুন।');
+      } catch (err) { console.error(err); alert('স্ট্যাটাস Firebase-এ সেভ হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'); }
+    };
+
+    window.confirmDeliveryReturnToShop = async function(id) {
+      const delivery = homeDeliveries.find(d => d.id === id);
+      if (!delivery || !activeDeliveryPortalMember || delivery.status !== 'Return Pending') return alert('ফেরত আনার অপেক্ষায় থাকা রেকর্ড পাওয়া যায়নি।');
+      if (!confirm('আপনি কি নিশ্চিত যে পণ্যটি সত্যিই দোকানে ফেরত জমা দিয়েছেন?')) return;
+      const now = new Date().toISOString();
+      const updated = { ...delivery, status: 'Returned to Shop', dispatchStatus: 'Returned to Shop', returnedToShopAtIso: now, returnedToShopBy: activeDeliveryPortalMember.name || '', returnedToShopByPhone: activeDeliveryPortalMember.phone || '', updatedAtIso: now };
+      try {
+        await window.__syncHomeDeliveryToFirebase(updated);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        renderDeliveryBoyPortal(activeDeliveryPortalMember);
+        if (typeof renderHomeDeliveries === 'function') renderHomeDeliveries();
+        alert('দোকানে পণ্য ফেরতের তথ্য সেভ হয়েছে। এখন মালিক চাইলে আবার ডেলিভারি দিতে পারবেন।');
+      } catch (err) { console.error(err); alert('ফেরতের তথ্য সেভ হয়নি। আবার চেষ্টা করুন।'); }
+    };
+
+    window.redispatchReturnedHomeDelivery = async function(id) {
+      const delivery = homeDeliveries.find(d => d.id === id);
+      if (!delivery || delivery.status !== 'Returned to Shop') return alert('পণ্য দোকানে ফেরত এসেছে বলে নিশ্চিত না হলে পুনরায় পাঠানো যাবে না।');
+      if (!confirm('পণ্য দোকানে ফেরত এসেছে। এই অর্ডারটি কি আবার ডেলিভারির জন্য Accept করবেন?')) return;
+      const now = new Date().toISOString();
+      const updated = { ...delivery, status: 'Accepted', dispatchStatus: 'Accepted', deliveryBoy: '', deliveryBoyPhone: '', dispatchedAtIso: '', reacceptedAtIso: now, updatedAtIso: now };
+      try {
+        await window.__syncHomeDeliveryToFirebase(updated);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('অর্ডারটি আবার ডেলিভারির জন্য প্রস্তুত। এবার নতুন ডেলিভারি বয় নির্বাচন করে পাঠান।');
+      } catch (err) { console.error(err); alert('পুনরায় ডেলিভারির স্ট্যাটাস সেভ হয়নি।'); }
+    };
+
+    window.completeDeliveryBoyDelivery = async function(id) {
+      const otpEl = document.getElementById(`boyOtp-${id}`);
+      const cashEl = document.getElementById(`boyCash-${id}`);
+      const delivery = homeDeliveries.find(d => d.id === id);
+      if (!delivery || !activeDeliveryPortalMember) return alert('ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+      if (!['Accepted','Dispatched','Out for Delivery'].includes(String(delivery.status || ''))) return alert('এই অর্ডারটি এখন ডেলিভারি সম্পন্ন করার অবস্থায় নেই।');
+      const otp = (otpEl?.value || '').trim();
+      const collected = Number(cashEl?.value);
+      if (!otp || otp !== String(delivery.memoOtp || '')) return alert('কাস্টমারের OTP সঠিক নয়।');
+      if (!Number.isFinite(collected) || collected < 0) return alert('সংগৃহীত টাকার পরিমাণ সঠিকভাবে লিখুন।');
+      if (collected > (Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0)) return alert('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি।');
+      if (typeof window.__completeDeliveryBoyFirebase !== 'function') return alert('ডাটাবেস সংযোগ তৈরি হয়নি। পরে আবার চেষ্টা করুন।');
+      try {
+        await window.__completeDeliveryBoyFirebase(id, otp, collected, activeDeliveryPortalMember);
+        alert('ডেলিভারি সফলভাবে আপডেট হয়েছে।');
+        renderDeliveryBoyPortal(activeDeliveryPortalMember);
+      } catch (err) {
+        console.error(err);
+        alert('ডেলিভারি আপডেট হয়নি: ' + (err?.message || 'Firebase error'));
+      }
+    };
+
+    function logoutPortalMember() {
+      activeDeliveryPortalMember = null;
+      document.getElementById('memberPortalDashboard').classList.add('hidden');
+      document.getElementById('memberLoginPhone').value = '';
+      document.getElementById('memberLoginPass').value = '';
+    }
+
+    function switchTab(tabId, pushHistory = true) {
+      if (pushHistory && activeTabId && activeTabId !== tabId) {
+        tabHistoryStack.push(activeTabId);
+      }
+      activeTabId = tabId;
+
+      document.querySelectorAll('.erp-tab').forEach(sec => sec.classList.add('hidden'));
+      const target = document.getElementById('tab-' + tabId);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => btn.classList.remove('bg-indigo-800', 'font-semibold'));
+      const activeBtn = document.getElementById('nav-' + tabId);
+      if (activeBtn) activeBtn.classList.add('bg-indigo-800', 'font-semibold');
+
+      document.getElementById('current-page-title').innerText = PAGE_TITLES[tabId] || '📊 বিজনেস ড্যাশবোর্ড';
+      if (tabId === 'new-order') {
+        lockOrderTimestamp();
+        if (typeof updateNextMemoPreview === 'function') updateNextMemoPreview();
+      }
+      if (tabId === 'portal-links') renderPortalLinks();
+      if (tabId === 'shop-delivery' && typeof renderShopDelivery === 'function') renderShopDelivery();
+      if (tabId === 'orders-list' && typeof renderOrdersList === 'function') renderOrdersList();
+      if (tabId === 'customer-directory') renderCustomerDirectoryManager();
+      if (tabId === 'customer-photo-measurements') renderPhotoMeasurements();
+      if (tabId === 'home-delivery') { renderHomeDeliveries(); if (typeof renderDeliveryBoyPayments === 'function') renderDeliveryBoyPayments(); }
+      if (tabId === 'dues-ledger' && typeof populateDueSelect === 'function') {
+        populateDueSelect();
+        renderCustomerDueHistory();
+      }
+      if (tabId === 'reports') {
+        recalculateAllReports();
+        renderDateWiseHistory();
+      }
+    }
+
+    function goBackTab() {
+      while (tabHistoryStack.length) {
+        const prev = tabHistoryStack.pop();
+        if (prev && prev !== activeTabId) {
+          switchTab(prev, false);
+          return;
+        }
+      }
+      switchTab('dashboard', false);
+    }
+
+    function openNext7DaysDeliveries() {
+      filterNext7DaysActive = true;
+      document.getElementById('order-delivery-date-filter').value = '';
+      switchTab('orders-list');
+      renderOrdersList();
+    }
+
+    function toggleNext7DaysFilter() {
+      filterNext7DaysActive = !filterNext7DaysActive;
+      if (filterNext7DaysActive) {
+        document.getElementById('order-delivery-date-filter').value = '';
+      }
+      renderOrdersList();
+    }
+
+    function clearOrderDateFilters() {
+      filterNext7DaysActive = false;
+      document.getElementById('order-delivery-date-filter').value = '';
+      renderOrdersList();
+    }
+
+    function isWithinNext7Days(dateStr) {
+      if (!dateStr) return false;
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 7);
+      end.setHours(23, 59, 59, 999);
+      const target = new Date(dateStr + 'T12:00:00');
+      if (isNaN(target.getTime())) return false;
+      return target >= start && target <= end;
+    }
+
+    function updateUpcoming7DaysBadge() {
+      const orders = window.__erpSavedOrders || [];
+      const count = orders.filter(o => !o.delivered && isWithinNext7Days(o.deliveryDate)).length;
+      const b1 = document.getElementById('sidebar-7d-badge');
+      const b2 = document.getElementById('count-7days-inline');
+      if (b1) b1.innerText = count;
+      if (b2) b2.innerText = count;
+    }
+
+    function getShareableBaseUrl() {
+      const loc = window.location;
+      if (loc.protocol === 'file:') {
+        return 'https://namita-tailoring-app.netlify.app/';
+      }
+      return loc.origin + loc.pathname;
+    }
+
+    function renderPortalLinks() {
+      const baseUrl = getShareableBaseUrl();
+      const links = [
+        { title: 'কাস্টমার অর্ডার, OTP ও হোম ডেলিভারি স্ট্যাটাস লিংক', url: `${baseUrl}?portal=customer`, desc: STATUS_LINK_GUIDE },
+        { title: 'ডেলিভারি বয় আলাদা লগইন লিংক', url: `${baseUrl}?portal=delivery`, desc: 'ডেলিভারি বয় নিজের ফোন নম্বর, পাসওয়ার্ড ও অনুমোদিত পারমিশন অনুযায়ী লগইন করবে।' },
+        { title: 'দোকানের স্টাফ আলাদা লগইন লিংক', url: `${baseUrl}?portal=staff`, desc: 'দোকানের স্টাফ নিজের ফোন নম্বর, পাসওয়ার্ড ও অনুমোদিত পারমিশন অনুযায়ী লগইন করবে।' }
+      ];
+      document.getElementById('portalLinksContainer').innerHTML = links.map(l => `
+        <div class="p-4 rounded-xl border bg-slate-50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div class="min-w-0">
+            <p class="font-bold text-slate-800">${l.title}</p>
+            <p class="text-xs text-slate-500">${l.desc}</p>
+            <p class="text-xs text-indigo-700 font-semibold mt-1 break-all">${l.url}</p>
+          </div>
+          <div class="flex gap-2 shrink-0">
+            <button type="button" onclick="navigator.clipboard.writeText('${l.url}'); alert('লিংক কপি হয়েছে!')" class="bg-slate-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg">কপি</button>
+            <a href="${l.url}" target="_blank" class="bg-indigo-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">খুলুন</a>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function lockOrderTimestamp() {
+      const el = document.getElementById('order-timestamp');
+      if (el) el.value = new Date().toLocaleString('bn-IN');
+    }
+
+    function updateClock() {
+      const el = document.getElementById('live-clock');
+      if (el) el.innerText = new Date().toLocaleString('bn-IN');
+    }
+
+    function addNewGarmentType() {
+      const name = prompt('নতুন পোশাকের ধরন লিখুন:');
+      if (!name || !name.trim()) return;
+      const sel = document.getElementById('garment-type');
+      const opt = document.createElement('option');
+      opt.value = name.trim();
+      opt.text = name.trim();
+      sel.add(opt);
+      sel.value = name.trim();
+    }
+
+    // বড় ক্যামেরা ছবি base64 না করে সরাসরি ছোট করা হয় (মেমরি বাঁচে)
+    let nltImageQueue = Promise.resolve();
+    function readFileAsDataURL(file) {
+      const job = () => new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const r = Math.min(1, 720 / Math.max(img.naturalWidth, img.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * r));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * r));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const out = canvas.toDataURL('image/jpeg', 0.62);
+          canvas.width = canvas.height = 0;
+          URL.revokeObjectURL(url);
+          resolve(out);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); alert('এই ছবিটি পড়া যায়নি। JPG/PNG ছবি দিন।'); reject(new Error('image')); };
+        img.src = url;
+      });
+      const result = nltImageQueue.then(job);
+      nltImageQueue = result.catch(() => {});
+      return result;
+    }
+
+    function compressDataUrlAsync(dataUrl, maxDim = 560, quality = 0.52) {
+      return new Promise((resolve) => {
+        if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+          return resolve(dataUrl || '');
+        }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            let w = img.naturalWidth || img.width || maxDim;
+            let h = img.naturalHeight || img.height || maxDim;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, w);
+            canvas.height = Math.max(1, h);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const out = canvas.toDataURL('image/jpeg', quality);
+            resolve(out && out.length < dataUrl.length ? out : dataUrl);
+          } catch (e) {
+            resolve(dataUrl);
+          }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    async function optimizeOrderItemsForFirestore(items) {
+      const list = Array.isArray(items) ? items : [];
+      const cloned = await Promise.all(list.map(async (item) => {
+        const copy = { ...item };
+        if (copy.samplePhoto) {
+          copy.samplePhoto = await compressDataUrlAsync(copy.samplePhoto, 640, 0.58);
+        }
+        if (Array.isArray(copy.catalogPhotos) && copy.catalogPhotos.length) {
+          copy.catalogPhotos = await Promise.all(
+            copy.catalogPhotos.slice(0, 3).map(src => compressDataUrlAsync(src, 520, 0.50))
+          );
+        }
+        return copy;
+      }));
+
+      const MAX_BYTES = 900000; // Safe margin below Firestore's 1,048,487-byte field limit
+      const getBytes = (arr) => new TextEncoder().encode(JSON.stringify(arr)).length;
+      if (getBytes(cloned) <= MAX_BYTES) return cloned;
+
+      // Second pass: stronger compression if multiple items/photos are still large
+      for (const item of cloned) {
+        if (item.samplePhoto) {
+          item.samplePhoto = await compressDataUrlAsync(item.samplePhoto, 420, 0.42);
+        }
+        if (Array.isArray(item.catalogPhotos) && item.catalogPhotos.length) {
+          item.catalogPhotos = await Promise.all(
+            item.catalogPhotos.map(src => compressDataUrlAsync(src, 360, 0.38))
+          );
+        }
+      }
+      if (getBytes(cloned) <= MAX_BYTES) return cloned;
+
+      // Third pass: ultra-compact thumbnails so order never fails to save
+      for (const item of cloned) {
+        if (item.samplePhoto) {
+          item.samplePhoto = await compressDataUrlAsync(item.samplePhoto, 280, 0.32);
+        }
+        if (Array.isArray(item.catalogPhotos) && item.catalogPhotos.length) {
+          item.catalogPhotos = await Promise.all(
+            item.catalogPhotos.map(src => compressDataUrlAsync(src, 240, 0.28))
+          );
+        }
+      }
+      return cloned;
+    }
+    window.__optimizeOrderItemsForFirestore = optimizeOrderItemsForFirestore;
+
+    async function handleImageUpload(event, type) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      if (type === 'sample') {
+        uploadedSampleBase64 = await readFileAsDataURL(files[0]);
+        const img = document.getElementById('preview-sample-photo');
+        img.src = uploadedSampleBase64;
+        img.classList.remove('hidden');
+      } else if (type === 'catalog') {
+        const newImgs = await Promise.all(files.map(readFileAsDataURL));
+        const combined = [...uploadedCatalogBase64List, ...newImgs];
+        uploadedCatalogBase64List = combined.slice(-3);
+        renderNewOrderCatalogPreviews();
+      }
+      event.target.value = '';
+      nltSaveDraft();
+    }
+
+    function renderNewOrderCatalogPreviews() {
+      const box = document.getElementById('preview-catalog-photos');
+      if (!box) return;
+      box.innerHTML = uploadedCatalogBase64List.map((src, idx) => `
+        <div class="relative inline-block">
+          <img loading="lazy" decoding="async" src="${src}" onclick="openPhotoZoom(this.src, 'ক্যাটলগ ছবি #${idx + 1}')" class="h-12 w-12 object-cover rounded border cursor-zoom-in">
+          <button type="button" onclick="removeNewOrderCatalogImg(${idx})" class="absolute -top-1.5 -right-1.5 bg-rose-600 text-white rounded-full w-4 h-4 text-[10px] leading-none font-bold">×</button>
+        </div>
+      `).join('');
+    }
+
+    function removeNewOrderCatalogImg(idx) {
+      uploadedCatalogBase64List.splice(idx, 1);
+      renderNewOrderCatalogPreviews();
+    }
+
+    function toggleMeasurementSections() {
+      // Category checkboxes only decide which labels are saved; the same fixed 10 inputs stay visible.
+      const fixedSection = document.getElementById('fixed-measurements-section');
+      if (fixedSection) fixedSection.classList.remove('hidden');
+    }
+
+    function resetItemFormInputs() {
+      editingCartIndex = -1;
+      document.getElementById('cart-edit-indicator').classList.add('hidden');
+      document.getElementById('add-to-cart-btn').innerText = '➕ কার্টে আইটেম যুক্ত করুন';
+      document.getElementById('item-price').value = '';
+      document.getElementById('catalog-design-no').value = '';
+      document.getElementById('extra-notes').value = '';
+      document.getElementById('chk-pico').checked = false;
+      document.getElementById('chk-interlock').checked = false;
+      document.getElementById('pico-price').value = '';
+      document.getElementById('interlock-price').value = '';
+      document.querySelectorAll('#sample-photo, #sample-photo-camera, #catalog-photos-camera').forEach(i => i.value = '');
+      document.getElementById('preview-sample-photo').removeAttribute('src');
+      document.getElementById('catalog-photos').value = '';
+      document.getElementById('preview-sample-photo').classList.add('hidden');
+      document.getElementById('preview-catalog-photos').innerHTML = '';
+      uploadedSampleBase64 = '';
+      uploadedCatalogBase64List = [];
+      document.querySelectorAll('.m-field, .body-m-field, .blouse-m-field, .churidar-m-field, .fixed-m-field').forEach(inp => inp.value = '');
+      ['body','blouse','churidar'].forEach(cat => { document.getElementById(`use-${cat}-measurements`).checked = false; });
+      toggleMeasurementSections();
+    }
+
+    function addToCart() {
+      const garment = document.getElementById('garment-type').value;
+      const tailor = document.getElementById('tailor-name').value;
+      const basePrice = Number(document.getElementById('item-price').value) || 0;
+      const designNo = document.getElementById('catalog-design-no').value.trim();
+      const extraNotes = document.getElementById('extra-notes').value.trim();
+
+      const picoChecked = document.getElementById('chk-pico').checked;
+      const interlockChecked = document.getElementById('chk-interlock').checked;
+      const picoPrice = picoChecked ? (Number(document.getElementById('pico-price').value) || 0) : 0;
+      const interlockPrice = interlockChecked ? (Number(document.getElementById('interlock-price').value) || 0) : 0;
+
+      const totalItemPrice = basePrice + picoPrice + interlockPrice;
+      if (totalItemPrice <= 0) {
+        alert('অনুগ্রহ করে মজুরি বা পিকো/ইন্টারলকের টাকা লিখুন।');
+        return;
+      }
+
+      const useBodyMeasurements = !!document.getElementById('use-body-measurements').checked;
+      const useBlouseMeasurements = !!document.getElementById('use-blouse-measurements').checked;
+      const useChuridarMeasurements = !!document.getElementById('use-churidar-measurements').checked;
+      if (!useBodyMeasurements && !useBlouseMeasurements && !useChuridarMeasurements) {
+        alert('বডি মাপ, ব্লাউজ মাপ অথবা চুরিদার মাপ—অন্তত একটি নির্বাচন করুন।');
+        return;
+      }
+      const readFixedMeasurementFields = () => {
+        const values = {};
+        document.querySelectorAll('.fixed-m-field').forEach(inp => {
+          const v = inp.value.trim();
+          if (v) values[inp.dataset.name] = v;
+        });
+        return values;
+      };
+      const fixedMeasurements = readFixedMeasurementFields();
+      // Same fixed inputs are recorded under each checked category with its own category label.
+      const bodyMeasurements = useBodyMeasurements ? {...fixedMeasurements} : {};
+      const blouseMeasurements = useBlouseMeasurements ? {...fixedMeasurements} : {};
+      const churidarMeasurements = useChuridarMeasurements ? {...fixedMeasurements} : {};
+      const measurementCategories = {};
+      if (useBodyMeasurements) measurementCategories.body = bodyMeasurements;
+      if (useBlouseMeasurements) measurementCategories.blouse = blouseMeasurements;
+      if (useChuridarMeasurements) measurementCategories.churidar = churidarMeasurements;
+      // Keep the legacy measurements property for compatibility with older screens/data.
+      const measurements = blouseMeasurements;
+
+      const cartItemObj = {
+        garment,
+        tailor,
+        basePrice,
+        picoChecked,
+        picoPrice,
+        interlockChecked,
+        interlockPrice,
+        price: totalItemPrice,
+        designNo,
+        extraNotes,
+        measurements,
+        bodyMeasurements,
+        blouseMeasurements,
+        churidarMeasurements,
+        measurementCategories,
+        useBodyMeasurements,
+        useBlouseMeasurements,
+        useChuridarMeasurements,
+        samplePhoto: uploadedSampleBase64 || '',
+        catalogPhotos: [...uploadedCatalogBase64List]
+      };
+
+      if (editingCartIndex >= 0 && editingCartIndex < orderCart.length) {
+        orderCart[editingCartIndex] = cartItemObj;
+      } else {
+        orderCart.push(cartItemObj);
+      }
+
+      resetItemFormInputs();
+      renderCart();
+    }
+
+    function editCartItem(index) {
+      const item = orderCart[index];
+      if (!item) return;
+      editingCartIndex = index;
+      document.getElementById('cart-edit-indicator').classList.remove('hidden');
+      document.getElementById('add-to-cart-btn').innerText = '💾 কার্ট আইটেম আপডেট করুন';
+
+      const sel = document.getElementById('garment-type');
+      if (!Array.from(sel.options).some(o => o.value === item.garment)) {
+        const opt = document.createElement('option');
+        opt.value = item.garment;
+        opt.text = item.garment;
+        sel.add(opt);
+      }
+      sel.value = item.garment;
+      document.getElementById('tailor-name').value = item.tailor || 'মাস্টার কারিগর ১';
+      document.getElementById('item-price').value = item.basePrice ?? item.price ?? 0;
+      document.getElementById('catalog-design-no').value = item.designNo || '';
+      document.getElementById('extra-notes').value = item.extraNotes || '';
+      document.getElementById('chk-pico').checked = !!item.picoChecked;
+      document.getElementById('chk-interlock').checked = !!item.interlockChecked;
+      document.getElementById('pico-price').value = item.picoPrice || '';
+      document.getElementById('interlock-price').value = item.interlockPrice || '';
+
+      const savedCats = item.measurementCategories || {
+        ...(item.bodyMeasurements && Object.keys(item.bodyMeasurements).length ? {body:item.bodyMeasurements} : {}),
+        ...(item.measurements && Object.keys(item.measurements).length ? {blouse:item.measurements} : {}),
+        ...(item.churidarMeasurements && Object.keys(item.churidarMeasurements).length ? {churidar:item.churidarMeasurements} : {})
+      };
+      ['body','blouse','churidar'].forEach(cat => {
+        const cb = document.getElementById(`use-${cat}-measurements`);
+        cb.checked = Object.prototype.hasOwnProperty.call(savedCats, cat);
+      });
+      const firstSavedCategory = savedCats.body || savedCats.blouse || savedCats.churidar || item.measurements || {};
+      document.querySelectorAll('.fixed-m-field').forEach(inp => {
+        inp.value = firstSavedCategory[inp.dataset.name] || '';
+      });
+      toggleMeasurementSections();
+
+      uploadedSampleBase64 = item.samplePhoto || '';
+      const sampImg = document.getElementById('preview-sample-photo');
+      if (uploadedSampleBase64) {
+        sampImg.src = uploadedSampleBase64;
+        sampImg.classList.remove('hidden');
+      } else {
+        sampImg.classList.add('hidden');
+      }
+
+      uploadedCatalogBase64List = Array.isArray(item.catalogPhotos) ? [...item.catalogPhotos] : [];
+      renderNewOrderCatalogPreviews();
+    }
+
+    function removeCartItem(index) {
+      if (editingCartIndex === index) resetItemFormInputs();
+      orderCart.splice(index, 1);
+      renderCart();
+    }
+
+    function renderCart() {
+      const tbody = document.getElementById('cart-table-body');
+      const breakdownEl = document.getElementById('cart-itemized-breakdown');
+
+      if (!orderCart.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400">কোনো আইটেম কার্টে যোগ করা হয়নি।</td></tr>`;
+        if (breakdownEl) breakdownEl.innerHTML = 'কার্টে আইটেম যোগ করলে প্রতিটি পোশাকের মজুরি, পিকো, ইন্টারলক ও মোট বিল এখানে আলাদাভাবে দেখানো হবে।';
+        document.getElementById('cart-total').innerText = '₹ ০';
+        calculateDue();
+        return;
+      }
+
+      tbody.innerHTML = orderCart.map((item, idx) => {
+        const thumbs = [];
+        if (item.samplePhoto) thumbs.push(`<img loading="lazy" decoding="async" src="${item.samplePhoto}" onclick="openPhotoZoom(this.src, '${item.garment} - স্যাম্পল')" class="w-10 h-10 object-cover rounded border cursor-zoom-in">`);
+        if (Array.isArray(item.catalogPhotos)) {
+          item.catalogPhotos.forEach((cp, cIdx) => thumbs.push(`<img loading="lazy" decoding="async" src="${cp}" onclick="openPhotoZoom(this.src, '${item.garment} - ক্যাটলগ #${cIdx + 1}')" class="w-10 h-10 object-cover rounded border cursor-zoom-in">`));
+        }
+        return `
+          <tr class="border-b">
+            <td class="p-2.5 font-semibold">
+              <div class="flex items-center gap-2">
+                <div class="flex gap-1 shrink-0">${thumbs.join('')}</div>
+                <div>
+                  <p>${idx + 1}. ${item.garment}</p>
+                  <p class="text-[11px] text-slate-500">মজুরি: ₹${item.basePrice ?? item.price}${item.picoChecked ? ` • পিকো: ₹${item.picoPrice}` : ''}${item.interlockChecked ? ` • ইন্টারলক: ₹${item.interlockPrice}` : ''}</p>
+                </div>
+              </div>
+            </td>
+            <td class="p-2.5">${item.tailor}</td>
+            <td class="p-2.5">${item.designNo || '-'}</td>
+            <td class="p-2.5 font-bold text-indigo-800">₹ ${item.price}</td>
+            <td class="p-2.5 space-x-2 whitespace-nowrap">
+              <button type="button" onclick="editCartItem(${idx})" class="text-indigo-700 text-xs font-bold hover:underline">এডিট</button>
+              <button type="button" onclick="removeCartItem(${idx})" class="text-rose-600 text-xs font-bold hover:underline">ডিলিট</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (breakdownEl) {
+        const sumWages = orderCart.reduce((s, i) => s + (Number(i.basePrice ?? i.price) || 0), 0);
+        const sumPico = orderCart.reduce((s, i) => s + (i.picoChecked ? (Number(i.picoPrice) || 0) : 0), 0);
+        const sumInterlock = orderCart.reduce((s, i) => s + (i.interlockChecked ? (Number(i.interlockPrice) || 0) : 0), 0);
+        const lines = orderCart.map((i, idx) =>
+          `${idx + 1}) ${i.garment}: মজুরি ₹${i.basePrice ?? i.price}${i.picoChecked ? ` + পিকো ₹${i.picoPrice}` : ''}${i.interlockChecked ? ` + ইন্টারলক ₹${i.interlockPrice}` : ''} = <b>₹${i.price}</b>`
+        ).join(' • ');
+        breakdownEl.innerHTML = `
+          <p class="font-bold text-indigo-950">আলাদা হিসাব: ${lines}</p>
+          <p>মোট মজুরি: <b>₹${sumWages}</b> • মোট পিকো: <b>₹${sumPico}</b> • মোট ইন্টারলক: <b>₹${sumInterlock}</b></p>
+        `;
+      }
+
+      const total = orderCart.reduce((sum, i) => sum + i.price, 0);
+      document.getElementById('cart-total').innerText = `₹ ${total}`;
+      calculateDue();
+    }
+
+    function calculateDue() {
+      const total = orderCart.reduce((sum, i) => sum + i.price, 0);
+      const adv = Number(document.getElementById('advance-paid').value) || 0;
+      document.getElementById('cart-due').innerText = `₹ ${Math.max(0, total - adv)}`;
+    }
+
+    function autoAppendOrderToPhotoMeasurements(order) {
+      if (!order || !order.id) return;
+      const items = Array.isArray(order.items) ? order.items : [];
+      items.forEach((item, idx) => {
+        const categories = item.measurementCategories || {
+          ...(item.bodyMeasurements && Object.keys(item.bodyMeasurements).length ? {body:item.bodyMeasurements} : {}),
+          ...(item.measurements && Object.keys(item.measurements).length ? {blouse:item.measurements} : {}),
+          ...(item.churidarMeasurements && Object.keys(item.churidarMeasurements).length ? {churidar:item.churidarMeasurements} : {})
+        };
+        const categoryNames = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+        const measurementsText = Object.entries(categories || {}).map(([cat, values]) => {
+          const details = Object.entries(values || {}).filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '').map(([key, value]) => `${key}: ${value}`).join(', ');
+          return details ? `${categoryNames[cat] || cat}: ${details}` : '';
+        }).filter(Boolean).join('\n');
+        const recordId = `pm_${order.id}_${idx}`;
+        const samplePhoto = item.samplePhoto || item.sampleImage || item.photo || '';
+        const catalogPhotos = Array.isArray(item.catalogPhotos) ? item.catalogPhotos : (Array.isArray(item.catalogImages) ? item.catalogImages : []);
+        const record = {
+          id: recordId,
+          orderId: order.id,
+          memoNo: order.memoNo || '',
+          itemIndex: idx + 1,
+          garment: item.garment || item.name || 'পোশাক',
+          name: order.custName || order.customerName || '',
+          phone: order.custPhone || order.customerPhone || '',
+          address: order.custAddress || order.customerAddress || '',
+          tailor: item.tailor || 'কারিগর',
+          measText: measurementsText || item.extraNotes || 'মাপ উল্লেখ করা হয়নি',
+          measurementCategories: categories || {},
+          samplePhoto,
+          catalogPhotos,
+          photos: samplePhoto ? [samplePhoto] : [],
+          photo: samplePhoto,
+          extraNotes: item.extraNotes || '',
+          designNo: item.designNo || '',
+          orderCreatedAt: order.createdAt?.toDate ? order.createdAt.toDate().toISOString() : (order.createdAt || order.createdAtIso || '')
+        };
+        const existingIndex = photoMeasurements.findIndex(pm => pm.id === recordId);
+        if (existingIndex >= 0) photoMeasurements[existingIndex] = { ...photoMeasurements[existingIndex], ...record };
+        else photoMeasurements.unshift(record);
+      });
+      try { localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements)); }
+      catch (storageErr) { console.warn('Measurement photo cache is full; cloud orders will rebuild this history on reload.', storageErr); }
+      if (typeof renderPhotoMeasurements === 'function') renderPhotoMeasurements();
+    }
+
+    function syncSavedOrdersToPhotoMeasurements(orders) {
+      (Array.isArray(orders) ? orders : []).forEach(order => {
+        try { autoAppendOrderToPhotoMeasurements(order); }
+        catch (err) { console.warn('Customer measurement history sync skipped:', err); }
+      });
+    }
+
+    function loadImageElement(src) {
+      return new Promise((resolve) => {
+        if (!src) return resolve(null);
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+      const words = String(text || '').split(' ');
+      let line = '';
+      let curY = y;
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && n > 0) {
+          ctx.fillText(line.trim(), x, curY);
+          line = words[n] + ' ';
+          curY += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      ctx.fillText(line.trim(), x, curY);
+      return curY + lineHeight;
+    }
+
+    async function generateCustomerMemoCanvasDataUrl(order) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 780;
+      const items = order.items || [];
+      canvas.height = 630 + items.length * 108;
+      const ctx = canvas.getContext('2d');
+
+      const outerGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      outerGrad.addColorStop(0, '#ff007f');
+      outerGrad.addColorStop(0.5, '#7928ca');
+      outerGrad.addColorStop(1, '#00c6ff');
+      ctx.fillStyle = outerGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const cardGrad = ctx.createLinearGradient(24, 24, canvas.width - 24, canvas.height - 24);
+      cardGrad.addColorStop(0, '#fffbeb');
+      cardGrad.addColorStop(0.5, '#fdf2f8');
+      cardGrad.addColorStop(1, '#eef2ff');
+      ctx.fillStyle = cardGrad;
+      ctx.beginPath();
+      ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 24);
+      ctx.fill();
+
+      const headGrad = ctx.createLinearGradient(40, 40, canvas.width - 40, 140);
+      headGrad.addColorStop(0, '#312e81');
+      headGrad.addColorStop(0.6, '#86198f');
+      headGrad.addColorStop(1, '#be123c');
+      ctx.fillStyle = headGrad;
+      ctx.beginPath();
+      ctx.roundRect(40, 40, canvas.width - 80, 102, 18);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px "Hind Siliguri", sans-serif';
+      ctx.fillText(erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার', 60, 72);
+
+      const shopAddrText = erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ';
+      const shopPhoneText = erpConfig.shopPhone ? ` | 📞 ${erpConfig.shopPhone}` : '';
+      ctx.fillStyle = '#e0e7ff';
+      ctx.font = '600 14px "Hind Siliguri", sans-serif';
+      ctx.fillText(`📍 ${shopAddrText}${shopPhoneText}`, 60, 98);
+
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 17px "Hind Siliguri", sans-serif';
+      ctx.fillText(`মেমো নং: #${order.memoNo || '-'}   |   মেমো OTP: ${order.memoOtp || '-'}`, 60, 126);
+
+      ctx.fillStyle = '#e0e7ff';
+      ctx.beginPath();
+      ctx.roundRect(48, 156, canvas.width - 96, 68, 14);
+      ctx.fill();
+
+      ctx.fillStyle = '#1e1b4b';
+      ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
+      ctx.fillText(`কাস্টমার: ${order.custName} (${order.custPhone})`, 64, 184);
+      ctx.font = '600 16px "Hind Siliguri", sans-serif';
+      ctx.fillStyle = '#4338ca';
+      ctx.fillText(`ডেলিভারি তারিখ: ${order.deliveryDate}${order.custAddress ? ' • ঠিকানা: ' + order.custAddress : ''}`, 64, 210);
+
+      let y = 238;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#fef9c3';
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(48, y, canvas.width - 96, 94, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        const primaryPhoto = it.samplePhoto || '';
+        const photoImg = await loadImageElement(primaryPhoto);
+        if (photoImg) {
+          ctx.drawImage(photoImg, 60, y + 12, 70, 70);
+        } else {
+          ctx.fillStyle = '#fae8ff';
+          ctx.fillRect(60, y + 12, 70, 70);
+          ctx.fillStyle = '#86198f';
+          ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
+          ctx.fillText('স্যাম্পল', 74, y + 52);
+        }
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
+        ctx.fillText(`${i + 1}. ${it.garment} — ₹${it.price}`, 144, y + 36);
+
+        const photoTags = [
+          it.samplePhoto ? 'স্যাম্পল ছবি যুক্ত' : '',
+          '' ,
+          it.designNo ? `ডিজাইন: ${it.designNo}` : '',
+          it.picoChecked ? `পিকো: ₹${it.picoPrice}` : '',
+          it.interlockChecked ? `ইন্টারলক: ₹${it.interlockPrice}` : ''
+        ].filter(Boolean).join(' • ');
+
+        ctx.fillStyle = '#6d28d9';
+        ctx.font = '600 14px "Hind Siliguri", sans-serif';
+        ctx.fillText(photoTags || 'স্ট্যান্ডার্ড সেলাই', 144, y + 66);
+
+        y += 106;
+      }
+
+      const billGrad = ctx.createLinearGradient(48, y + 4, canvas.width - 48, y + 92);
+      billGrad.addColorStop(0, '#059669');
+      billGrad.addColorStop(1, '#0d9488');
+      ctx.fillStyle = billGrad;
+      ctx.beginPath();
+      ctx.roundRect(48, y + 4, canvas.width - 96, 88, 16);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 19px "Hind Siliguri", sans-serif';
+      ctx.fillText(`মোট বিল: ₹${order.totalBill}   |   অ্যাডভান্স জমা: ₹${order.advance}`, 66, y + 38);
+
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 21px "Hind Siliguri", sans-serif';
+      ctx.fillText(`বকেয়া টাকা: ₹${order.dueAmount}`, 66, y + 72);
+
+      const linkText = typeof window.__getCustomerStatusLink === 'function' ? window.__getCustomerStatusLink(order) : getShareableBaseUrl();
+      ctx.fillStyle = '#1e1b4b';
+      ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
+      let nextY = wrapCanvasText(ctx, STATUS_LINK_GUIDE, 48, y + 114, canvas.width - 96, 17);
+      ctx.fillStyle = '#4338ca';
+      nextY = wrapCanvasText(ctx, `লিংক: ${linkText}`, 48, nextY, canvas.width - 96, 17);
+
+      ctx.fillStyle = '#fff1f2';
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(48, nextY + 4, canvas.width - 96, 76, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#9f1239';
+      ctx.font = 'bold 14px "Hind Siliguri", sans-serif';
+      ctx.fillText('দোকানের শর্তাবলী:', 60, nextY + 24);
+      ctx.fillStyle = '#334155';
+      ctx.font = '13px "Hind Siliguri", sans-serif';
+      wrapCanvasText(ctx, erpConfig.shopTerms || DEFAULT_TERMS, 60, nextY + 44, canvas.width - 120, 17);
+
+      return canvas.toDataURL('image/png');
+    }
+
+    function collectAllItemPhotos(item) {
+      const all = [];
+      const addUnique = (src, label) => {
+        if (src && typeof src === 'string' && !all.some(x => x.src === src)) {
+          all.push({ src, label });
+        }
+      };
+      const sample = item.samplePhoto || (Array.isArray(item.photos) && item.photos[0]) || item.photo || '';
+      if (sample) addUnique(sample, 'স্যাম্পল ছবি');
+      if (Array.isArray(item.catalogPhotos)) {
+        item.catalogPhotos.forEach((cp, idx) => addUnique(cp, `ক্যাটালগ #${idx + 1}`));
+      }
+      if (Array.isArray(item.photos)) {
+        item.photos.forEach((p, idx) => addUnique(p, idx === 0 ? 'স্যাম্পল ছবি' : `ছবি #${idx + 1}`));
+      }
+      return all;
+    }
+
+    function getKarigarMeasurementLines(item) {
+      const labels = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+      const cats = item.measurementCategories && typeof item.measurementCategories === 'object' ? item.measurementCategories : {};
+      const lines = Object.entries(cats).map(([cat, values]) => {
+        const entries = Object.entries(values || {}).filter(([,v]) => v !== undefined && v !== null && String(v).trim() !== '');
+        return entries.length ? `${labels[cat] || cat}: ${entries.map(([k,v]) => `${k}: ${v}`).join('  •  ')}` : '';
+      }).filter(Boolean);
+      if (lines.length) return lines;
+      const legacy = String(item.measText || '').trim();
+      return legacy && legacy !== 'মাপ উল্লেখ করা হয়নি' ? legacy.split(/\n+/).filter(Boolean) : ['মাপ উল্লেখ করা হয়নি'];
+    }
+
+    function getKarigarMeasurementTitle(item) {
+      const cats = item.measurementCategories && typeof item.measurementCategories === 'object' ? item.measurementCategories : {};
+      const names = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+      const active = Object.keys(cats).filter(key => cats[key] && Object.keys(cats[key]).length).map(key => names[key] || key);
+      if (!active.length) return 'বডি মাপ';
+      return active.join(' / ');
+    }
+
+    async function generateKarigarBatchImageDataUrl(itemsList) {
+      const items = Array.isArray(itemsList) && itemsList.length ? itemsList : [];
+      if (!items.length) return '';
+      const first = items[0];
+      // Desktop keeps 2x output. Mobile uses a memory-safe 1x canvas so
+      // Android browsers/WebViews do not get killed while creating large cards.
+      const logicalWidth = 1200;
+      const rowHeight = 520;
+      const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        (window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+      const requestedScale = isMobileDevice ? 1 : 2;
+      const maxCanvasPixels = isMobileDevice ? 3500000 : 12000000;
+      const logicalHeight = 190 + items.length * rowHeight;
+      const scale = Math.min(requestedScale, Math.sqrt(maxCanvasPixels / (logicalWidth * logicalHeight)));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(logicalWidth * scale));
+      canvas.height = Math.max(1, Math.floor(logicalHeight * scale));
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.scale(scale, scale);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      ctx.fillStyle = '#1e1b4b'; ctx.fillRect(0, 0, logicalWidth, canvas.height / scale);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(20, 20, logicalWidth - 40, canvas.height / scale - 40, 22); ctx.fill();
+      ctx.fillStyle = '#4338ca'; ctx.beginPath(); ctx.roundRect(36, 36, logicalWidth - 72, 76, 14); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px "Hind Siliguri", sans-serif';
+      const batchBadge = items.length > 1 ? ` • মোট ${items.length}টি পোশাক একসাথে` : '';
+      ctx.fillText(`কারিগর কার্ড ভিউ ${first.memoNo ? '(মেমো #' + first.memoNo + ')' : ''}${batchBadge}`, 52, 70);
+      ctx.font = '600 14px "Hind Siliguri", sans-serif'; ctx.fillStyle = '#e0e7ff';
+      ctx.fillText(`কাস্টমার: ${first.name || '-'} (${first.phone || '-'}) | কারিগর: ${first.tailor || '-'}`, 52, 98);
+
+      let y = 128;
+      for (let idx = 0; idx < items.length; idx++) {
+        const it = items[idx];
+        ctx.fillStyle = idx % 2 === 0 ? '#f8fafc' : '#eef2ff'; ctx.strokeStyle = '#c7d2fe'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(36, y, logicalWidth - 72, rowHeight - 14, 16); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#312e81'; ctx.font = 'bold 20px "Hind Siliguri", sans-serif';
+        ctx.fillText(`${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' • ডিজাইন: ' + it.designNo : ''}`, 52, y + 30);
+
+        const photos = collectAllItemPhotos(it).slice(0, 3);
+        const photoSlots = [52, 286, 520];
+        if (photos.length) {
+          for (let pIdx = 0; pIdx < photos.length; pIdx++) {
+            const imgEl = await loadImageElement(photos[pIdx].src);
+            const px = photoSlots[pIdx];
+            if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+              // Larger catalog/sample previews; fit without cropping or stretching.
+              const maxW = 214, maxH = 232;
+              const ratio = Math.min(maxW / imgEl.naturalWidth, maxH / imgEl.naturalHeight, 1);
+              const w = imgEl.naturalWidth * ratio, h = imgEl.naturalHeight * ratio;
+              ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+              ctx.beginPath(); ctx.roundRect(px - 5, y + 48 - 5, maxW + 10, maxH + 10, 8); ctx.fill(); ctx.stroke();
+              ctx.drawImage(imgEl, px + (maxW - w) / 2, y + 48 + (maxH - h) / 2, w, h);
+              ctx.fillStyle = '#1e1b4b'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
+              ctx.fillText(photos[pIdx].label, px, y + 302);
+            }
+          }
+        } else {
+          ctx.fillStyle = '#e2e8f0'; ctx.fillRect(52, y + 48, 214, 232);
+          ctx.fillStyle = '#475569'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif'; ctx.fillText('ছবি নেই', 125, y + 170);
+        }
+
+        // Measurement box is slightly shorter; description box gets more writing space.
+        const panelX = 760, panelW = 390;
+        ctx.fillStyle = '#eef2ff'; ctx.strokeStyle = '#818cf8'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(panelX, y + 46, panelW, 205, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#312e81'; ctx.font = 'bold 25px "Hind Siliguri", sans-serif';
+        ctx.fillText(getKarigarMeasurementTitle(it), panelX + 14, y + 80);
+        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
+        let my = y + 108;
+        for (const line of getKarigarMeasurementLines(it)) {
+          my = wrapCanvasText(ctx, line, panelX + 14, my, panelW - 28, 19);
+          if (my > y + 238) break;
+        }
+
+        ctx.fillStyle = '#fff7ed'; ctx.strokeStyle = '#fdba74';
+        ctx.beginPath(); ctx.roundRect(panelX, y + 264, panelW, 180, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#9a3412'; ctx.font = 'bold 17px "Hind Siliguri", sans-serif'; ctx.fillText('📝 বিবরণ / বিশেষ নির্দেশনা', panelX + 14, y + 294);
+        ctx.fillStyle = '#1f2937'; ctx.font = '14px "Hind Siliguri", sans-serif';
+        wrapCanvasText(ctx, it.extraNotes || it.description || 'বিশেষ কোনো বিবরণ নেই', panelX + 14, y + 324, panelW - 28, 21);
+        y += rowHeight;
+      }
+
+      ctx.fillStyle = '#334155'; ctx.font = '13px "Hind Siliguri", sans-serif';
+      const shopFooter = `${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} • ${erpConfig.shopAddress || ''}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
+      ctx.fillText(shopFooter, 40, canvas.height / scale - 34);
+      // Prefer Blob output to avoid creating an additional huge base64 string
+      // in mobile memory. Keep a data-URL fallback for older browsers.
+      if (canvas.toBlob) {
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+        if (blob) { canvas.width = canvas.height = 0; return blob; }
+      }
+      return canvas.toDataURL('image/jpeg', 0.9);
+    }
+
+    async function generateKarigarImageDataUrl(item) {
+      return generateKarigarBatchImageDataUrl([item]);
+    }
+
+    function triggerDownloadDataUrl(dataUrl, filename) {
+      const [meta, b64] = dataUrl.split(',');
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      downloadKarigarCardFiles([new File([bytes], filename, { type: meta.slice(5, meta.indexOf(';')) })]);
+    }
+
+    async function downloadMemoImageByOrderId(orderId) {
+      const orders = window.__erpSavedOrders || [];
+      const order = orders.find(o => o.id === orderId) || latestMemoObject;
+      if (!order) return alert('মেমো পাওয়া যায়নি।');
+      const url = await generateCustomerMemoCanvasDataUrl(order);
+      triggerDownloadDataUrl(url, `Memo-${order.memoNo || order.custName}.png`);
+    }
+
+    async function downloadLatestMemoImage() {
+      if (!latestMemoObject) return alert('কোনো সাম্প্রতিক মেমো নেই।');
+      const url = await generateCustomerMemoCanvasDataUrl(latestMemoObject);
+      triggerDownloadDataUrl(url, `Memo-${latestMemoObject.memoNo || latestMemoObject.custName}.png`);
+    }
+
+    function sendLatestMemoWhatsApp() {
+      if (!latestMemoObject || typeof window.__sendOrderMemoNow !== 'function') return;
+      window.__sendOrderMemoNow(latestMemoObject.id);
+    }
+
+    function renderLatestMemoCard(order) {
+      latestMemoObject = order;
+      const card = document.getElementById('latest-memo-preview-card');
+      const title = document.getElementById('memo-card-title');
+      const body = document.getElementById('memo-card-body');
+      const termsBox = document.getElementById('memo-card-terms');
+      card.classList.remove('hidden');
+      const cardShopMeta = `${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} • 📍 ${erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ'}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
+      title.innerHTML = `<span class="block text-xs sm:text-sm font-semibold text-amber-200 mb-0.5">${cardShopMeta}</span>মেমো #${order.memoNo || '-'} — ${order.custName} <span class="inline-block bg-amber-400 text-slate-950 text-xs sm:text-sm px-2.5 py-0.5 rounded-lg ml-1">OTP: ${order.memoOtp || '-'}</span>`;
+
+      const itemsHtml = (order.items || []).map((it, idx) => {
+        const thumbs = [];
+        if (it.samplePhoto) thumbs.push(`<img loading="lazy" decoding="async" src="${it.samplePhoto}" onclick="openPhotoZoom(this.src, '${it.garment} - কাস্টমার স্যাম্পল')" title="কাস্টমারের দেওয়া স্যাম্পল ছবি" class="w-12 h-12 rounded-lg object-cover border-2 border-amber-300 shrink-0 cursor-zoom-in">`);
+        return `
+          <div class="flex items-center gap-3 bg-white/15 p-2.5 rounded-xl border border-white/15">
+            <div class="flex gap-1.5 shrink-0">
+              ${thumbs.length ? thumbs.join('') : `<div class="w-12 h-12 rounded-lg bg-white/20 flex items-center justify-center text-[11px]">স্যাম্পল</div>`}
+            </div>
+            <div class="min-w-0">
+              <p class="font-bold">${idx + 1}. ${it.garment} — ₹${it.price}</p>
+              <p class="text-xs text-amber-100">${it.designNo ? 'ডিজাইন: ' + it.designNo : ''} ${it.picoChecked ? '• পিকো ₹' + it.picoPrice : ''} ${it.interlockChecked ? '• ইন্টারলক ₹' + it.interlockPrice : ''}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const statusLink = typeof window.__getCustomerStatusLink === 'function' ? window.__getCustomerStatusLink(order) : getShareableBaseUrl();
+      body.innerHTML = `
+        <div class="space-y-2">${itemsHtml}</div>
+        <div class="bg-white/15 p-3.5 rounded-xl border border-white/15 space-y-1.5">
+          <p>কাস্টমার: <b>${order.custName}</b> (${order.custPhone})</p>
+          ${order.custAddress ? `<p>ঠিকানা: <b>${order.custAddress}</b></p>` : ''}
+          <p>ডেলিভারি তারিখ: <b>${order.deliveryDate}</b></p>
+          <p>মোট বিল: <b>₹${order.totalBill}</b> • অ্যাডভান্স জমা: <b>₹${order.advance}</b></p>
+          <p class="text-amber-300 font-bold text-base">বকেয়া টাকা: ₹${order.dueAmount}</p>
+          <p class="text-xs text-amber-100 pt-1 font-semibold">${STATUS_LINK_GUIDE}</p>
+          <p class="text-xs break-all text-cyan-200">স্ট্যাটাস লিংক: ${statusLink}</p>
+        </div>
+      `;
+      if (termsBox) {
+        termsBox.innerHTML = `<b>দোকানের শর্তাবলী:</b> ${erpConfig.shopTerms || DEFAULT_TERMS}`;
+      }
+    }
+
+    // Staff & Permissions CRUD (Local + Firebase Sync)
+    document.getElementById('staffAccountForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('editMemberId').value;
+      const name = document.getElementById('staff-name').value.trim();
+      const phone = document.getElementById('staff-phone').value.trim();
+      const username = (document.getElementById('staff-username')?.value || '').trim() || phone;
+      const password = document.getElementById('staff-password').value.trim();
+      const role = document.getElementById('staff-role').value;
+      const deliveryRatePerPiece = role === 'ডেলিভারি বয়' ? Math.max(0, Number(document.getElementById('staff-delivery-rate').value) || 0) : 0;
+      const permissions = Array.from(document.querySelectorAll('.perm-chk:checked')).map(c => c.value);
+
+      let savedObj;
+      if (editId) {
+        const existing = portalMembers.find(m => m.id === editId) || { active: true };
+        savedObj = { ...existing, id: editId, name, username, phone, password, role, permissions, deliveryRatePerPiece };
+        portalMembers = portalMembers.map(m => m.id === editId ? savedObj : m);
+        document.getElementById('editMemberId').value = '';
+        document.getElementById('saveMemberBtn').innerText = 'অ্যাকাউন্ট ও পারমিশন সেভ করুন';
+      } else {
+        savedObj = {
+          id: 'mem_' + Date.now(),
+          name,
+          username,
+          phone,
+          password,
+          role,
+          permissions,
+          deliveryRatePerPiece,
+          active: true
+        };
+        portalMembers.unshift(savedObj);
+      }
+
+      localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
+      if (typeof window.__syncMemberToFirebase === 'function') {
+        window.__syncMemberToFirebase(savedObj);
+      }
+      e.target.reset();
+      document.getElementById('staff-delivery-rate').value = '0';
+      renderPortalMembers();
+      renderHomeDeliveries();
+      alert('✅ অ্যাকাউন্ট ও পারমিশন সেভ হয়েছে!');
+    });
+
+    function editPortalMember(id) {
+      const m = portalMembers.find(x => x.id === id);
+      if (!m) return;
+      document.getElementById('editMemberId').value = m.id;
+      document.getElementById('staff-name').value = m.name;
+      document.getElementById('staff-username').value = m.username || m.phone || '';
+      document.getElementById('staff-phone').value = m.phone;
+      document.getElementById('staff-password').value = m.password;
+      document.getElementById('staff-role').value = m.role;
+      document.getElementById('staff-delivery-rate').value = Number(m.deliveryRatePerPiece || 0);
+      const perms = m.permissions || [];
+      document.querySelectorAll('.perm-chk').forEach(chk => {
+        chk.checked = perms.includes(chk.value);
+      });
+      document.getElementById('saveMemberBtn').innerText = 'আপডেট করুন';
+    }
+
+    function togglePortalMemberActive(id) {
+      let updatedObj = null;
+      portalMembers = portalMembers.map(m => {
+        if (m.id !== id) return m;
+        updatedObj = { ...m, active: !m.active };
+        return updatedObj;
+      });
+      localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
+      if (updatedObj && typeof window.__syncMemberToFirebase === 'function') {
+        window.__syncMemberToFirebase(updatedObj);
+      }
+      renderPortalMembers();
+    }
+
+    function deletePortalMember(id) {
+      if (!confirm('এই অ্যাকাউন্টটি ডিলিট করতে চান?')) return;
+      portalMembers = portalMembers.filter(m => m.id !== id);
+      localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
+      if (typeof window.__deleteMemberFromFirebase === 'function') {
+        window.__deleteMemberFromFirebase(id);
+      }
+      renderPortalMembers();
+    }
+
+    function shareMemberInfoWhatsApp(id) {
+      const m = portalMembers.find(x => x.id === id);
+      if (!m || typeof window.__openWhatsAppDirect !== 'function') return;
+      const baseUrl = getShareableBaseUrl();
+      const portalUrl = `${baseUrl}?portal=${m.role === 'ডেলিভারি বয়' ? 'delivery' : 'staff'}`;
+      const permText = (m.permissions || []).map(p => PERMISSION_LABELS[p] || p).join(', ') || 'নির্ধারিত নয়';
+      const msg = `*${erpConfig.shopName}*\n` +
+        `আপনার পোর্টাল লগইন তথ্য:\n` +
+        `নাম: *${m.name}* (${m.role})\n` +
+        `ফোন: *${m.phone}*\n` +
+        `পাসওয়ার্ড: *${m.password}*\n` +
+        `পারমিশন: ${permText}\n` +
+        `লিংক: ${portalUrl}`;
+      window.__openWhatsAppDirect(m.phone, msg);
+    }
+
+    function renderPortalMembers() {
+      const box = document.getElementById('staff-list-box');
+      if (!portalMembers.length) {
+        box.innerHTML = `<p class="text-slate-400 col-span-full text-center py-4">কোনো স্টাফ বা ডেলিভারি বয় অ্যাকাউন্ট নেই।</p>`;
+        return;
+      }
+      box.innerHTML = portalMembers.map(m => {
+        const perms = (m.permissions || []).map(p => `<span class="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded text-[11px] font-semibold">${PERMISSION_LABELS[p] || p}</span>`).join(' ');
+        return `
+          <div class="p-4 rounded-xl border bg-slate-50 space-y-2.5">
+            <div class="flex justify-between items-start">
+              <div>
+                <h4 class="font-bold text-slate-800">${m.name}</h4>
+                <p class="text-xs text-slate-500">আইডি: ${m.username || m.phone} • 📞 ${m.phone} • ${m.role}</p>
+                ${m.role === 'ডেলিভারি বয়' ? `<p class="text-sm font-bold text-indigo-800 mt-1">প্রতি পিস পারিশ্রমিক: ₹${Number(m.deliveryRatePerPiece || 0).toFixed(2)}</p>` : ''}
+                <p class="text-xs text-indigo-800 mt-0.5">পাসওয়ার্ড: <b>${m.password}</b></p>
+              </div>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${m.active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                ${m.active ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-1 pt-1">${perms || '<span class="text-xs text-slate-400">কোনো পারমিশন নেই</span>'}</div>
+            <div class="flex flex-wrap gap-2 pt-2 border-t text-xs font-bold">
+              <button type="button" onclick="editPortalMember('${m.id}')" class="bg-indigo-100 text-indigo-800 px-2.5 py-1 rounded">এডিট</button>
+              <button type="button" onclick="togglePortalMemberActive('${m.id}')" class="bg-amber-100 text-amber-900 px-2.5 py-1 rounded">${m.active ? 'ডিএক্টিভ' : 'এক্টিভ'}</button>
+              <button type="button" onclick="shareMemberInfoWhatsApp('${m.id}')" class="bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded">WhatsApp</button>
+              <button type="button" onclick="deletePortalMember('${m.id}')" class="bg-rose-100 text-rose-800 px-2.5 py-1 rounded">ডিলিট</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Karigar Ledger
+    function mergeOrAddKarigarRecord(name, phone, work, paidAdd, dueAdd, dateStr = todayIso) {
+      const cleanName = (name || '').trim();
+      const cleanPhone = (phone || '').trim();
+      const pKey = normalizePhoneKey(cleanPhone);
+      const existingIdx = karigarRecords.findIndex(k =>
+        (pKey && normalizePhoneKey(k.phone) === pKey) ||
+        (cleanName && (k.name || '').toLowerCase() === cleanName.toLowerCase())
+      );
+
+      if (existingIdx >= 0) {
+        const rec = karigarRecords[existingIdx];
+        rec.paid = (Number(rec.paid) || 0) + (Number(paidAdd) || 0);
+        rec.due = (Number(rec.due) || 0) + (Number(dueAdd) || 0);
+        rec.date = dateStr;
+        if (work) rec.work = work;
+        rec.dueHistory = Array.isArray(rec.dueHistory) ? rec.dueHistory : [];
+        rec.dueHistory.unshift({
+          date: dateStr,
+          dueAdded: Number(dueAdd) || 0,
+          paidAdded: Number(paidAdd) || 0,
+          note: work || 'নতুন বকেয়া/হিসাব যুক্ত'
+        });
+      } else {
+        karigarRecords.unshift({
+          id: 'k_' + Date.now() + '_' + Math.floor(Math.random() * 100),
+          name: cleanName,
+          phone: cleanPhone,
+          work: work || '',
+          paid: Number(paidAdd) || 0,
+          due: Number(dueAdd) || 0,
+          date: dateStr,
+          dueHistory: [{
+            date: dateStr,
+            dueAdded: Number(dueAdd) || 0,
+            paidAdded: Number(paidAdd) || 0,
+            note: work || 'প্রথম এন্ট্রি'
+          }]
+        });
+      }
+      localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+    }
+
+    function previewKarigarLedgerDue() {
+      const total = Number(document.getElementById('kLedgerDue').value) || 0;
+      const paid = Number(document.getElementById('kLedgerPaid').value) || 0;
+      const due = Math.max(0, total - paid);
+      const el = document.getElementById('kLedgerDuePreview');
+      if (el) el.textContent = `হিসাব: মোট কাজ ₹${total} − জমা ₹${paid} = বাকি ₹${due}`;
+    }
+    document.getElementById('kLedgerPaid').addEventListener('input', previewKarigarLedgerDue);
+
+    document.getElementById('karigarLedgerForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const totalWork = Number(document.getElementById('kLedgerDue').value) || 0;
+      const paidNow = Number(document.getElementById('kLedgerPaid').value) || 0;
+      if (paidNow > totalWork) return alert('জমা টাকা মোট কাজের টাকার চেয়ে বেশি হতে পারে না।');
+      mergeOrAddKarigarRecord(
+        document.getElementById('kLedgerName').value.trim(),
+        document.getElementById('kLedgerPhone').value.trim(),
+        document.getElementById('kLedgerWork').value.trim(),
+        paidNow,
+        Math.max(0, totalWork - paidNow),
+        new Date().toISOString().slice(0, 10)
+      );
+      const kName = document.getElementById('kLedgerName').value.trim();
+      const kPhone = document.getElementById('kLedgerPhone').value.trim();
+      const kWork = document.getElementById('kLedgerWork').value.trim();
+      const kDue = Math.max(0, totalWork - paidNow);
+      e.target.reset();
+      renderKarigarLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+      if (typeof window.__openWhatsAppDirect === 'function' && kPhone) {
+        window.__openWhatsAppDirect(kPhone, `*${erpConfig.shopName}*\nকারিগর: *${kName}*\nকাজ: ${kWork || '-'}\nমোট কাজের টাকা: ₹${totalWork}\nএখন জমা: ₹${paidNow}\nআগেরসহ বাকি হিসাব: ₹${kDue}\nহিসাবটি দেখে নেবেন।`);
+      }
+    });
+
+    function previewKarigarMatDue() {
+      const outAmt = Number(document.getElementById('kMatTotalOut').value) || 0;
+      const paidAmt = Number(document.getElementById('kMatPaidNow').value) || 0;
+      const remDue = Math.max(0, outAmt - paidAmt);
+      document.getElementById('kMatPreviewText').innerText = `হিসাব: মোট বের হওয়া ₹${outAmt} − জমা ₹${paidAmt} = বাকি ডিউ ₹${remDue}`;
+    }
+
+    function saveKarigarRawMaterial() {
+      const id = document.getElementById('kMatKarigarSelect').value;
+      const k = karigarRecords.find(x => x.id === id);
+      if (!k) return alert('প্রথমে কারিগর খাতায় একজন কারিগর যুক্ত করুন ও সিলেক্ট করুন।');
+      const desc = document.getElementById('kMatDesc').value.trim() || 'কাঁচামাল কেনা';
+      const outAmt = Number(document.getElementById('kMatTotalOut').value) || 0;
+      const paidAmt = Number(document.getElementById('kMatPaidNow').value) || 0;
+      if (outAmt <= 0 && paidAmt <= 0) return alert('মোট বের হওয়া টাকা বা জমা দিন।');
+      const remDue = Math.max(0, outAmt - paidAmt);
+      const dNow = new Date().toISOString().slice(0, 10);
+
+      mergeOrAddKarigarRecord(k.name, k.phone, `${desc} (মোট ₹${outAmt}, জমা ₹${paidAmt}, বাকি ডিউ ₹${remDue})`, paidAmt, remDue, dNow);
+      document.getElementById('kMatDesc').value = '';
+      document.getElementById('kMatTotalOut').value = '';
+      document.getElementById('kMatPaidNow').value = '';
+      previewKarigarMatDue();
+      renderKarigarLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+      alert(`✅ সেভ হয়েছে! মোট বের হয়েছে: ₹${outAmt}, জমা দিয়েছেন: ₹${paidAmt}, বাকি ডিউ: ₹${remDue}`);
+    }
+
+    function settleKarigarBySelect() {
+      const id = document.getElementById('payKarigarSelect').value;
+      const amt = Number(document.getElementById('payKarigarAmt').value) || 0;
+      if (!id || amt <= 0) return alert('কারিগর ও পরিশোধের টাকা দিন।');
+      const dNow = new Date().toISOString().slice(0, 10);
+      const paidKarigar = karigarRecords.find(k => k.id === id);
+      const karigarPaidNow = Math.min(Number(paidKarigar?.due || 0), amt);
+      karigarRecords = karigarRecords.map(k => {
+        if (k.id !== id) return k;
+        const actualPay = Math.min(Number(k.due || 0), amt);
+        const hist = Array.isArray(k.dueHistory) ? k.dueHistory : [];
+        hist.unshift({ date: dNow, dueAdded: 0, paidAdded: actualPay, note: 'বকেয়া পরিশোধ' });
+        return { ...k, paid: (Number(k.paid || 0) + actualPay), due: Math.max(0, Number(k.due || 0) - amt), date: dNow, dueHistory: hist };
+      });
+      localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+      document.getElementById('payKarigarAmt').value = '';
+      if (paidKarigar && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(paidKarigar.phone, `*${erpConfig.shopName}*\nকারিগর: *${paidKarigar.name}*\nআজ কাজ/পুরনো বকেয়া বাবদ পরিশোধ: ₹${karigarPaidNow}\nপরিশোধের পর বাকি: ₹${Math.max(0,(Number(paidKarigar.due)||0)-karigarPaidNow)}\nধন্যবাদ।`);
+      renderKarigarLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+      alert('✅ কারিগরের বকেয়া পরিশোধ আপডেট হয়েছে!');
+    }
+
+    function editKarigarRecord(id) {
+      const k = karigarRecords.find(x => x.id === id);
+      if (!k) return;
+      const newName = prompt('কারিগরের নাম:', k.name);
+      if (newName === null) return;
+      const newDue = prompt('মোট বকেয়া মজুরি/ডিউ (₹):', k.due);
+      if (newDue === null) return;
+      const newPaid = prompt('মোট পরিশোধিত/জমা টাকা (₹):', k.paid || 0);
+      if (newPaid === null) return;
+      k.name = newName.trim() || k.name;
+      k.due = Math.max(0, Number(newDue) || 0);
+      k.paid = Math.max(0, Number(newPaid) || 0);
+      localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+      renderKarigarLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+    }
+
+    function shareKarigarWhatsApp(id) {
+      const k = karigarRecords.find(x => x.id === id);
+      if (!k || typeof window.__openWhatsAppDirect !== 'function') return;
+      const msg = `*${erpConfig.shopName}*\nকারিগর হিসাব: *${k.name}*\nবিবরণ: ${k.work || '-'}\nমোট জমা/পরিশোধিত: ₹${k.paid || 0}\nমোট বকেয়া/ডিউ: *₹${k.due}*`;
+      window.__openWhatsAppDirect(k.phone, msg);
+    }
+
+    function deleteKarigarRecord(id) {
+      if (!confirm('এই কারিগরের রেকর্ডটি ডিলিট করতে চান?')) return;
+      karigarRecords = karigarRecords.filter(k => k.id !== id);
+      localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+      renderKarigarLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+    }
+
+    function renderKarigarLedger() {
+      const sel = document.getElementById('payKarigarSelect');
+      const matSel = document.getElementById('kMatKarigarSelect');
+      const opts = karigarRecords.length
+        ? karigarRecords.map(k => `<option value="${k.id}">${k.name} (${k.phone}) — মোট বকেয়া ₹${k.due}</option>`).join('')
+        : `<option value="">কোনো কারিগর নেই</option>`;
+      if (sel) sel.innerHTML = opts;
+      if (matSel) matSel.innerHTML = opts;
+
+      const box = document.getElementById('karigarLedgerList');
+      box.innerHTML = karigarRecords.map(k => {
+        const histHtml = (k.dueHistory || []).slice(0, 4).map(h =>
+          `<div class="text-[11px] text-slate-600 flex justify-between"><span>📅 ${h.date}: ${h.note || 'হিসাব'}</span><span>+${h.dueAdded ? 'বাকি ₹' + h.dueAdded : ''}${h.paidAdded ? ' জমা ₹' + h.paidAdded : ''}</span></div>`
+        ).join('');
+
+        return `
+          <div class="p-4 rounded-xl border bg-slate-50 space-y-2">
+            <div class="flex justify-between">
+              <div>
+                <h4 class="font-bold text-slate-800">${k.name}</h4>
+                <p class="text-xs text-slate-500">📞 ${k.phone} ${k.work ? '• ' + k.work : ''}</p>
+                <p class="text-xs text-emerald-700 font-semibold mt-0.5">মোট জমা/পরিশোধিত: ₹${k.paid || 0}</p>
+              </div>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${k.due > 0 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">মোট বাকি: ₹${k.due}</span>
+            </div>
+            ${histHtml ? `<div class="p-2 rounded-lg bg-white border space-y-1">${histHtml}</div>` : ''}
+            <div class="pt-2 border-t flex justify-end gap-3 text-xs font-bold">
+              <button type="button" onclick="editKarigarRecord('${k.id}')" class="text-indigo-700 hover:underline">এডিট</button>
+              <button type="button" onclick="shareKarigarWhatsApp('${k.id}')" class="text-emerald-700 hover:underline">WhatsApp</button>
+              <button type="button" onclick="deleteKarigarRecord('${k.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
+            </div>
+          </div>
+        `;
+      }).join('') || `<p class="text-slate-400 col-span-full text-center py-4">কারিগরের খাতা খালি।</p>`;
+    }
+
+    // Supplier Ledger
+    function mergeOrAddSupplierRecord(name, phone, itemsDesc, paidAdd, dueAdd, dateStr = todayIso) {
+      const cleanName = (name || '').trim();
+      const cleanPhone = (phone || '').trim();
+      const pKey = normalizePhoneKey(cleanPhone);
+      const existingIdx = supplierRecords.findIndex(s =>
+        (pKey && normalizePhoneKey(s.phone) === pKey) ||
+        (cleanName && (s.name || '').toLowerCase() === cleanName.toLowerCase())
+      );
+
+      if (existingIdx >= 0) {
+        const rec = supplierRecords[existingIdx];
+        rec.paid = (Number(rec.paid) || 0) + (Number(paidAdd) || 0);
+        rec.due = (Number(rec.due) || 0) + (Number(dueAdd) || 0);
+        rec.date = dateStr;
+        if (itemsDesc) rec.items = itemsDesc;
+        rec.dueHistory = Array.isArray(rec.dueHistory) ? rec.dueHistory : [];
+        rec.dueHistory.unshift({
+          date: dateStr,
+          dueAdded: Number(dueAdd) || 0,
+          paidAdded: Number(paidAdd) || 0,
+          note: itemsDesc || 'নতুন বকেয়া/হিসাব যুক্ত'
+        });
+      } else {
+        supplierRecords.unshift({
+          id: 's_' + Date.now() + '_' + Math.floor(Math.random() * 100),
+          name: cleanName,
+          phone: cleanPhone,
+          items: itemsDesc || '',
+          paid: Number(paidAdd) || 0,
+          due: Number(dueAdd) || 0,
+          date: dateStr,
+          dueHistory: [{
+            date: dateStr,
+            dueAdded: Number(dueAdd) || 0,
+            paidAdded: Number(paidAdd) || 0,
+            note: itemsDesc || 'প্রথম এন্ট্রি'
+          }]
+        });
+      }
+      localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+    }
+
+    function previewSupplierLedgerDue() {
+      const total = Number(document.getElementById('sLedgerDue').value) || 0;
+      const paid = Number(document.getElementById('sLedgerPaid').value) || 0;
+      const due = Math.max(0, total - paid);
+      const el = document.getElementById('sLedgerDuePreview');
+      if (el) el.textContent = `হিসাব: মোট বিল ₹${total} − জমা ₹${paid} = বাকি ₹${due}`;
+    }
+    document.getElementById('sLedgerPaid').addEventListener('input', previewSupplierLedgerDue);
+
+    document.getElementById('supplierLedgerForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const totalBill = Number(document.getElementById('sLedgerDue').value) || 0;
+      const paidNow = Number(document.getElementById('sLedgerPaid').value) || 0;
+      if (paidNow > totalBill) return alert('জমা টাকা মোট বিলের চেয়ে বেশি হতে পারে না।');
+      const supplierName = document.getElementById('sLedgerName').value.trim();
+      const supplierPhone = document.getElementById('sLedgerPhone').value.trim();
+      const supplierItems = document.getElementById('sLedgerItems').value.trim();
+      mergeOrAddSupplierRecord(supplierName, supplierPhone, supplierItems, paidNow, Math.max(0, totalBill - paidNow), new Date().toISOString().slice(0, 10));
+      const sendSupplierMsg = document.getElementById('sLedgerWhatsApp')?.checked;
+      if (sendSupplierMsg && supplierPhone && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(supplierPhone, `*${erpConfig.shopName}*\nসাপ্লায়ার: *${supplierName}*\nমাল/বিবরণ: ${supplierItems || '-'}\nমোট বিল: ₹${totalBill}\nএখন জমা: ₹${paidNow}\nবাকি: ₹${Math.max(0,totalBill-paidNow)}\nধন্যবাদ।`);
+      e.target.reset();
+      renderSupplierLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+    });
+
+    function previewSupplierMatDue() {
+      const outAmt = Number(document.getElementById('sMatTotalOut').value) || 0;
+      const paidAmt = Number(document.getElementById('sMatPaidNow').value) || 0;
+      const remDue = Math.max(0, outAmt - paidAmt);
+      document.getElementById('sMatPreviewText').innerText = `হিসাব: মোট বের হওয়া ₹${outAmt} − জমা ₹${paidAmt} = বাকি ডিউ ₹${remDue}`;
+    }
+
+    function saveSupplierRawMaterial() {
+      const id = document.getElementById('sMatSupplierSelect').value;
+      const s = supplierRecords.find(x => x.id === id);
+      if (!s) return alert('প্রথমে সাপ্লায়ার খাতায় একজন সাপ্লায়ার যুক্ত করুন ও সিলেক্ট করুন।');
+      const desc = document.getElementById('sMatDesc').value.trim() || 'কাঁচামাল কেনা';
+      const outAmt = Number(document.getElementById('sMatTotalOut').value) || 0;
+      const paidAmt = Number(document.getElementById('sMatPaidNow').value) || 0;
+      if (outAmt <= 0 && paidAmt <= 0) return alert('মোট বের হওয়া টাকা বা জমা দিন।');
+      const remDue = Math.max(0, outAmt - paidAmt);
+      const dNow = new Date().toISOString().slice(0, 10);
+
+      mergeOrAddSupplierRecord(s.name, s.phone, `${desc} (মোট ₹${outAmt}, জমা ₹${paidAmt}, বাকি ডিউ ₹${remDue})`, paidAmt, remDue, dNow);
+      if (document.getElementById('sMatWhatsApp')?.checked && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(s.phone, `*${erpConfig.shopName}*\nসাপ্লায়ার: *${s.name}*\nমাল কেনা: ${desc}\nমোট: ₹${outAmt}\nজমা: ₹${paidAmt}\nবাকি: ₹${remDue}`);
+      document.getElementById('sMatDesc').value = '';
+      document.getElementById('sMatTotalOut').value = '';
+      document.getElementById('sMatPaidNow').value = '';
+      previewSupplierMatDue();
+      renderSupplierLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+      alert(`✅ সেভ হয়েছে! মোট বের হয়েছে: ₹${outAmt}, জমা দিয়েছেন: ₹${paidAmt}, বাকি ডিউ: ₹${remDue}`);
+    }
+
+    function settleSupplierBySelect() {
+      const id = document.getElementById('paySupplierSelect').value;
+      const amt = Number(document.getElementById('paySupplierAmt').value) || 0;
+      if (!id || amt <= 0) return alert('সাপ্লায়ার ও পরিশোধের টাকা দিন।');
+      const dNow = new Date().toISOString().slice(0, 10);
+      const paidSupplier = supplierRecords.find(s => s.id === id);
+      supplierRecords = supplierRecords.map(s => {
+        if (s.id !== id) return s;
+        const actualPay = Math.min(Number(s.due || 0), amt);
+        const hist = Array.isArray(s.dueHistory) ? s.dueHistory : [];
+        hist.unshift({ date: dNow, dueAdded: 0, paidAdded: actualPay, note: 'বকেয়া পরিশোধ' });
+        return { ...s, paid: (Number(s.paid || 0) + actualPay), due: Math.max(0, Number(s.due || 0) - amt), date: dNow, dueHistory: hist };
+      });
+      localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+      document.getElementById('paySupplierAmt').value = '';
+      if (document.getElementById('paySupplierWhatsApp')?.checked && paidSupplier && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(paidSupplier.phone, `*${erpConfig.shopName}*\nসাপ্লায়ার: *${paidSupplier.name}*\nআজ জমা/পরিশোধ: ₹${Math.min(Number(paidSupplier.due)||0,amt)}\nপরিশোধের পর বাকি: ₹${Math.max(0,(Number(paidSupplier.due)||0)-amt)}\nধন্যবাদ।`);
+      renderSupplierLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+      alert('✅ সাপ্লায়ারের বকেয়া পরিশোধ আপডেট হয়েছে!');
+    }
+
+    function editSupplierRecord(id) {
+      const s = supplierRecords.find(x => x.id === id);
+      if (!s) return;
+      const newName = prompt('সাপ্লায়ারের নাম:', s.name);
+      if (newName === null) return;
+      const newDue = prompt('মোট বকেয়া বিল/ডিউ (₹):', s.due);
+      if (newDue === null) return;
+      const newPaid = prompt('মোট পরিশোধিত/জমা টাকা (₹):', s.paid || 0);
+      if (newPaid === null) return;
+      s.name = newName.trim() || s.name;
+      s.due = Math.max(0, Number(newDue) || 0);
+      s.paid = Math.max(0, Number(newPaid) || 0);
+      localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+      renderSupplierLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+    }
+
+    function shareSupplierWhatsApp(id) {
+      const s = supplierRecords.find(x => x.id === id);
+      if (!s || typeof window.__openWhatsAppDirect !== 'function') return;
+      const msg = `*${erpConfig.shopName}*\nসাপ্লায়ার হিসাব: *${s.name}*\nমালপত্র: ${s.items || '-'}\nমোট জমা/পরিশোধিত: ₹${s.paid || 0}\nমোট বকেয়া/ডিউ: *₹${s.due}*`;
+      window.__openWhatsAppDirect(s.phone, msg);
+    }
+
+    function deleteSupplierRecord(id) {
+      if (!confirm('এই সাপ্লায়ারের রেকর্ডটি ডিলিট করতে চান?')) return;
+      supplierRecords = supplierRecords.filter(s => s.id !== id);
+      localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+      renderSupplierLedger();
+      recalculateAllReports();
+      renderDateWiseHistory();
+    }
+
+    function renderSupplierLedger() {
+      const sel = document.getElementById('paySupplierSelect');
+      const matSel = document.getElementById('sMatSupplierSelect');
+      const opts = supplierRecords.length
+        ? supplierRecords.map(s => `<option value="${s.id}">${s.name} (${s.phone}) — মোট বকেয়া ₹${s.due}</option>`).join('')
+        : `<option value="">কোনো সাপ্লায়ার নেই</option>`;
+      if (sel) sel.innerHTML = opts;
+      if (matSel) matSel.innerHTML = opts;
+
+      const box = document.getElementById('supplierLedgerList');
+      box.innerHTML = supplierRecords.map(s => {
+        const histHtml = (s.dueHistory || []).slice(0, 4).map(h =>
+          `<div class="text-[11px] text-slate-600 flex justify-between"><span>📅 ${h.date}: ${h.note || 'হিসাব'}</span><span>+${h.dueAdded ? 'বাকি ₹' + h.dueAdded : ''}${h.paidAdded ? ' জমা ₹' + h.paidAdded : ''}</span></div>`
+        ).join('');
+
+        return `
+          <div class="p-4 rounded-xl border bg-slate-50 space-y-2">
+            <div class="flex justify-between">
+              <div>
+                <h4 class="font-bold text-slate-800">${s.name}</h4>
+                <p class="text-xs text-slate-500">📞 ${s.phone} ${s.items ? '• ' + s.items : ''}</p>
+                <p class="text-xs text-emerald-700 font-semibold mt-0.5">মোট জমা/পরিশোধিত: ₹${s.paid || 0}</p>
+              </div>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${s.due > 0 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">মোট বাকি: ₹${s.due}</span>
+            </div>
+            ${histHtml ? `<div class="p-2 rounded-lg bg-white border space-y-1">${histHtml}</div>` : ''}
+            <div class="pt-2 border-t flex justify-end gap-3 text-xs font-bold">
+              <button type="button" onclick="editSupplierRecord('${s.id}')" class="text-indigo-700 hover:underline">এডিট</button>
+              <button type="button" onclick="shareSupplierWhatsApp('${s.id}')" class="text-emerald-700 hover:underline">WhatsApp</button>
+              <button type="button" onclick="deleteSupplierRecord('${s.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
+            </div>
+          </div>
+        `;
+      }).join('') || `<p class="text-slate-400 col-span-full text-center py-4">সাপ্লায়ারের খাতা খালি।</p>`;
+    }
+
+    // Photo Measurements
+    async function handlePhotoMeasFile(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      const newImgs = await Promise.all(files.map(readFileAsDataURL));
+      currentPmPhotosBase64 = [...currentPmPhotosBase64, ...newImgs].slice(-3);
+      const box = document.getElementById('pm-photo-preview-box');
+      box.innerHTML = currentPmPhotosBase64.map((src, idx) =>
+        `<img loading="lazy" decoding="async" src="${src}" onclick="openPhotoZoom(this.src, 'নতুন মাপ ছবি #${idx + 1}')" class="h-14 w-14 object-cover rounded-lg border cursor-zoom-in">`
+      ).join('');
+    }
+
+    function savePhotoMeasurement() {
+      const name = document.getElementById('pm-name').value.trim();
+      const phone = document.getElementById('pm-phone').value.trim();
+      const address = document.getElementById('pm-address').value.trim();
+      const tailor = document.getElementById('pm-tailor').value.trim();
+      const measText = document.getElementById('pm-meas-text').value.trim();
+      if (!name || !phone) return alert('কাস্টমারের নাম ও মোবাইল নম্বর দিন।');
+      syncCustomerDirectory(name, phone, address);
+      photoMeasurements.unshift({
+        id: 'pm_' + Date.now(),
+        memoNo: '',
+        name,
+        phone,
+        address,
+        tailor: tailor || 'কারিগর',
+        measText: measText || 'মাপ উল্লেখ করা হয়নি',
+        photos: currentPmPhotosBase64.slice(0, 3),
+        photo: currentPmPhotosBase64[0] || ''
+      });
+      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      document.getElementById('pm-name').value = '';
+      document.getElementById('pm-phone').value = '';
+      document.getElementById('pm-address').value = '';
+      document.getElementById('pm-tailor').value = '';
+      document.getElementById('pm-meas-text').value = '';
+      document.getElementById('pm-photo-file').value = '';
+      document.getElementById('pm-photo-preview-box').innerHTML = '';
+      currentPmPhotosBase64 = [];
+      renderPhotoMeasurements();
+    }
+
+    function editPhotoMeasurement(id) {
+      const item = photoMeasurements.find(x => x.id === id);
+      if (!item) return;
+      document.getElementById('edit-pm-id').value = item.id;
+      document.getElementById('edit-pm-name').value = item.name || '';
+      document.getElementById('edit-pm-phone').value = item.phone || '';
+      document.getElementById('edit-pm-address').value = item.address || '';
+      document.getElementById('edit-pm-tailor').value = item.tailor || '';
+      document.getElementById('edit-pm-meas').value = item.measText || '';
+
+      const allPhotos = Array.isArray(item.photos) && item.photos.length ? [...item.photos] : (item.photo ? [item.photo] : []);
+      editPmSampleBase64 = allPhotos[0] || '';
+      editPmCatalogBase64List = allPhotos.slice(1, 4);
+      document.getElementById('edit-pm-sample-file').value = '';
+      document.getElementById('edit-pm-catalog-files').value = '';
+      renderEditPmPhotoPreviews();
+
+      document.getElementById('pm-edit-modal').classList.remove('hidden');
+    }
+
+    function closePmEditModal() {
+      document.getElementById('pm-edit-modal').classList.add('hidden');
+    }
+
+    async function handleEditPmSample(event) {
+      const f = (event.target.files || [])[0];
+      if (!f) return;
+      editPmSampleBase64 = await readFileAsDataURL(f);
+      renderEditPmPhotoPreviews();
+    }
+
+    async function handleEditPmCatalog(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      const imgs = await Promise.all(files.map(readFileAsDataURL));
+      editPmCatalogBase64List = [...editPmCatalogBase64List, ...imgs].slice(-3);
+      renderEditPmPhotoPreviews();
+    }
+
+    function renderEditPmPhotoPreviews() {
+      const sBox = document.getElementById('edit-pm-sample-preview');
+      const cBox = document.getElementById('edit-pm-catalog-preview');
+      sBox.innerHTML = editPmSampleBase64
+        ? `<img loading="lazy" decoding="async" src="${editPmSampleBase64}" onclick="openPhotoZoom(this.src, 'স্যাম্পল ছবি')" class="h-14 w-14 object-cover rounded-lg border cursor-zoom-in"><button type="button" onclick="editPmSampleBase64=''; renderEditPmPhotoPreviews();" class="text-xs text-rose-600 font-bold">মুছুন</button>`
+        : `<span class="text-xs text-slate-400">স্যাম্পল ছবি নেই</span>`;
+
+      cBox.innerHTML = editPmCatalogBase64List.map((src, i) => `
+        <div class="relative inline-block">
+          <img loading="lazy" decoding="async" src="${src}" onclick="openPhotoZoom(this.src, 'ক্যাটলগ ছবি #${i + 1}')" class="h-14 w-14 object-cover rounded-lg border cursor-zoom-in">
+          <button type="button" onclick="editPmCatalogBase64List.splice(${i},1); renderEditPmPhotoPreviews();" class="absolute -top-1.5 -right-1.5 bg-rose-600 text-white rounded-full w-4 h-4 text-[10px] leading-none font-bold">×</button>
+        </div>
+      `).join('');
+    }
+
+    function saveEditedPhotoMeasurement() {
+      const id = document.getElementById('edit-pm-id').value;
+      const idx = photoMeasurements.findIndex(x => x.id === id);
+      if (idx < 0) return;
+
+      const combinedPhotos = [];
+      if (editPmSampleBase64) combinedPhotos.push(editPmSampleBase64);
+      editPmCatalogBase64List.forEach(cp => {
+        if (cp && !combinedPhotos.includes(cp)) combinedPhotos.push(cp);
+      });
+
+      photoMeasurements[idx] = {
+        ...photoMeasurements[idx],
+        name: document.getElementById('edit-pm-name').value.trim() || photoMeasurements[idx].name,
+        phone: document.getElementById('edit-pm-phone').value.trim() || photoMeasurements[idx].phone,
+        address: document.getElementById('edit-pm-address').value.trim(),
+        tailor: document.getElementById('edit-pm-tailor').value.trim() || photoMeasurements[idx].tailor,
+        measText: document.getElementById('edit-pm-meas').value.trim() || photoMeasurements[idx].measText,
+        photos: combinedPhotos.slice(0, 4),
+        photo: combinedPhotos[0] || ''
+      };
+      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      closePmEditModal();
+      renderPhotoMeasurements();
+    }
+
+    function deletePhotoMeasurement(id) {
+      if (!confirm('এই রেকর্ডটি ডিলিট করতে চান?')) return;
+      photoMeasurements = photoMeasurements.filter(x => x.id !== id);
+      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      renderPhotoMeasurements();
+    }
+
+    function findMatchingKarigarPhone(tailorName) {
+      const tClean = (tailorName || '').trim().toLowerCase();
+      if (!tClean) return '';
+      const matched = karigarRecords.find(k =>
+        (k.name || '').toLowerCase().includes(tClean) || tClean.includes((k.name || '').toLowerCase())
+      );
+      if (matched && matched.phone) return matched.phone;
+      const memberMatch = portalMembers.find(m =>
+        (m.name || '').toLowerCase().includes(tClean) || tClean.includes((m.name || '').toLowerCase())
+      );
+      return memberMatch?.phone || '';
+    }
+
+    function getRelatedKarigarItems(baseItem) {
+      if (!baseItem) return [];
+      const related = photoMeasurements.filter(x => {
+        if (baseItem.orderId && x.orderId) {
+          return String(x.orderId) === String(baseItem.orderId);
+        }
+        if (baseItem.memoNo && x.memoNo) {
+          return String(x.memoNo) === String(baseItem.memoNo);
+        }
+        const samePhone = normalizePhoneKey(baseItem.phone) && normalizePhoneKey(x.phone) === normalizePhoneKey(baseItem.phone);
+        const sameName = (baseItem.name || '').trim().toLowerCase() === (x.name || '').trim().toLowerCase();
+        return samePhone && sameName;
+      });
+      return related.length ? related : [baseItem];
+    }
+
+    // Cached files allow the second tap to invoke the native share sheet
+    // directly inside the user's click gesture (before any await).
+    window.__karigarShareCache = window.__karigarShareCache || {};
+
+    function isKarigarMobileDevice() {
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        (navigator.userAgentData && navigator.userAgentData.mobile === true);
+    }
+    function downloadKarigarCardFiles(files) {
+      files.forEach((file, index) => {
+        const url = URL.createObjectURL(file); const a = document.createElement('a');
+        a.href = url; a.download = file.name || `Karigar-Card-${index + 1}.png`;
+        a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      });
+    }
+
+    async function shareMeasurementToKarigarWhatsApp(id) {
+      const item = photoMeasurements.find(x => x.id === id);
+      if (!item) return;
+
+      const batchItems = getRelatedKarigarItems(item);
+      const first = batchItems[0] || item;
+      const autoPhone = findMatchingKarigarPhone(first.tailor || item.tailor);
+      const karigarPhone = autoPhone || prompt('কারিগরের WhatsApp নম্বর দিন:', '');
+      if (karigarPhone === null) return;
+
+      const itemBlocks = batchItems.map((it, idx) => {
+        const allPhotos = collectAllItemPhotos(it);
+        return `*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\n` +
+          `কারিগর: ${it.tailor || '-'}\n*📏 মাপ:*\n${getKarigarMeasurementLines(it).map(line => '• ' + line).join('\n')}\n` +
+          `*📝 বিবরণ / বিশেষ নির্দেশনা:* ${it.extraNotes || it.description || 'নেই'}\nছবি যুক্ত: ${allPhotos.length}`;
+      }).join('\n----------------------\n');
+
+      const text = `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'} — কারিগর কার্ড ভিউ*\n` +
+        `${first.memoNo ? `মেমো নং: *#${first.memoNo}*\n` : ''}` +
+        `কাস্টমার: *${first.name}* (${first.phone || '-'})\n` +
+        `${first.address ? `ঠিকানা: ${first.address}\n` : ''}মোট পোশাক: *${batchItems.length}টি*\n` +
+        `======================\n${itemBlocks}\n======================\nমাপ ও ছবি কার্ড সংযুক্ত।`;
+
+      try {
+        const chunks = [];
+        for (let i = 0; i < batchItems.length; i += 3) {
+          chunks.push(batchItems.slice(i, i + 3));
+        }
+
+        const files = [];
+        for (let i = 0; i < chunks.length; i++) {
+          const generatedImage = await generateKarigarBatchImageDataUrl(chunks[i]);
+          if (!generatedImage) continue;
+          let imageBlob = generatedImage;
+          if (typeof generatedImage === 'string') {
+            const response = await fetch(generatedImage);
+            imageBlob = await response.blob();
+          }
+          files.push(new File(
+            [imageBlob],
+            `Karigar-Card-${first.memoNo || 'Memo'}-${i + 1}.jpg`,
+            { type: 'image/jpeg' }
+          ));
+        }
+
+        if (!files.length) throw new Error('ছবি তৈরি করা যায়নি।');
+
+        nltShowShareSheet({ title: 'কারিগরকে পাঠান', text, phone: karigarPhone, files });
+      } catch (err) {
+        console.error('Karigar WhatsApp share failed:', err);
+        const detail = err && err.message ? err.message : 'অজানা সমস্যা';
+        alert('কারিগর কার্ড তৈরি বা শেয়ার করা যায়নি। মোবাইলে মেমরি সুরক্ষার জন্য ছোট রেজোলিউশনে আবার চেষ্টা করুন। আপনার অর্ডারের ডেটা অক্ষত আছে। বিস্তারিত: ' + detail);
+      }
+    }
+
+    function renderPhotoMeasurements() {
+      const q = (document.getElementById('photo-meas-search')?.value || '').toLowerCase();
+      const list = photoMeasurements.filter(item =>
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.phone || '').includes(q) ||
+        String(item.memoNo || '').includes(q) ||
+        String(item.garment || '').toLowerCase().includes(q)
+      );
+      const box = document.getElementById('photo-measurements-grid');
+      if (!box) return;
+      box.innerHTML = list.length ? list.map(item => {
+        const sample = item.samplePhoto || (item.photos && item.photos[0]) || item.photo || '';
+        const catalogs = Array.isArray(item.catalogPhotos) ? item.catalogPhotos : [];
+        const matchedPhone = findMatchingKarigarPhone(item.tailor);
+        const categoryLabels = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+        const safeText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+        const savedCategories = item.measurementCategories && typeof item.measurementCategories === 'object'
+          ? item.measurementCategories : {};
+        const categoryBlocks = Object.entries(savedCategories).filter(([, values]) =>
+          values && typeof values === 'object' && Object.keys(values).length
+        ).map(([cat, values]) => `
+          <section class="rounded-lg border border-indigo-200 bg-indigo-50/60 p-2.5 space-y-1">
+            <h5 class="text-base sm:text-lg font-extrabold text-indigo-950">[${safeText(categoryLabels[cat] || cat)}]</h5>
+            <p class="text-sm text-slate-800 whitespace-pre-wrap">${Object.entries(values).map(([key, value]) =>
+              `<span class="inline-block mr-2">${safeText(key)}: <b>${safeText(value)}</b></span>`
+            ).join('')}</p>
+          </section>
+        `).join('');
+        return `
+          <div class="border rounded-xl p-4 bg-slate-50 space-y-3">
+            <div class="flex flex-wrap justify-between gap-2">
+              <div>
+                ${item.memoNo ? `<span class="text-[11px] font-bold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded">মেমো #${item.memoNo}</span>` : ''}
+                <h4 class="font-bold text-slate-800 mt-1">${item.name} — ${item.garment || 'পোশাক'} ${item.itemIndex ? '(আইটেম '+item.itemIndex+')' : ''}</h4>
+                <p class="text-xs text-slate-500">📞 ${item.phone || '-'} • কারিগর: ${item.tailor || '-'}</p>
+                ${item.address ? `<p class="text-xs text-slate-600">📍 ${item.address}</p>` : ''}
+                ${matchedPhone ? `<p class="text-[11px] text-emerald-700 font-bold">কারিগরের WhatsApp: ${matchedPhone}</p>` : ''}
+              </div>
+            </div>
+            <div class="rounded-lg border bg-white p-3 space-y-2">
+              <p class="text-xs font-bold text-amber-800">কাস্টমারের আসল স্যাম্পল ছবি</p>
+              ${sample ? `<img loading="lazy" decoding="async" src="${sample}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - স্যাম্পল')" class="w-28 h-28 object-cover rounded-lg border cursor-zoom-in">` : '<p class="text-xs text-slate-400">স্যাম্পল ছবি দেওয়া হয়নি</p>'}
+              <p class="text-xs font-bold text-slate-700">এই পোশাকের নিজস্ব মাপ</p>
+              <div class="rounded-lg border-2 border-indigo-200 bg-indigo-50 p-3 space-y-2">
+                <p class="text-xl font-extrabold text-indigo-950">📏 ${safeText(getKarigarMeasurementTitle(item))}</p>
+                ${categoryBlocks || `<p class="text-sm text-slate-800 whitespace-pre-wrap">${safeText(item.measText || 'মাপ উল্লেখ করা হয়নি')}</p>`}
+              </div>
+              <div class="rounded-lg border-2 border-orange-200 bg-orange-50 p-3 space-y-1">
+                <p class="text-sm font-extrabold text-orange-900">📝 বিবরণ / বিশেষ নির্দেশনা</p>
+                <p class="text-sm text-slate-800 whitespace-pre-wrap">${safeText(item.extraNotes || 'বিশেষ কোনো বিবরণ নেই')}</p>
+              </div>
+              ${item.designNo ? `<p class="text-xs">ডিজাইন নম্বর: <b>${safeText(item.designNo)}</b></p>` : ''}
+            </div>
+            ${catalogs.length ? `<div class="rounded-lg border bg-purple-50 p-3"><p class="text-xs font-bold text-purple-800 mb-2">অ্যাডমিন/কারিগর ক্যাটালগ রেফারেন্স (মেমোতে নয়)</p><div class="flex flex-wrap gap-2">${catalogs.map((p,idx)=>`<img loading="lazy" decoding="async" src="${p}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - ক্যাটালগ ${idx+1}')" class="w-28 h-28 object-contain bg-white rounded-lg border-2 border-purple-200 cursor-zoom-in">`).join('')}</div></div>` : ''}
+            <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t text-xs font-bold">
+              <button type="button" onclick="shareMeasurementToKarigarWhatsApp('${item.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg">${getRelatedKarigarItems(item).length > 1 ? `📦 সব (${getRelatedKarigarItems(item).length}টি) কার্ড + WhatsApp` : '🖼️ কারিগরকে ইমেজ + WhatsApp'}</button>
+              <div class="flex gap-2">
+                <button type="button" onclick="editPhotoMeasurement('${item.id}')" class="text-indigo-700 hover:underline">এডিট</button>
+                <button type="button" onclick="deletePhotoMeasurement('${item.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('') : `<p class="text-slate-400 col-span-full text-center py-6">কোনো রেকর্ড পাওয়া যায়নি।</p>`;
+    }
+
+    // Home Delivery Management (Full Memo Details + Sample & Catalog Photos + Boy Dispatch + Accept/Cancel)
+    function updateHomeDeliveryNotifications() {
+      const pendingCount = homeDeliveries.filter(d => d.status === 'Pending Request' || d.status === 'Pending').length;
+      const sideBadge = document.getElementById('sidebar-hd-badge');
+      const mobBadge = document.getElementById('mobile-hd-badge');
+      const botBadge = document.getElementById('bottom-hd-badge');
+      const headBtn = document.getElementById('header-hd-notif-btn');
+      const headCount = document.getElementById('header-hd-count');
+      const sumEl = document.getElementById('hd-pending-summary');
+      const reqBadge = document.getElementById('hd-request-badge-count');
+
+      if (sumEl) sumEl.innerText = `পেন্ডিং রিকোয়েস্ট: ${pendingCount}`;
+      if (headCount) headCount.innerText = pendingCount;
+      if (reqBadge) reqBadge.innerText = `মোট রিকোয়েস্ট: ${homeDeliveries.length} (পেন্ডিং: ${pendingCount})`;
+
+      [sideBadge, mobBadge, botBadge].forEach(b => {
+        if (!b) return;
+        if (pendingCount > 0) {
+          b.innerText = pendingCount;
+          b.classList.remove('hidden');
+        } else {
+          b.classList.add('hidden');
+        }
+      });
+
+      if (headBtn) {
+        if (pendingCount > 0) headBtn.classList.remove('hidden');
+        else headBtn.classList.add('hidden');
+      }
+    }
+
+    function getOrderPieceCount(order, delivery = {}) {
+      const items = Array.isArray(order?.items) ? order.items : null;
+      if (items && items.length) return items.reduce((sum, item) => {
+        const qty = Number(item?.quantity ?? item?.qty ?? item?.pieces ?? item?.pieceCount ?? 1);
+        return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1);
+      }, 0);
+      const stored = Number(delivery?.pieceCount ?? delivery?.deliveryPieceCount);
+      return Number.isFinite(stored) && stored > 0 ? stored : 1;
+    }
+
+    function enrichHomeDeliveryWithOrder(d) {
+      const orders = window.__erpSavedOrders || [];
+      const matched = orders.find(o =>
+        (d.orderId && String(o.id) === String(d.orderId)) ||
+        (normalizePhoneKey(o.custPhone) === normalizePhoneKey(d.phone) &&
+          String(o.memoNo || '') === String(d.memoNo || ''))
+      );
+      const extracted = matched ? extractOrderPhotosAndDetails(matched) : { photos: [], itemsText: '' };
+      const storedPhotos = Array.isArray(d.memoPhotos) ? d.memoPhotos : [];
+      const normalizedStoredPhotos = storedPhotos.map((p, i) => {
+        if (typeof p === 'string') return { src: p, label: `মেমো ছবি ${i + 1}` };
+        return { ...p, src: p?.src || p?.url || p?.dataUrl || '' };
+      }).filter(p => p.src);
+      return {
+        ...d,
+        name: d.name || matched?.custName || '',
+        phone: d.phone || matched?.custPhone || '',
+        address: d.address || matched?.custAddress || '',
+        memoNo: d.memoNo || matched?.memoNo || '',
+        memoOtp: d.memoOtp || matched?.memoOtp || '',
+        totalBill: d.totalBill ?? matched?.totalBill ?? 0,
+        advance: d.advance ?? matched?.advance ?? 0,
+        orderDueAmount: d.orderDueAmount ?? matched?.dueAmount ?? 0,
+        dueAmount: d.dueAmount ?? matched?.dueAmount ?? 0,
+        totalDueAmount: d.totalDueAmount ?? (Number(matched?.dueAmount || d.dueAmount) + Number(d.charge || 0)),
+        deliveryDate: d.deliveryDate || matched?.deliveryDate || '',
+        workStatus: matched ? (matched.delivered ? 'ডেলিভারি সম্পন্ন' : (matched.workStatus || 'কাজ চলছে (Processing)')) : (d.workStatus || ''),
+        itemsText: d.itemsText || extracted.itemsText,
+        deliveryPieceCount: d.deliveryPieceCount || (matched ? getOrderPieceCount(matched, d) : (Number(d.pieceCount) || 1)),
+        memoPhotos: normalizedStoredPhotos.length ? normalizedStoredPhotos : extracted.photos
+      };
+    }
+
+    function buildOutForDeliveryMessage(delivery) {
+      const amount = Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0;
+      return `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'}*\n` +
+        `প্রিয় ${delivery.name || 'কাস্টমার'}, আপনার অর্ডারটি *Out for Delivery*।\n` +
+        `মেমো/অর্ডার আইডি: *#${delivery.memoNo || delivery.orderId || '-'}*\n` +
+        `ডেলিভারি বয়: *${delivery.deliveryBoy || '-'}*\n` +
+        `${delivery.memoOtp ? `ডেলিভারি OTP: *${delivery.memoOtp}*\n` : ''}` +
+        `ঠিকানা: ${delivery.address || '-'}\n` +
+        `পণ্যের বকেয়া: ₹${Number(delivery.orderDueAmount) || 0}\n` +
+        `ডেলিভারি চার্জ: ₹${Number(delivery.charge) || 0}\n` +
+        `মোট সংগ্রহযোগ্য: *₹${amount.toFixed(2)}*\n` +
+        `ধন্যবাদ।`;
+    }
+
+    function makeWhatsAppUrl(phoneRaw, message) {
+      let phone = String(phoneRaw || '').replace(/\D/g, '');
+      if (phone.length === 10) phone = '91' + phone;
+      return phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
+        : `https://wa.me/?text=${encodeURIComponent(message)}`;
+    }
+
+    function buildDeliveryAcceptedMessage(delivery) {
+      return `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'}*\n` +
+        `প্রিয় ${delivery.name || 'কাস্টমার'}, আপনার হোম ডেলিভারি রিকোয়েস্টটি *Accept* করা হয়েছে। ✅\n` +
+        `মেমো/অর্ডার আইডি: *#${delivery.memoNo || delivery.orderId || '-'}*\n` +
+        `আপনার অর্ডার প্রস্তুত হলে ডেলিভারি বয় ও Out for Delivery-এর তথ্য আলাদা মেসেজে জানানো হবে।\n` +
+        `ধন্যবাদ।`;
+    }
+
+    async function acceptHomeDeliveryRequest(id) {
+      const originalRec = homeDeliveries.find(d => d.id === id);
+      if (!originalRec) return alert('হোম ডেলিভারি রেকর্ড পাওয়া যায়নি।');
+      if (originalRec.status === 'Accepted') return alert('এই রিকোয়েস্টটি আগেই Accept করা হয়েছে। এখন ডেলিভারি বয় সিলেক্ট করে পাঠান।');
+
+      const waWindow = window.open('about:blank', '_blank');
+      const updatedRec = {
+        ...originalRec,
+        status: 'Accepted',
+        dispatchStatus: 'Accepted',
+        deliveryBoy: '',
+        dispatchedAtIso: '',
+        acceptedAtIso: new Date().toISOString(),
+        updatedAtIso: new Date().toISOString()
+      };
+
+      homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
+      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      try {
+        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
+        await window.__syncHomeDeliveryToFirebase(updatedRec);
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        const message = buildDeliveryAcceptedMessage(updatedRec);
+        if (waWindow && !waWindow.closed) waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
+        else openWhatsAppDirect(updatedRec.phone, message);
+        alert('✅ কাস্টমারের রিকোয়েস্ট Accept হয়েছে। এখন ডেলিভারি বয় সিলেক্ট করে “ডেলিভারি বয় পাঠান” চাপুন।');
+      } catch (err) {
+        if (waWindow && !waWindow.closed) waWindow.close();
+        console.error(err);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? originalRec : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('❌ Accept/ডাটাবেস আপডেট হয়নি। Firebase Rules ও ইন্টারনেট পরীক্ষা করুন।');
+      }
+    }
+
+    async function dispatchHomeDeliveryRequest(id) {
+      const boySel = document.getElementById(`hd-boy-${id}`);
+      const deliveryBoy = boySel ? boySel.value : '';
+      if (!deliveryBoy) return alert('⚠️ অনুগ্রহ করে ডেলিভারি বয় সিলেক্ট করুন।');
+      const originalRec = homeDeliveries.find(d => d.id === id);
+      if (!originalRec || originalRec.status !== 'Accepted') return alert('আগে হোম ডেলিভারি রিকোয়েস্ট Accept করুন।');
+      if (originalRec.dispatchStatus === 'Out for Delivery') return alert('এই অর্ডারটি আগেই ডেলিভারির জন্য পাঠানো হয়েছে।');
+
+      const waWindow = window.open('about:blank', '_blank');
+      const updatedRec = {
+        ...originalRec,
+        deliveryBoy,
+        status: 'Accepted',
+        dispatchStatus: 'Out for Delivery',
+        dispatchedAtIso: new Date().toISOString(),
+        updatedAtIso: new Date().toISOString()
+      };
+      homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
+      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      try {
+        if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
+        await window.__syncHomeDeliveryToFirebase(updatedRec);
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        const message = buildOutForDeliveryMessage(updatedRec);
+        if (waWindow && !waWindow.closed) waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
+        else openWhatsAppDirect(updatedRec.phone, message);
+        alert(`🛵 ${deliveryBoy}-কে ডেলিভারি দেওয়া হয়েছে। কাস্টমারের জন্য Out for Delivery মেসেজ প্রস্তুত হয়েছে—WhatsApp-এ Send চাপুন।`);
+      } catch (err) {
+        if (waWindow && !waWindow.closed) waWindow.close();
+        console.error(err);
+        homeDeliveries = homeDeliveries.map(d => d.id === id ? originalRec : d);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('❌ ডেলিভারি Dispatch/ডাটাবেস আপডেট হয়নি। Firebase Rules ও ইন্টারনেট পরীক্ষা করুন।');
+      }
+    }
+
+    function cancelHomeDeliveryRequest(id) {
+      if (!confirm('এই হোম ডেলিভারি রিকোয়েস্টটি ক্যানসেল করতে চান?')) return;
+      let updatedRec = null;
+      homeDeliveries = homeDeliveries.map(d => {
+        if (d.id !== id) return d;
+        updatedRec = { ...d, status: 'Cancelled', updatedAtIso: new Date().toISOString() };
+        return updatedRec;
+      });
+      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      if (updatedRec && typeof window.__syncHomeDeliveryToFirebase === 'function') {
+        window.__syncHomeDeliveryToFirebase(updatedRec);
+      }
+      updateHomeDeliveryNotifications();
+      renderHomeDeliveries();
+      alert('❌ হোম ডেলিভারি রিকোয়েস্ট Cancel করা হয়েছে এবং কাস্টমার স্ট্যাটাসে আপডেট হয়েছে।');
+    }
+
+    async function deleteHomeDeliveryRecord(id) {
+      if (!confirm('এই হোম ডেলিভারি রেকর্ডটি ডিলিট করতে চান?')) return;
+      const previousRows = homeDeliveries.slice();
+      try {
+        if (typeof window.__deleteHomeDeliveryFromFirebase !== 'function') {
+          throw new Error('Firebase delete function unavailable');
+        }
+        // Remove from Firestore first. Do not show a false successful delete.
+        await window.__deleteHomeDeliveryFromFirebase(id);
+        homeDeliveries = homeDeliveries.filter(d => d.id !== id);
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+      } catch (err) {
+        console.error('Home delivery delete failed:', err);
+        homeDeliveries = previousRows;
+        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        updateHomeDeliveryNotifications();
+        renderHomeDeliveries();
+        alert('❌ Firebase থেকে রেকর্ড ডিলিট হয়নি। ইন্টারনেট ও Firestore Rules পরীক্ষা করুন।');
+      }
+    }
+
+    function shareHomeDeliveryWhatsApp(id) {
+      const raw = homeDeliveries.find(x => x.id === id);
+      if (!raw || typeof window.__openWhatsAppDirect !== 'function') return;
+      const d = enrichHomeDeliveryWithOrder(raw);
+      const msg = `*${erpConfig.shopName} — হোম ডেলিভারি*\n` +
+        `${d.memoNo ? `মেমো নং: *#${d.memoNo}*${d.memoOtp ? ' (OTP: ' + d.memoOtp + ')' : ''}\n` : ''}` +
+        `কাস্টমার: *${d.name}* (${d.phone || '-'})\n` +
+        `ঠিকানা: ${d.address}\n` +
+        `${d.itemsText ? `আইটেম: ${d.itemsText}\n` : ''}` +
+        `বকেয়া: ₹${d.dueAmount || 0} • ডেলিভারি চার্জ: ₹${d.charge}\n` +
+        `স্ট্যাটাস: *${d.status}*${d.deliveryBoy ? '\nডেলিভারি বয়: *' + d.deliveryBoy + '*' : ''}`;
+      window.__openWhatsAppDirect(d.phone || '', msg);
+    }
+
+    function renderHomeDeliveries() {
+      const box = document.getElementById('home-delivery-list');
+      if (!box) return;
+
+      try {
+        if (typeof window.renderDeliveryCashSettlement === 'function') window.renderDeliveryCashSettlement();
+      } catch (err) {
+        console.error('Delivery cash settlement render failed:', err);
+      }
+
+      const safe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+
+      const trackingBox = document.getElementById('delivery-boy-tracking');
+      if (trackingBox) {
+        try {
+          const allMembers = [...(portalMembers || []), ...(window.__erpFirebaseMembers || [])];
+          const uniqueBoys = new Map();
+          allMembers.filter(m => m && m.role === 'ডেলিভারি বয়' && m.active !== false)
+            .forEach(m => uniqueBoys.set(normalizePhoneKey(m.phone) || m.id, m));
+          trackingBox.innerHTML = Array.from(uniqueBoys.values()).map(b => {
+            const matchesBoy = d => {
+              const assignedText = [d.deliveryBoy, d.completedBy, d.deliveryBoyPhone, d.completedByPhone].filter(Boolean).join(' ').toLowerCase();
+              const digits = assignedText.replace(/\D/g, '');
+              const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+              const name = String(b.name || '').trim().toLowerCase();
+              return !!((phone && (digits.includes(phone) || digits.slice(-10) === phone)) || (name && assignedText.includes(name)));
+            };
+            const boyRows = homeDeliveries.filter(d => d && matchesBoy(d) && !['cancelled','canceled','রিকোয়েস্ট বাতিল'].includes(String(d.status || '').toLowerCase()));
+            const assignedTotal = boyRows.length;
+            const assigned = boyRows.filter(d => !['Completed','completed'].includes(String(d.status || '')));
+            const completed = boyRows.filter(d => ['Completed','completed'].includes(String(d.status || '')));
+            const cash = completed.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
+            const pendingCash = assigned.reduce((sum, d) => sum + (Number(d.totalDueAmount ?? d.dueAmount) || 0), 0);
+            return `<div class="p-3 rounded-xl border bg-indigo-50"><b>${safe(b.name)}</b><p class="text-xs text-slate-600">${safe(b.phone)}</p><p class="text-sm mt-1">মোট বরাদ্দ ডেলিভারি: <b class="text-indigo-800">${assignedTotal}টি</b></p><p class="text-sm">চলমান অর্ডার: <b>${assigned.length}</b> • সম্পন্ন: <b>${completed.length}</b></p><p class="text-sm">জমা নেওয়া ক্যাশ: <b>₹${cash}</b></p><p class="text-sm text-rose-700">এখনও সংগ্রহযোগ্য: <b>₹${pendingCash}</b></p></div>`;
+          }).join('') || '<p class="text-xs text-slate-500">ডেলিভারি বয় অ্যাকাউন্ট তৈরি করলে ট্র্যাকিং এখানে দেখা যাবে।</p>';
+        } catch (err) {
+          console.error('Delivery boy tracking render failed:', err);
+          trackingBox.innerHTML = '<p class="text-xs text-rose-600">ডেলিভারি বয় ট্র্যাকিং লোড করা যায়নি। কনসোল পরীক্ষা করুন।</p>';
+        }
+      }
+
+      try { renderDeliveryBoyPayments(); } catch (err) { console.error('Delivery boy payment render failed:', err); }
+      const allMembers = [...(portalMembers || [])];
+      (window.__erpFirebaseMembers || []).forEach(fm => {
+        if (!allMembers.some(m => m.id === fm.id || normalizePhoneKey(m.phone) === normalizePhoneKey(fm.phone))) allMembers.push(fm);
+      });
+      const boys = allMembers.filter(m => m && m.role === 'ডেলিভারি বয়' && m.active !== false);
+      const boyOptionsHtml = boys.length
+        ? boys.map(b => `<option value="${safe(b.name)} (${safe(b.phone)})">${safe(b.name)} (${safe(b.phone)})</option>`).join('')
+        : `<option value="">আগে স্টাফ কন্ট্রোল থেকে ডেলিভারি বয় তৈরি করুন</option>`;
+
+      const allRows = Array.isArray(homeDeliveries) ? homeDeliveries : [];
+      const selectedHistoryDate = document.getElementById('hd-history-date')?.value || '';
+      const rows = selectedHistoryDate ? allRows.filter(d => {
+        const rawDate = d.createdAtIso || d.requestedAt || d.createdDate || d.date || d.createdAt || d.deliveryDate || '';
+        const dateValue = rawDate && typeof rawDate === 'object' && typeof rawDate.toDate === 'function'
+          ? rawDate.toDate().toISOString().slice(0, 10)
+          : String(rawDate).slice(0, 10);
+        return dateValue === selectedHistoryDate || String(d.deliveryDate || '').slice(0, 10) === selectedHistoryDate;
+      }) : allRows;
+      if (!rows.length) {
+        box.innerHTML = `<p class="text-slate-400 text-center py-6 border rounded-xl bg-slate-50">এই তারিখে কোনো হোম ডেলিভারি রেকর্ড পাওয়া যায়নি। তারিখ পরিবর্তন করুন অথবা “সব তারিখ দেখুন” চাপুন।</p>`;
+        return;
+      }
+
+      try {
+        box.innerHTML = rows.map(raw => {
+          const d = enrichHomeDeliveryWithOrder(raw || {});
+          const id = safe(d.id);
+          const isPending = d.status === 'Pending Request' || d.status === 'Pending';
+          const badgeStyle = (d.status === 'Accepted' || d.status === 'Completed' || d.status === 'Returned to Shop')
+            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+            : (d.status === 'Cancelled' || d.status === 'Return Pending' ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-900 border-amber-300');
+
+          const photos = Array.isArray(d.memoPhotos) ? d.memoPhotos.filter(p => p && p.src) : [];
+          const photosHtml = photos.length
+            ? `<div class="flex flex-wrap gap-2 pt-2">${photos.map((p, pIdx) => {
+                const src = safe(p.src);
+                const label = safe(p.label || `মেমো ছবি ${pIdx + 1}`);
+                return `<figure class="space-y-1"><img loading="lazy" decoding="async" src="${src}" loading="lazy" onclick="openPhotoZoom(this.src, '${label.replace(/'/g, '&#39;')}')" alt="${label}" title="${label}" class="w-20 h-20 object-cover rounded-lg border-2 border-indigo-200 cursor-zoom-in"><figcaption class="text-[10px] text-slate-500">${label}</figcaption></figure>`;
+              }).join('')}</div>`
+            : `<p class="text-[11px] text-slate-400 pt-1">এই অর্ডারের সঙ্গে কোনো স্যাম্পল বা ক্যাটালগ ছবি পাওয়া যায়নি।</p>`;
+
+          return `
+            <div class="p-4 border rounded-xl bg-slate-50 space-y-3 ${isPending ? 'border-rose-300 bg-rose-50/40' : ''}">
+              <div class="flex flex-wrap justify-between items-start gap-2">
+                <div class="space-y-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-bold text-slate-900 text-base">${safe(d.name || 'নাম পাওয়া যায়নি')}</span>
+                    ${d.phone ? `<span class="text-xs font-semibold text-indigo-800">📞 ${safe(d.phone)}</span>` : ''}
+                    ${d.memoNo ? `<span class="text-xs bg-indigo-900 text-white px-2 py-0.5 rounded font-bold">মেমো #${safe(d.memoNo)}</span>` : ''}
+                    ${d.memoOtp ? `<span class="text-xs bg-amber-200 text-amber-950 px-2 py-0.5 rounded font-bold">OTP: ${safe(d.memoOtp)}</span>` : ''}
+                    ${d.requestedByCustomer ? `<span class="text-xs bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-bold">কাস্টমার রিকোয়েস্ট</span>` : ''}
+                  </div>
+                  <p class="text-xs text-slate-700">📍 ঠিকানা: <b>${safe(d.address || 'ঠিকানা দেওয়া হয়নি')}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${Number(d.charge) || 0}</b></p>
+                  <p class="text-xs text-slate-600">
+                    বিল: <b>₹${Number(d.totalBill) || 0}</b> • অগ্রিম: <b>₹${Number(d.advance) || 0}</b> • পণ্যের বকেয়া: <b class="text-rose-600">₹${Number(d.orderDueAmount ?? d.dueAmount) || 0}</b> • ডেলিভারি চার্জ: <b class="text-indigo-700">₹${Number(d.charge) || 0}</b> • <span class="text-rose-800">মোট সংগ্রহযোগ্য: <b>₹${Number(d.totalDueAmount ?? d.dueAmount) || 0}</b></span>
+                    ${d.deliveryDate ? ` • ডেলিভারি তারিখ: <b>${safe(d.deliveryDate)}</b>` : ''}
+                  </p>
+                  ${d.itemsText ? `<p class="text-xs text-indigo-950 font-semibold">👗 আইটেম: ${safe(d.itemsText)}</p>` : ''}
+                  ${d.deliveryBoy ? `<p class="text-xs text-emerald-800 font-bold">🛵 নির্ধারিত ডেলিভারি বয়: ${safe(d.deliveryBoy)}</p>` : ''}
+                  ${d.status === 'Completed' ? `<p class="text-xs text-emerald-800 font-bold">✅ ডেলিভারি সম্পন্ন • বয়ের সংগ্রহ: ₹${Number(d.cashCollected) || 0} • দোকানে জমা: ₹${Number(d.cashDepositedAmount) || 0} • জমা বাকি: ₹${Math.max(0,(Number(d.cashCollected)||0)-(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0)))} • ক্যাশ স্ট্যাটাস: ${Math.max(0,(Number(d.cashCollected)||0)-(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0))) <= 0.009 ? 'COMPLETED' : 'PENDING'} • ${safe(d.completedBy || '')}</p>` : ''}
+                  ${photosHtml}
+                </div>
+                <span class="text-xs font-bold px-3 py-1 rounded-full border ${badgeStyle}">${safe(d.status || 'Pending')}</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs font-bold">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${d.status !== 'Completed' && d.status !== 'Cancelled' ? `
+                    ${d.status === 'Return Pending' ? `
+                      <div class="w-full rounded-lg border border-rose-300 bg-rose-50 p-2 text-rose-800">⚠️ মাল দোকানে ফেরত আসার অপেক্ষায়। অন্য ডেলিভারি বয়কে দেওয়া যাবে না।<br><span class="text-xs">কারণ: ${safe(d.deliveryAttemptReason || 'উল্লেখ নেই')} • ${safe(d.deliveryAttemptBy || '')}</span></div>
+                    ` : (d.status === 'Returned to Shop' ? `
+                      <div class="text-emerald-800 text-xs font-bold">📦 দোকানে ফেরত: ${safe(String(d.returnedToShopAtIso || '').replace('T',' ').slice(0,16))} • ${safe(d.returnedToShopBy || '')}</div>
+                      <button type="button" onclick="redispatchReturnedHomeDelivery('${id}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg">🔁 আবার ডেলিভারি দিন</button>
+                    ` : (d.status !== 'Accepted' ? `
+                      <button type="button" onclick="acceptHomeDeliveryRequest('${id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg">✅ শুধু রিকোয়েস্ট Accept করুন</button>
+                    ` : (d.dispatchStatus === 'Out for Delivery' ? `
+                      <span class="text-emerald-700 font-bold">🛵 Out for Delivery • ${safe(d.deliveryBoy || '')}</span>
+                    ` : `
+                      <select id="hd-boy-${id}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                        ${d.deliveryBoy ? `<option value="${safe(d.deliveryBoy)}" selected>${safe(d.deliveryBoy)}</option>` : ''}
+                        ${boyOptionsHtml}
+                      </select>
+                      <button type="button" onclick="dispatchHomeDeliveryRequest('${id}')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg">🛵 ডেলিভারি বয় পাঠান</button>
+                    `)))}
+                    <button type="button" onclick="cancelHomeDeliveryRequest('${id}')" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg">✖ Cancel</button>
+                  ` : `<span class="text-emerald-700 font-bold">${d.status === 'Completed' ? 'ডেলিভারি সম্পন্ন' : 'রিকোয়েস্ট বাতিল'}</span>`}
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="shareHomeDeliveryWhatsApp('${id}')" class="text-emerald-700 hover:underline">WhatsApp</button>
+                  <button type="button" onclick="deleteHomeDeliveryRecord('${id}')" class="text-rose-600 hover:underline">ডিলিট</button>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+      } catch (err) {
+        console.error('Home delivery card rendering failed:', err);
+        box.innerHTML = `<div class="p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-800"><b>হোম ডেলিভারি কার্ড রেন্ডার করা যায়নি।</b><p class="text-xs mt-1">${safe(err?.message || err)}</p><button type="button" onclick="renderHomeDeliveries()" class="mt-2 bg-rose-700 text-white px-3 py-1.5 rounded-lg">আবার লোড করুন</button></div>`;
+      }
+    }
+
+    // Customer Date-wise Due Log
+    function recordCustomerDuePaymentLog(orderId, custName, paidAmt, remainingDue) {
+      const dNow = new Date().toISOString().slice(0, 10);
+      if (!customerDueLogs[orderId]) customerDueLogs[orderId] = [];
+      customerDueLogs[orderId].unshift({
+        date: dNow,
+        custName,
+        paidAmt: Number(paidAmt) || 0,
+        remainingDue: Number(remainingDue) || 0
+      });
+      localStorage.setItem('nlt_cust_due_logs_v7', JSON.stringify(customerDueLogs));
+    }
+
+    function renderCustomerDueHistory() {
+      const box = document.getElementById('customer-due-date-log');
+      if (!box) return;
+      const selectedKey = document.getElementById('due-customer-select')?.value || '';
+      const orders = (window.__erpSavedOrders || []).filter(o => (normalizePhoneKey(o.custPhone) || `name:${String(o.custName||'').toLowerCase()}`) === selectedKey);
+      if (!orders.length) {
+        box.innerHTML = '<p class="text-slate-400">এই কাস্টমারের কোনো বকেয়া অর্ডার নেই।</p>';
+        return;
+      }
+      const totalDue = orders.reduce((sum,o)=>sum+(Number(o.dueAmount)||0),0);
+      const orderRows = orders.map(o => `<div class="p-2 rounded-lg bg-white border flex flex-wrap justify-between gap-2"><span>মেমো #${o.memoNo || '-'} • ${o.deliveryDate || ''}</span><b>বাকি ₹${Number(o.dueAmount)||0}</b></div>`).join('');
+      const logs = orders.flatMap(o => (customerDueLogs[o.id] || []).map(l => ({...l, memoNo:o.memoNo})));
+      const logRows = logs.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(l =>
+        `<div class="p-2 rounded-lg bg-white border flex justify-between"><span>📅 ${l.date} • মেমো #${l.memoNo || '-'} • জমা ₹${l.paidAmt}</span><b>বাকি ₹${l.remainingDue}</b></div>`
+      ).join('');
+      box.innerHTML = `<div class="p-3 rounded-lg bg-amber-100 border border-amber-200 font-bold">এই কাস্টমারের সর্বমোট বকেয়া: ₹${totalDue}</div><div class="space-y-1">${orderRows}</div><h5 class="font-bold pt-2">পেমেন্ট হিস্টরি</h5>${logRows || '<p class="text-slate-400">পেমেন্ট হিস্টরি নেই।</p>'}`;
+    }
+
+    // Reports & Net Profit Calculation
+    function recalculateAllReports() {
+      const orders = window.__erpSavedOrders || [];
+      const totalBill = orders.reduce((s, o) => s + (Number(o.totalBill) || 0), 0);
+      const totalCollected = orders.reduce((s, o) => s + (Number(o.advance) || 0), 0);
+      const customerDue = orders.reduce((s, o) => s + (Number(o.dueAmount) || 0), 0);
+
+      const karigarCost = karigarRecords.reduce((s, k) => s + (Number(k.paid) || 0) + (Number(k.due) || 0), 0);
+      const supplierCost = supplierRecords.reduce((s, sp) => s + (Number(sp.paid) || 0) + (Number(sp.due) || 0), 0);
+      const netProfit = totalCollected - karigarCost - supplierCost;
+
+      const setText = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = val;
+      };
+
+      setText('rep-total-bill', `₹ ${totalBill}`);
+      setText('rep-total-collected', `₹ ${totalCollected}`);
+      setText('rep-customer-due', `₹ ${customerDue}`);
+      setText('rep-karigar-cost', `₹ ${karigarCost}`);
+      setText('rep-supplier-cost', `₹ ${supplierCost}`);
+      setText('rep-net-profit', `₹ ${netProfit}`);
+      setText('rep-formula-col', totalCollected);
+      setText('rep-formula-kar', karigarCost);
+      setText('rep-formula-sup', supplierCost);
+    }
+
+    function getOrderDateIso(order) {
+      if (order.createdAt && typeof order.createdAt.toDate === 'function') {
+        return order.createdAt.toDate().toISOString().slice(0, 10);
+      }
+      if (order.deliveryDate) return String(order.deliveryDate).slice(0, 10);
+      return todayIso;
+    }
+
+    function renderDateWiseHistory() {
+      const listBox = document.getElementById('rep-history-list');
+      if (!listBox) return;
+
+      const fromDate = document.getElementById('rep-date-from')?.value || '';
+      const toDate = document.getElementById('rep-date-to')?.value || '';
+      const typeFilter = document.getElementById('rep-type-filter')?.value || 'all';
+      const keyword = (document.getElementById('rep-keyword-search')?.value || '').trim().toLowerCase();
+
+      const entries = [];
+      const orders = window.__erpSavedOrders || [];
+
+      if (typeFilter === 'all' || typeFilter === 'order') {
+        orders.forEach(o => {
+          entries.push({
+            id: o.id,
+            kind: 'order',
+            kindLabel: 'অর্ডার',
+            date: getOrderDateIso(o),
+            title: `মেমো #${o.memoNo || '-'} • ${o.custName} (${o.custPhone || ''})`,
+            detail: `বিল: ₹${o.totalBill} | জমা: ₹${o.advance} | বাকি: ₹${o.dueAmount} | ডেলিভারি: ${o.deliveryDate || '-'}`
+          });
+        });
+      }
+
+      if (typeFilter === 'all' || typeFilter === 'karigar') {
+        karigarRecords.forEach(k => {
+          entries.push({
+            id: k.id,
+            kind: 'karigar',
+            kindLabel: 'কারিগর',
+            date: k.date || todayIso,
+            title: `কারিগর: ${k.name} (${k.phone || ''})`,
+            detail: `বিবরণ: ${k.work || '-'} | মোট জমা: ₹${k.paid || 0} | মোট বকেয়া: ₹${k.due || 0}`
+          });
+        });
+      }
+
+      if (typeFilter === 'all' || typeFilter === 'supplier') {
+        supplierRecords.forEach(s => {
+          entries.push({
+            id: s.id,
+            kind: 'supplier',
+            kindLabel: 'সাপ্লায়ার',
+            date: s.date || todayIso,
+            title: `সাপ্লায়ার: ${s.name} (${s.phone || ''})`,
+            detail: `কাঁচামাল: ${s.items || '-'} | মোট জমা: ₹${s.paid || 0} | মোট বকেয়া: ₹${s.due || 0}`
+          });
+        });
+      }
+
+      const filtered = entries.filter(item => {
+        if (fromDate && item.date < fromDate) return false;
+        if (toDate && item.date > toDate) return false;
+        if (keyword && !(item.title + ' ' + item.detail + ' ' + item.date).toLowerCase().includes(keyword)) return false;
+        return true;
+      }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      const countEl = document.getElementById('rep-history-count');
+      if (countEl) countEl.innerText = `${filtered.length} টি রেকর্ড`;
+
+      if (!filtered.length) {
+        listBox.innerHTML = `<p class="text-slate-400 text-center py-6 border rounded-xl">এই তারিখ বা ফিল্টারে কোনো হিস্টরি পাওয়া যায়নি।</p>`;
+        return;
+      }
+
+      listBox.innerHTML = filtered.map(item => {
+        const badgeColor = item.kind === 'order'
+          ? 'bg-indigo-100 text-indigo-800'
+          : (item.kind === 'karigar' ? 'bg-amber-100 text-amber-900' : 'bg-purple-100 text-purple-800');
+
+        const editCall = item.kind === 'order'
+          ? `window.editOrderCustomer && window.editOrderCustomer('${item.id}')`
+          : (item.kind === 'karigar' ? `editKarigarRecord('${item.id}')` : `editSupplierRecord('${item.id}')`);
+
+        const delCall = item.kind === 'order'
+          ? `window.deleteOrderDoc && window.deleteOrderDoc('${item.id}')`
+          : (item.kind === 'karigar' ? `deleteKarigarRecord('${item.id}')` : `deleteSupplierRecord('${item.id}')`);
+
+        return `
+          <div class="p-3.5 rounded-xl border bg-slate-50 flex flex-wrap justify-between items-center gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold px-2 py-0.5 rounded ${badgeColor}">${item.kindLabel}</span>
+                <span class="text-xs font-bold text-slate-500">📅 ${item.date}</span>
+                <span class="font-bold text-slate-900">${item.title}</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">${item.detail}</p>
+            </div>
+            <div class="flex gap-3 text-xs font-bold shrink-0">
+              <button type="button" onclick="${editCall}" class="bg-indigo-100 text-indigo-800 px-3 py-1.5 rounded-lg">এডিট</button>
+              <button type="button" onclick="${delCall}" class="bg-rose-100 text-rose-800 px-3 py-1.5 rounded-lg">ডিলিট</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function resetReportFilters() {
+      document.getElementById('rep-date-from').value = '';
+      document.getElementById('rep-date-to').value = '';
+      document.getElementById('rep-type-filter').value = 'all';
+      document.getElementById('rep-keyword-search').value = '';
+      renderDateWiseHistory();
+    }
+
+    function applyShopConfigUI() {
+      document.getElementById('sidebar-shop-name').innerText = erpConfig.shopName;
+      document.getElementById('sidebar-shop-phone').innerText = `📞 ফোন: ${erpConfig.shopPhone || 'নির্ধারিত নয়'}`;
+      document.getElementById('sidebar-shop-addr').innerText = erpConfig.shopAddress;
+      document.getElementById('header-shop-meta').innerText = `${erpConfig.shopName} • 📞 ${erpConfig.shopPhone || 'নির্ধারিত নয়'}`;
+
+      document.getElementById('cfg-shop-name').value = erpConfig.shopName;
+      document.getElementById('cfg-shop-phone').value = erpConfig.shopPhone || '';
+      document.getElementById('cfg-shop-address').value = erpConfig.shopAddress;
+      document.getElementById('cfg-home-delivery-charge').value = erpConfig.homeDeliveryCharge ?? 50;
+      document.getElementById('cfg-shop-terms').value = erpConfig.shopTerms || DEFAULT_TERMS;
+      document.getElementById('cfg-owner-password').value = erpConfig.ownerPass || '1234';
+      document.getElementById('cfg-admin-phone').value = erpConfig.adminPhone || '';
+      const resetPhoneLabel = document.getElementById('admin-reset-phone-label');
+      if (resetPhoneLabel) resetPhoneLabel.innerText = erpConfig.adminPhone ? `OTP যাবে: ${erpConfig.adminPhone}` : 'প্রথমে Settings-এ Admin ফোন নম্বর সংরক্ষণ করুন।';
+      document.getElementById('wa-access-token').value = erpConfig.waToken || '';
+      document.getElementById('wa-phone-number-id').value = erpConfig.waPhoneId || '';
+    }
+
+    async function saveErpSettings() {
+      const updatedConfig = {
+        shopName: document.getElementById('cfg-shop-name').value.trim() || 'নিউ নমিতা লেডিস টেলার',
+        shopPhone: document.getElementById('cfg-shop-phone').value.trim(),
+        shopAddress: document.getElementById('cfg-shop-address').value.trim() || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ',
+        homeDeliveryCharge: Number(document.getElementById('cfg-home-delivery-charge').value) || 0,
+        shopTerms: document.getElementById('cfg-shop-terms').value.trim() || DEFAULT_TERMS,
+        ownerPass: document.getElementById('cfg-owner-password').value.trim() || '1234',
+        adminPhone: document.getElementById('cfg-admin-phone').value.trim(),
+        waToken: document.getElementById('wa-access-token').value.trim(),
+        waPhoneId: document.getElementById('wa-phone-number-id').value.trim()
+      };
+
+      try {
+        if (window.__erpConfigReady !== true || typeof window.__saveErpConfigToFirebase !== 'function') {
+          throw new Error('Firebase সেটিংস সংযোগ এখনও প্রস্তুত হয়নি। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।');
+        }
+        // Save to the shared Firestore document first; only then confirm success.
+        await window.__saveErpConfigToFirebase(updatedConfig);
+        erpConfig = { ...erpConfig, ...updatedConfig };
+        localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
+        applyShopConfigUI();
+        alert('✅ পাসওয়ার্ড ও হোম ডেলিভারি চার্জসহ সব সেটিংস Firebase-এ সেভ হয়েছে। এখন সব ডিভাইসে একই সেটিংস কার্যকর হবে।');
+      } catch (err) {
+        console.error('ERP settings cloud save failed:', err);
+        alert('❌ সেটিংস Firebase-এ সেভ হয়নি: ' + (err?.message || 'অজানা সমস্যা') + '\nFirestore Rules ও ইন্টারনেট সংযোগ পরীক্ষা করুন।');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initScreens();
+      lockOrderTimestamp();
+      updateClock();
+      setInterval(updateClock, 1000);
+      renderPortalMembers();
+      renderKarigarLedger();
+      renderSupplierLedger();
+      renderPhotoMeasurements();
+      renderHomeDeliveries();
+      updateHomeDeliveryNotifications();
+      updateUpcoming7DaysBadge();
+      recalculateAllReports();
+      renderDateWiseHistory();
+    });
+
+/* ===== মোবাইল ফিক্স: শেয়ার প্যানেল, ড্রাফট সেভ, ব্যাক বোতাম ===== */
+const nltNativeOpen = window.open.bind(window);
+
+function nltCloseSheet() { document.getElementById('nlt-sheet')?.remove(); }
+
+// অ্যাপ ছেড়ে কিছু নিজে থেকে খোলে না; ইউজার বোতাম চাপলে তবেই খোলে
+function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', phone = '', files = [], waUrl = '' }) {
+  nltCloseSheet();
+  let num = String(phone || '').replace(/\D/g, '');
+  if (num.length === 10) num = '91' + num;
+  const url = waUrl || `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
+  const wrap = document.createElement('div');
+  wrap.id = 'nlt-sheet';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.65);display:flex;align-items:flex-end;justify-content:center';
+  const box = document.createElement('div');
+  box.style.cssText = 'background:#fff;color:#0f172a;width:100%;max-width:480px;max-height:85vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px;display:flex;flex-direction:column;gap:10px';
+  const add = (tag, label, color, onClick) => {
+    const el = document.createElement(tag);
+    el.textContent = label;
+    el.style.cssText = `display:block;text-align:center;padding:13px;border-radius:12px;font-weight:700;background:${color};color:${color === '#e2e8f0' ? '#0f172a' : '#fff'}`;
+    if (onClick) el.onclick = onClick;
+    box.appendChild(el);
+    return el;
+  };
+  const head = document.createElement('b');
+  head.textContent = title;
+  box.appendChild(head);
+  if (files.length) {
+    if (navigator.canShare && navigator.canShare({ files })) {
+      add('button', '📤 ছবিসহ শেয়ার করুন', '#4338ca', async () => {
+        try { navigator.clipboard?.writeText(text).catch(() => {}); await navigator.share({ files, text }); }
+        catch (e) { if (e.name !== 'AbortError') alert('শেয়ার হয়নি। ছবি ডাউনলোড করে WhatsApp-এ Attach করুন।'); }
+      });
+    }
+    add('button', '⬇️ ছবি ডাউনলোড করুন', '#7c3aed', () => downloadKarigarCardFiles(files));
+  }
+  const a = add('a', '💬 WhatsApp-এ লেখা পাঠান', '#059669');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  add('button', 'বন্ধ করুন', '#e2e8f0', nltCloseSheet);
+  wrap.appendChild(box);
+  document.body.appendChild(wrap);
+}
+
+// মোবাইলে সব WhatsApp লিংক আগে প্যানেলে দেখাবে (ডেস্কটপ আগের মতোই)
+window.open = function (url, target, features) {
+  if (isKarigarMobileDevice()) {
+    const isWa = u => String(u).startsWith('https://wa.me/');
+    if (isWa(url)) { nltShowShareSheet({ waUrl: url }); return null; }
+    if (url === 'about:blank') {
+      return { closed: false, close() {}, location: { set href(u) { if (isWa(u)) nltShowShareSheet({ waUrl: u }); else location.assign(u); } } };
+    }
+  }
+  return nltNativeOpen(url, target, features);
+};
+
+/* ---- ড্রাফট: IndexedDB (ছবিসহ) ---- */
+function nltDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('nlt_draft_db', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function nltStore(value) {
+  const db = await nltDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('kv', value === undefined ? 'readonly' : 'readwrite');
+    const os = tx.objectStore('kv');
+    const req = value === undefined ? os.get('draft') : os.put(value, 'draft');
+    tx.oncomplete = () => { db.close(); res(req.result); };
+    tx.onerror = () => { db.close(); rej(tx.error); };
+  });
+}
+function nltFields() {
+  return [...document.querySelectorAll('#tab-new-order input, #tab-new-order select, #tab-new-order textarea, [id^="pm-"]')]
+    .filter(el => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== 'file' && el.id !== 'order-timestamp' && (el.id || el.dataset.name));
+}
+const nltKey = el => el.id || 'm:' + el.dataset.name;
+let nltReady = false, nltLast = '';
+function nltSaveDraft() {
+  if (!nltReady) return;
+  const fields = {};
+  nltFields().forEach(el => fields[nltKey(el)] = el.type === 'checkbox' ? el.checked : el.value);
+  const data = { fields, cart: orderCart, edit: editingCartIndex, sample: uploadedSampleBase64, catalog: uploadedCatalogBase64List, pm: currentPmPhotosBase64 };
+  const sig = JSON.stringify(data);
+  if (sig === nltLast) return;
+  nltLast = sig;
+  nltStore(data).catch(e => console.warn('draft save failed', e));
+}
+async function nltRestoreDraft() {
+  try {
+    const d = await nltStore();
+    if (!d) return;
+    nltFields().forEach(el => {
+      const v = d.fields[nltKey(el)];
+      if (v === undefined) return;
+      if (el.type === 'checkbox') { el.checked = v; return; }
+      if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
+      el.value = v;
+    });
+    orderCart = d.cart || [];
+    editingCartIndex = d.edit ?? -1;
+    uploadedSampleBase64 = d.sample || '';
+    uploadedCatalogBase64List = d.catalog || [];
+    currentPmPhotosBase64 = d.pm || [];
+    if (editingCartIndex >= 0) {
+      document.getElementById('cart-edit-indicator').classList.remove('hidden');
+    }
+    if (uploadedSampleBase64) {
+      const img = document.getElementById('preview-sample-photo');
+      img.src = uploadedSampleBase64; img.classList.remove('hidden');
+    }
+    renderNewOrderCatalogPreviews();
+    renderCart();
+    document.getElementById('pm-photo-preview-box').innerHTML = currentPmPhotosBase64.map(s => `<img src="${s}" onclick="openPhotoZoom(this.src)" class="h-14 w-14 object-cover rounded-lg border">`).join('');
+  } catch (e) { console.warn('draft restore failed', e); }
+  finally { nltReady = true; }
+}
+
+/* ---- ট্যাব মনে রাখা ও Android ব্যাক বোতাম ---- */
+const nltSwitchTab = switchTab;
+switchTab = function (tabId, pushHistory = true) {
+  nltSwitchTab(tabId, pushHistory);
+  try { localStorage.setItem('nlt_last_tab', tabId); } catch (_) {}
+};
+
+let nltGuard = false;
+function nltArmBack() {
+  if (!nltGuard && !getPortalMode()) { history.pushState({ nlt: 1 }, ''); nltGuard = true; }
+}
+window.addEventListener('popstate', () => {
+  if (!nltGuard) return;
+  nltGuard = false;
+  const modals = [...document.querySelectorAll('[id*="modal"], [id*="Modal"]')].filter(m => !m.classList.contains('hidden') && getComputedStyle(m).position === 'fixed');
+  if (document.getElementById('nlt-sheet')) nltCloseSheet();
+  else if (modals.length) modals.pop().classList.add('hidden');
+  else if (activeTabId !== 'dashboard') goBackTab();
+  else return; // ড্যাশবোর্ডে আবার Back চাপলে বেরোবে
+  nltArmBack();
+});
+
+document.addEventListener('click', () => { nltArmBack(); setTimeout(nltSaveDraft, 600); }, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) nltSaveDraft(); });
+window.addEventListener('pagehide', nltSaveDraft);
+
+function nltRestoreTab() {
+  const tab = localStorage.getItem('nlt_last_tab');
+  if (tab && !getPortalMode() && nltOwnerLoggedIn() && document.getElementById('tab-' + tab)) switchTab(tab, false);
+}
+document.addEventListener('DOMContentLoaded', async () => {
+  nltRestoreTab();
+  await nltRestoreDraft();
+  setInterval(nltSaveDraft, 2500);
+});
+window.addEventListener('nlt-backend-ready', () => { if (nltOwnerLoggedIn()) switchTab(activeTabId, false); });
+
+/* ---- ১২ ঘণ্টা পর্যন্ত লগইন মনে রাখা ---- */
+function nltOwnerLoggedIn() {
+  return Date.now() < Number(localStorage.getItem('nlt_owner_until') || 0);
+}
+
+/* ===== Firebase Firestore Backend ===== */
+(async () => {
+'use strict';
+try {
+
+    const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+    const { getAuth, RecaptchaVerifier, signInWithPhoneNumber } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+    const {
+      getFirestore, collection, onSnapshot,
+      doc, setDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, runTransaction
+    } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAvEWjBVXpqQNwB3w2yCPbkyeu5Lk4SjWg",
+      authDomain: "newnamitatailor.firebaseapp.com",
+      projectId: "newnamitatailor",
+      storageBucket: "newnamitatailor.firebasestorage.app",
+      messagingSenderId: "830079278190",
+      appId: "1:830079278190:web:4160392b78bb7754639a7f"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    let adminResetConfirmation = null;
+    let adminResetRecaptcha = null;
+    window.__sendAdminResetOtp = async function(phone) {
+      if (adminResetRecaptcha) { try { adminResetRecaptcha.clear(); } catch (_) {} }
+      adminResetRecaptcha = new RecaptchaVerifier(auth, 'admin-reset-recaptcha', { size: 'invisible' });
+      adminResetConfirmation = await signInWithPhoneNumber(auth, phone, adminResetRecaptcha);
+      return true;
+    };
+    window.__confirmAdminResetOtp = async function(code, newPassword) {
+      if (!adminResetConfirmation) throw new Error('আগে OTP পাঠান।');
+      await adminResetConfirmation.confirm(code);
+      await setDoc(doc(db, 'erp_settings', 'main'), { ownerPass: newPassword, updatedAtIso: new Date().toISOString() }, { merge: true });
+      adminResetConfirmation = null;
+      if (adminResetRecaptcha) { try { adminResetRecaptcha.clear(); } catch (_) {} adminResetRecaptcha = null; }
+      return true;
+    };
+    const ordersCol = collection(db, "erp_orders");
+    const membersCol = collection(db, "erp_members");
+    const customerDirectoryCol = collection(db, "erp_customer_directory");
+    const homeDeliveryCol = collection(db, "erp_home_deliveries");
+    const deliverySettlementCol = collection(db, "erp_delivery_settlements");
+    const deliveryBoyPaymentsCol = collection(db, "erp_delivery_boy_payments");
+    const counterDocRef = doc(db, "erp_counters", "memo_counter");
+    // One shared settings document is the source of truth for every device.
+    const erpSettingsDocRef = doc(db, "erp_settings", "main");
+
+
+    // Shared customer directory: one record per normalized phone number.
+    window.__syncCustomerDirectoryToFirebase = async function(customer) {
+      const phoneDigits = String(customer?.phone || '').replace(/\D/g, '');
+      if (!phoneDigits) return false;
+      const key = phoneDigits.length > 10 ? phoneDigits.slice(-10) : phoneDigits;
+      await setDoc(doc(customerDirectoryCol, key), {
+        name: String(customer?.name || '').trim(),
+        phone: String(customer?.phone || '').trim(),
+        address: String(customer?.address || '').trim(),
+        updatedAtIso: new Date().toISOString()
+      }, { merge: true });
+      return true;
+    };
+    window.__updateCustomerDirectoryInFirebase = async function(oldCustomer, updatedCustomer) {
+      const getKey = (v) => { const d = String(v?.phone || '').replace(/\D/g, ''); return d.length > 10 ? d.slice(-10) : d; };
+      const oldKey = getKey(oldCustomer), newKey = getKey(updatedCustomer);
+      if (!newKey) throw new Error('Invalid customer phone');
+      await setDoc(doc(customerDirectoryCol, newKey), {
+        name: String(updatedCustomer.name || '').trim(),
+        phone: String(updatedCustomer.phone || '').trim(),
+        address: String(updatedCustomer.address || '').trim(),
+        updatedAtIso: new Date().toISOString()
+      }, { merge: true });
+      if (oldKey && oldKey !== newKey) await deleteDoc(doc(customerDirectoryCol, oldKey));
+      return true;
+    };
+    window.__deleteCustomerDirectoryFromFirebase = async function(customer) {
+      const digits = String(customer?.phone || '').replace(/\D/g, '');
+      const key = digits.length > 10 ? digits.slice(-10) : digits;
+      if (key) await deleteDoc(doc(customerDirectoryCol, key));
+      return true;
+    };
+    onSnapshot(customerDirectoryCol, (snap) => {
+      const remoteCustomers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const merged = new Map();
+      (customerDirectory || []).forEach(c => {
+        const key = String(c.phone || c.id || c.name || '').replace(/\D/g, '') || String(c.name || '').toLowerCase();
+        if (key) merged.set(key, c);
+      });
+      remoteCustomers.forEach(c => {
+        const key = String(c.phone || c.id || c.name || '').replace(/\D/g, '') || String(c.name || '').toLowerCase();
+        if (key) merged.set(key, { ...(merged.get(key) || {}), ...c });
+      });
+      customerDirectory = Array.from(merged.values());
+      localStorage.setItem('nlt_cust_dir_v7', JSON.stringify(customerDirectory));
+      const search = document.getElementById('customer-directory-search');
+      if (search && document.activeElement === search) filterCustomerSuggestions();
+      if (typeof renderCustomerDirectoryManager === 'function') renderCustomerDirectoryManager();
+    }, (err) => console.error('Customer directory Firestore listener failed:', err));
+
+    window.__saveErpConfigToFirebase = async function(config) {
+      await setDoc(erpSettingsDocRef, {
+        ...config,
+        updatedAtIso: new Date().toISOString()
+      }, { merge: true });
+      return true;
+    };
+
+    onSnapshot(erpSettingsDocRef, (snap) => {
+      if (snap.exists()) {
+        window.__applyRemoteErpConfig(snap.data());
+      }
+      // If this is a new installation with no cloud settings yet, allow login;
+      // the first Settings save will create the shared document.
+      window.__erpConfigReady = true;
+    }, (err) => {
+      console.error("ERP settings Firestore listener failed:", err);
+      window.__erpConfigReady = false;
+      const badge = document.getElementById("firebase-status-badge");
+      if (badge) {
+        badge.className = "mt-3 inline-block bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full font-semibold";
+        badge.innerText = "সেটিংস Firebase সংযোগে সমস্যা ⚠️";
+      }
+    });
+
+    let savedOrders = [];
+    window.__erpOrdersLoading = true;
+    window.__erpFirebaseMembers = [];
+
+    // Sync Staff & Delivery Boy Accounts across Firebase & LocalStorage
+    window.__syncMemberToFirebase = async function(memberObj) {
+      try {
+        await setDoc(doc(membersCol, memberObj.id), memberObj, { merge: true });
+      } catch (err) {
+        console.warn("Member sync warning:", err);
+      }
+    };
+
+    window.__deleteMemberFromFirebase = async function(memberId) {
+      try {
+        await deleteDoc(doc(membersCol, memberId));
+      } catch (err) {
+        console.warn("Member delete warning:", err);
+      }
+    };
+
+    onSnapshot(membersCol, (snap) => {
+      const fbMembers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      window.__erpFirebaseMembers = fbMembers;
+      if (fbMembers.length) {
+        const mergedMap = new Map();
+        portalMembers.forEach(m => mergedMap.set(m.id, m));
+        fbMembers.forEach(fm => mergedMap.set(fm.id, { ...(mergedMap.get(fm.id) || {}), ...fm }));
+        portalMembers = Array.from(mergedMap.values());
+        localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
+        if (typeof renderPortalMembers === "function") renderPortalMembers();
+        if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
+      }
+    });
+
+    // Shared delivery-boy wage payments across mobile and desktop devices.
+    window.__syncDeliveryBoyPaymentToFirebase = async function(payment) {
+      await setDoc(doc(deliveryBoyPaymentsCol, payment.id), { ...payment, updatedAtIso: new Date().toISOString() }, { merge: true });
+      return true;
+    };
+    onSnapshot(deliveryBoyPaymentsCol, async (snap) => {
+      const cloudRows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const legacyRows = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
+      const merged = new Map(cloudRows.map(row => [row.id, row]));
+      legacyRows.forEach(row => { if (row?.id && !merged.has(row.id)) merged.set(row.id, row); });
+      const rows = [...merged.values()].sort((a,b) => String(a.date || '').localeCompare(String(b.date || '')));
+      localStorage.setItem('nlt_delivery_boy_payments_v1', JSON.stringify(rows));
+      // Migrate older browser-only payment entries to the shared collection once.
+      for (const row of legacyRows) {
+        if (row?.id && !cloudRows.some(cloud => cloud.id === row.id)) {
+          try { await setDoc(doc(deliveryBoyPaymentsCol, row.id), { ...row, updatedAtIso: new Date().toISOString() }, { merge: true }); }
+          catch (migrationError) { console.warn('Legacy delivery payment migration warning:', migrationError); }
+        }
+      }
+      if (typeof renderDeliveryBoyPayments === 'function') renderDeliveryBoyPayments();
+    }, (err) => console.warn('Delivery-boy payment sync warning:', err));
+
+    // Sync Home Delivery Requests & Status across Firebase & LocalStorage
+    window.__syncHomeDeliveryToFirebase = async function(hdObj) {
+      // Base64 photos are intentionally not duplicated into the delivery document (Firestore 1 MiB limit).
+      // renderHomeDeliveries() rehydrates sample/catalog photos from the linked erp_orders document.
+      const { memoPhotos, ...lightPayload } = hdObj;
+      await setDoc(doc(homeDeliveryCol, hdObj.id), { ...lightPayload, updatedAtIso: new Date().toISOString() }, { merge: true });
+      return true;
+    };
+
+    window.__deleteHomeDeliveryFromFirebase = async function(hdId) {
+      // Let Firestore errors reach the caller so the UI cannot pretend deletion succeeded.
+      await deleteDoc(doc(homeDeliveryCol, hdId));
+      return true;
+    };
+
+    onSnapshot(homeDeliveryCol, (snap) => {
+      // Firestore is the source of truth. Never merge local-only rows into this snapshot:
+      // doing so resurrects deleted Pending Request records and their notification badges.
+      homeDeliveries = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) =>
+        (b.updatedAtIso || b.id || '').localeCompare(a.updatedAtIso || a.id || '')
+      );
+      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      if (typeof updateHomeDeliveryNotifications === "function") updateHomeDeliveryNotifications();
+      if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
+      if (activeDeliveryPortalMember) renderDeliveryBoyPortal(activeDeliveryPortalMember);
+    }, (err) => {
+      console.error("Home delivery Firestore listener failed:", err);
+      const badge = document.getElementById("firebase-status-badge");
+      if (badge) {
+        badge.className = "mt-3 inline-block bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full font-semibold";
+        badge.innerText = "হোম ডেলিভারি ডাটাবেস সংযোগে সমস্যা ⚠️";
+      }
+    });
+
+    function getOrderPieceCount(order, delivery = {}) {
+      const items = Array.isArray(order?.items) ? order.items : null;
+      if (items && items.length) {
+        return items.reduce((sum, item) => {
+          const qty = Number(item?.quantity ?? item?.qty ?? item?.pieces ?? item?.pieceCount ?? 1);
+          return sum + (Number.isFinite(qty) && qty > 0 ? qty : 1);
+        }, 0);
+      }
+      const stored = Number(delivery?.pieceCount ?? delivery?.deliveryPieceCount);
+      return Number.isFinite(stored) && stored > 0 ? stored : 1;
+    }
+
+    window.__completeDeliveryBoyFirebase = async function(deliveryId, enteredOtp, collectedAmount, member) {
+      const deliveryRef = doc(homeDeliveryCol, deliveryId);
+      const result = await runTransaction(db, async (tx) => {
+        const deliverySnap = await tx.get(deliveryRef);
+        if (!deliverySnap.exists()) throw new Error('Delivery record not found');
+        const delivery = { id: deliverySnap.id, ...deliverySnap.data() };
+        if (String(delivery.memoOtp || '') !== String(enteredOtp || '')) throw new Error('OTP mismatch');
+        if (delivery.deliveryBoy && !(delivery.deliveryBoy.includes(member.phone) || delivery.deliveryBoy.includes(member.name))) {
+          throw new Error('এই ডেলিভারি আপনার নামে নির্ধারিত নয়');
+        }
+        if (!['Accepted','Dispatched','Out for Delivery'].includes(String(delivery.status || ''))) throw new Error('ডেলিভারি এখন সম্পন্ন করার উপযুক্ত অবস্থায় নেই');
+        const orderRef = delivery.orderId ? doc(db, 'erp_orders', delivery.orderId) : null;
+        let remainingDue = Math.max(0, Number(delivery.dueAmount) || 0);
+        let customerName = delivery.name || '';
+        let appliedToOrder = 0;
+        let completedOrder = null;
+        if (orderRef) {
+          const orderSnap = await tx.get(orderRef);
+          if (!orderSnap.exists()) throw new Error('মূল অর্ডার পাওয়া যায়নি');
+          const order = orderSnap.data();
+          completedOrder = order;
+          const currentOrderDue = Math.max(0, Number(order.dueAmount) || 0);
+          const totalDeliveryDue = Math.max(0, Number(delivery.totalDueAmount ?? delivery.dueAmount) || 0);
+          if (collectedAmount > totalDeliveryDue) throw new Error('সংগৃহীত টাকা হোম ডেলিভারিসহ মোট বকেয়ার চেয়ে বেশি');
+          appliedToOrder = Math.min(collectedAmount, currentOrderDue);
+          remainingDue = Math.max(0, totalDeliveryDue - collectedAmount);
+          customerName = order.custName || customerName;
+          tx.update(orderRef, {
+            advance: (Number(order.advance) || 0) + appliedToOrder,
+            dueAmount: Math.max(0, currentOrderDue - appliedToOrder),
+            delivered: true,
+            workStatus: 'ডেলিভারি সম্পন্ন',
+            deliveryCollectedAmount: collectedAmount,
+            deliveryCharge: Number(delivery.charge) || 0,
+            deliveryCompletedBy: `${member.name} (${member.phone})`,
+            deliveryCompletedAt: serverTimestamp()
+          });
+        } else if (collectedAmount > remainingDue) {
+          throw new Error('সংগৃহীত টাকা বকেয়ার চেয়ে বেশি');
+        }
+        tx.update(deliveryRef, {
+          status: 'Completed',
+          cashCollected: collectedAmount,
+          collectedAtIso: new Date().toISOString(),
+          completedBy: `${member.name} (${member.phone})`,
+          completedByPhone: member.phone || '',
+          deliveryPieceCount: getOrderPieceCount(completedOrder, delivery),
+          deliveryRatePerPiece: Math.max(0, Number(member.deliveryRatePerPiece) || 0),
+          deliveryCompletedAtIso: new Date().toISOString(),
+          updatedAtIso: new Date().toISOString(),
+          dueAmount: remainingDue
+        });
+        return { remainingDue, customerName, orderId: delivery.orderId || '', appliedToOrder };
+      });
+      if (result.appliedToOrder > 0 && result.orderId && typeof recordCustomerDuePaymentLog === 'function') {
+        recordCustomerDuePaymentLog(result.orderId, result.customerName, result.appliedToOrder, result.remainingDue);
+      }
+      return true;
+    };
+
+    // Delivery-boy wage ledger. Rate is controlled only from Staff & Permissions.
+    function renderDeliveryBoyPayments() {
+      const box = document.getElementById('delivery-boy-payments');
+      if (!box) return;
+      const members = [...(portalMembers || []), ...(window.__erpFirebaseMembers || [])];
+      const unique = new Map();
+      members.filter(m => m && m.role === 'ডেলিভারি বয়' && m.active !== false)
+        .forEach(m => unique.set(normalizePhoneKey(m.phone) || m.id, { ...(unique.get(normalizePhoneKey(m.phone) || m.id) || {}), ...m }));
+      const boys = [...unique.values()];
+      const pays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
+      const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const dateValue = d => {
+        const raw = d?.deliveryCompletedAtIso || d?.collectedAtIso || d?.deliveryCompletedAt?.toDate?.()?.toISOString?.() || d?.updatedAtIso || d?.createdAtIso || '';
+        const dt = raw ? new Date(raw) : null;
+        if (dt && !Number.isNaN(dt.getTime())) return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+        return String(d?.deliveryDate || '').slice(0,10);
+      };
+      box.innerHTML = boys.map((b, i) => {
+        const key = normalizePhoneKey(b.phone) || b.id;
+        const rate = Math.max(0, Number(b.deliveryRatePerPiece) || 0);
+        const history = pays.filter(x => x.boyKey === key).slice(-5).reverse();
+        return `<div class="bg-white border-2 border-indigo-200 rounded-xl p-3 sm:p-4 space-y-3">
+          <div class="flex flex-wrap justify-between gap-2 items-center">
+            <div><b class="text-base text-slate-900">${esc(b.name)}</b><p class="text-xs text-slate-500">📞 ${esc(b.phone)} • ডেলিভারি বয়</p></div>
+            <span class="rounded-full bg-indigo-100 text-indigo-900 px-3 py-1 text-xs font-bold">প্রতি পিস ₹${rate.toFixed(2)}</span>
+          </div>
+          <p class="text-xs text-slate-600">প্রতি পিসের রেট পরিবর্তন করতে হলে “স্টাফ ও পারমিশন কন্ট্রোল” থেকে পরিবর্তন করুন। এই প্যানেলে রেট পরিবর্তন করা যাবে না।</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <label class="text-xs font-bold">শুরুর তারিখ<input id="db-from-${i}" type="date" class="w-full border rounded-lg p-2 mt-1 text-sm"></label>
+            <label class="text-xs font-bold">শেষের তারিখ<input id="db-to-${i}" type="date" class="w-full border rounded-lg p-2 mt-1 text-sm"></label>
+            <label class="text-xs font-bold">এখন যে টাকা দেবেন (₹)<input id="db-paid-${i}" type="number" min="0" step="0.01" class="w-full border-2 border-emerald-300 rounded-lg p-2 mt-1 text-base" placeholder="পরিশোধের টাকা"></label>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="previewDeliveryBoyPay(${i})" class="bg-indigo-700 text-white rounded-lg px-4 py-2.5 text-sm font-bold">তারিখ অনুযায়ী হিসাব দেখুন</button>
+            <button type="button" onclick="clearDeliveryBoyPayDates(${i})" class="bg-slate-600 text-white rounded-lg px-4 py-2.5 text-sm font-bold">সব তারিখ</button>
+            <button type="button" onclick="saveDeliveryBoyPay(${i})" class="bg-emerald-700 text-white rounded-lg px-4 py-2.5 text-sm font-bold">✓ টাকা পরিশোধ ও সেভ করুন</button>
+          </div>
+          <div id="db-summary-${i}" class="rounded-lg bg-indigo-50 border border-indigo-200 p-3 text-sm font-bold text-indigo-950">হিসাব তৈরি হচ্ছে...</div>
+          <div id="db-history-${i}" class="border-t pt-3 space-y-2 text-xs text-slate-700"></div>
+          <div class="border-t pt-2 text-xs text-slate-600"><b>সাম্প্রতিক পেমেন্ট:</b> ${history.length ? history.map(x=>`${esc(new Date(x.date).toLocaleDateString('bn-IN'))}: ₹${Number(x.amount).toFixed(2)}`).join(' • ') : 'এখনও কোনো পেমেন্ট দেওয়া হয়নি।'}</div>
+        </div>`;
+      }).join('') || '<div class="rounded-xl border-2 border-dashed border-indigo-300 bg-white p-4 text-sm text-slate-600">এখনও কোনো সক্রিয় ডেলিভারি বয় নেই। প্রথমে <b>স্টাফ ও পারমিশন কন্ট্রোল</b> থেকে ডেলিভারি বয়ের নাম, ফোন নম্বর ও প্রতি পিস পারিশ্রমিক দিয়ে অ্যাকাউন্ট তৈরি করুন।</div>';
+      window.__deliveryBoyPayRows = boys.map(b => ({...b, key: normalizePhoneKey(b.phone) || b.id}));
+      boys.forEach((b,i) => {
+        ['from','to'].forEach(which => document.getElementById(`db-${which}-${i}`)?.addEventListener('change', () => previewDeliveryBoyPay(i)));
+        previewDeliveryBoyPay(i);
+      });
+    }
+
+    window.clearDeliveryBoyPayDates = function(i) {
+      const from = document.getElementById(`db-from-${i}`), to = document.getElementById(`db-to-${i}`);
+      if (from) from.value = '';
+      if (to) to.value = '';
+      previewDeliveryBoyPay(i);
+    };
+
+    window.previewDeliveryBoyPay = function(i) {
+      const b = window.__deliveryBoyPayRows?.[i]; if (!b) return;
+      const rate = Math.max(0, Number(b.deliveryRatePerPiece) || 0);
+      const from = document.getElementById(`db-from-${i}`)?.value || '';
+      const to = document.getElementById(`db-to-${i}`)?.value || '';
+      if (from && to && from > to) { alert('শুরুর তারিখ শেষের তারিখের পরে হতে পারে না।'); return; }
+      const startMs = from ? new Date(`${from}T00:00:00`).getTime() : 0;
+      const endMs = to ? new Date(`${to}T23:59:59.999`).getTime() : Infinity;
+      const boyPhone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+      const boyName = String(b.name || '').trim().toLowerCase();
+      const matchesBoy = d => {
+        const assigned = [d.deliveryBoy, d.completedBy, d.deliveryBoyPhone, d.completedByPhone].filter(Boolean).join(' ').toLowerCase();
+        const digits = assigned.replace(/\D/g, '');
+        return !!((boyPhone && (digits.includes(boyPhone) || digits.slice(-10) === boyPhone)) || (boyName && assigned.includes(boyName)));
+      };
+      // Lifetime assigned count includes every non-cancelled request assigned to this boy,
+      // whether still in progress or already completed. It is independent of wage date filters.
+      const assignedTotal = homeDeliveries.filter(d => d && matchesBoy(d) &&
+        !['cancelled','canceled','রিকোয়েস্ট বাতিল'].includes(String(d.status || '').trim().toLowerCase())).length;
+      const rows = homeDeliveries.filter(d => {
+        if (String(d.status || '').trim().toLowerCase() !== 'completed' || !matchesBoy(d)) return false;
+        const day = dateValueForWage(d);
+        const time = day ? new Date(`${day}T12:00:00`).getTime() : 0;
+        return time >= startMs && time <= endMs;
+      }).sort((a,b) => dateValueForWage(b).localeCompare(dateValueForWage(a)));
+      const details = rows.map(d => {
+        const pieces = Math.max(1, Number(d.deliveryPieceCount ?? d.pieceCount) || 1);
+        const rowRate = Math.max(0, Number(d.deliveryRatePerPiece ?? rate) || 0);
+        return {d, pieces, rowRate, earned: pieces * rowRate, date: dateValueForWage(d)};
+      });
+      const count = rows.length, pieces = details.reduce((sum,x) => sum + x.pieces, 0);
+      const total = details.reduce((sum,x) => sum + x.earned, 0);
+      const allPays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
+      const paidRows = allPays.filter(x => x.boyKey === b.key && (!from || String(x.date).slice(0,10) >= from) && (!to || String(x.date).slice(0,10) <= to));
+      const already = paidRows.reduce((sum,x) => sum + (Number(x.amount) || 0), 0);
+      const due = Math.max(0, total - already);
+      const periodLabel = from || to ? `${from || 'শুরু থেকে'} — ${to || 'আজ পর্যন্ত'}` : 'সব সময়';
+      const el = document.getElementById(`db-summary-${i}`);
+      if (el) el.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div class="bg-white rounded-lg p-2 border border-indigo-200"><span class="block text-xs text-indigo-700">মোট বরাদ্দ ডেলিভারি</span><b class="text-xl text-indigo-900">${assignedTotal}টি</b><span class="block text-[10px] text-slate-500">এই বয়ের নামে মোট পাওয়া অর্ডার</span></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">নির্বাচিত সময়ে সম্পন্ন ডেলিভারি</span><b class="text-lg">${count}টি</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">মোট পোশাকের পিস</span><b class="text-lg">${pieces} পিস</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">প্রতি পিসের রেট</span><b class="text-lg">₹${rate.toFixed(2)}</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">মোট পারিশ্রমিক</span><b class="text-lg">₹${total.toFixed(2)}</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">আগে পরিশোধ</span><b class="text-lg">₹${already.toFixed(2)}</b></div>
+        <div class="bg-white rounded-lg p-2"><span class="block text-xs text-slate-500">এখন বাকি</span><b class="text-lg text-rose-700">₹${due.toFixed(2)}</b></div>
+      </div><p class="mt-2 text-xs font-normal text-slate-600">হিসাবের সময়: ${periodLabel}</p>`;
+      const hist = document.getElementById(`db-history-${i}`);
+      if (hist) hist.innerHTML = `<b class="block text-sm text-slate-900">📅 ডেলিভারি হিস্ট্রি (${periodLabel})</b>` + (details.length ? details.map(x => `<div class="flex flex-wrap justify-between gap-2 border-b py-2"><span>${x.date || '-'} • মেমো #${String(x.d.memoNo || '-')} • ${x.pieces} পিস</span><b>₹${x.earned.toFixed(2)}</b></div>`).join('') : '<p class="text-slate-500 py-2">এই সময়সীমায় কোনো সম্পন্ন ডেলিভারি নেই।</p>') + (paidRows.length ? `<b class="block pt-2">পেমেন্ট হিস্ট্রি</b>${paidRows.map(x => `<div class="flex justify-between gap-2 border-b py-1"><span>${new Date(x.date).toLocaleDateString('bn-IN')} • পেমেন্ট</span><b>₹${Number(x.amount).toFixed(2)}</b></div>`).join('')}` : '');
+      return {b,rate,from,to,count,pieces,total,already,due,periodLabel};
+    };
+
+    function dateValueForWage(d) {
+      const raw = d?.deliveryCompletedAtIso || d?.collectedAtIso || d?.deliveryCompletedAt?.toDate?.()?.toISOString?.() || d?.updatedAtIso || d?.createdAtIso || '';
+      const dt = raw ? new Date(raw) : null;
+      if (dt && !Number.isNaN(dt.getTime())) return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+      return String(d?.deliveryDate || '').slice(0,10);
+    }
+
+    window.saveDeliveryBoyPay = async function(i) {
+      const x = window.previewDeliveryBoyPay(i); if (!x) return;
+      const amount = Number(document.getElementById(`db-paid-${i}`)?.value);
+      if (!Number.isFinite(amount) || amount <= 0) return alert('যে টাকা পরিশোধ করবেন, সেই টাকার পরিমাণ লিখুন।');
+      if (amount > x.due + 0.009) return alert(`এখন বাকি পারিশ্রমিক ₹${x.due.toFixed(2)}। এর বেশি দেওয়া যাবে না।`);
+      const pays = JSON.parse(localStorage.getItem('nlt_delivery_boy_payments_v1') || '[]');
+      const date = new Date().toISOString();
+      const remainingAfterPayment = Math.max(0, x.due - amount);
+      const paymentDate = new Date(date).toLocaleDateString('bn-IN');
+      const paymentId = 'DBP-' + Date.now();
+      pays.push({id:paymentId,boyKey:x.b.key,boyName:x.b.name,phone:x.b.phone,amount,deliveryCount:x.count,pieceCount:x.pieces,rate:x.rate,fromDate:x.from,toDate:x.to,periodLabel:x.periodLabel,date,remainingAfterPayment});
+      localStorage.setItem('nlt_delivery_boy_payments_v1', JSON.stringify(pays));
+      try {
+        if (typeof window.__syncDeliveryBoyPaymentToFirebase !== 'function') throw new Error('Firebase পেমেন্ট সিঙ্ক প্রস্তুত নয়');
+        await window.__syncDeliveryBoyPaymentToFirebase(pays[pays.length - 1]);
+      } catch (syncError) {
+        pays.pop();
+        localStorage.setItem('nlt_delivery_boy_payments_v1', JSON.stringify(pays));
+        alert('পেমেন্ট Firebase-এ সেভ হয়নি। ইন্টারনেট/Firebase Rules পরীক্ষা করে আবার চেষ্টা করুন।');
+        console.error(syncError);
+        return;
+      }
+      document.getElementById(`db-paid-${i}`).value = '';
+      const receiptMessage = `*${erpConfig.shopName}*\nডেলিভারি বয়ের পারিশ্রমিক পরিশোধের রসিদ\n━━━━━━━━━━━━━━━━\nনাম: *${x.b.name}*\nফোন: ${x.b.phone || '-'}\nরসিদ নম্বর: ${paymentId}\nতারিখ: ${paymentDate}\nহিসাবের সময়: ${x.periodLabel}\nসম্পন্ন ডেলিভারি: *${x.count}টি*\nমোট পোশাকের পিস: *${x.pieces} পিস*\nপ্রতি পিস পারিশ্রমিক: ₹${x.rate.toFixed(2)}\nমোট পারিশ্রমিক: ₹${x.total.toFixed(2)}\nআগে পরিশোধ: ₹${x.already.toFixed(2)}\nআজ পরিশোধ করেছেন: *₹${amount.toFixed(2)}*\n━━━━━━━━━━━━━━━━\n*এই টাকা দেওয়ার পর আপনার এখনও পাওনা: ₹${remainingAfterPayment.toFixed(2)}*\nধন্যবাদ।`;
+      renderDeliveryBoyPayments();
+      if (typeof window.__openWhatsAppDirect === 'function') {
+        window.__openWhatsAppDirect(x.b.phone, receiptMessage);
+        alert('পেমেন্ট সেভ হয়েছে। WhatsApp-এ রসিদ তৈরি হয়েছে। Send চাপলে মেসেজ যাবে।');
+      } else alert('পেমেন্ট সেভ হয়েছে।');
+    };
+
+    // Admin cash deposit reconciliation: supports partial deposits and keeps the balance pending.
+    window.renderDeliveryCashSettlement = function() {
+      const box = document.getElementById('delivery-cash-settlement');
+      if (!box) return;
+      const completed = homeDeliveries.filter(d => {
+        if (String(d.status || '').trim().toLowerCase() !== 'completed') return false;
+        const collected = Math.max(0, Number(d.cashCollected) || 0);
+        const deposited = d.cashDepositedAmount != null ? Math.max(0, Number(d.cashDepositedAmount) || 0) : (d.settlementId ? collected : 0);
+        return collected - deposited > 0.009;
+      });
+      const groups = new Map();
+      completed.forEach(d => {
+        const key = d.deliveryBoy || d.completedBy || 'নির্ধারিত বয় নেই';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(d);
+      });
+      const safe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const entries = [...groups.entries()];
+      box.innerHTML = entries.map(([boy, rows], i) => {
+        const expected = rows.reduce((sum, d) => sum + Math.max(0, (Number(d.cashCollected) || 0) - (d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount) || 0) : (d.settlementId ? (Number(d.cashCollected) || 0) : 0))), 0);
+        const totalCollected = rows.reduce((sum, d) => sum + (Number(d.cashCollected) || 0), 0);
+        const totalDeposited = rows.reduce((sum, d) => sum + (d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount) || 0) : (d.settlementId ? (Number(d.cashCollected) || 0) : 0)), 0);
+        const details = rows.map(d => `<div class="flex flex-wrap justify-between gap-2 text-xs border-t pt-1"><span>মেমো #${safe(d.memoNo || '-')} • ${safe(d.name || '')}</span><span>সংগ্রহ ₹${(Number(d.cashCollected)||0).toFixed(2)} • আগে জমা ₹${(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0)).toFixed(2)} • বাকি ₹${Math.max(0,(Number(d.cashCollected)||0)-(d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount)||0) : (d.settlementId ? (Number(d.cashCollected)||0) : 0))).toFixed(2)}</span></div>`).join('');
+        return `<div class="bg-white border border-emerald-200 rounded-xl p-3 space-y-2">
+          <div class="flex flex-wrap justify-between gap-2"><b class="text-emerald-950">ডেলিভারি বয়: ${safe(boy)}</b><span class="text-sm font-extrabold text-rose-700">এখন জমা বাকি: ₹${expected.toFixed(2)}</span></div>
+          <div class="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 space-y-2">
+            <label for="settle-actual-${i}" class="block text-sm font-extrabold text-emerald-950">💰 ডেলিভারি বয়ের কাছ থেকে দোকানে যে টাকা বুঝে পেয়েছেন, এখানে লিখুন (₹)</label>
+            <input id="settle-actual-${i}" type="number" min="0.01" max="${expected.toFixed(2)}" step="0.01" value="${expected.toFixed(2)}" class="w-full border-2 border-emerald-600 rounded-lg px-3 py-3 text-lg font-bold bg-white" placeholder="জমা পাওয়া টাকা লিখুন">
+            <button type="button" onclick="settleDeliveryCash(${i})" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg px-4 py-3 text-sm font-extrabold">✓ জমা সাবমিট করুন</button>
+            <p class="text-xs text-emerald-900">সম্পূর্ণ টাকা জমা হলে COMPLETED হবে। আংশিক জমা হলে বাকি টাকা PENDING থাকবে।</p>
+          </div>
+          <p class="text-xs text-slate-600">সম্পন্ন ডেলিভারি: ${rows.length} • মোট সংগ্রহ: ₹${totalCollected.toFixed(2)} • আগে জমা: ₹${totalDeposited.toFixed(2)}</p>
+          <div class="space-y-1">${details}</div>
+          <p class="text-[11px] text-slate-500">সম্পূর্ণ টাকা জমা হলে স্ট্যাটাস COMPLETED হবে। আংশিক জমা হলে বাকি টাকা পরবর্তী জমা পর্যন্ত Pending থাকবে।</p>
+        </div>`;
+      }).join('') || `<div class="bg-white border border-dashed border-emerald-300 rounded-xl p-3 space-y-2"><p class="text-sm font-bold text-emerald-900">এখনও কোনো সম্পন্ন ডেলিভারির টাকা জমা বাকি নেই।</p><p class="text-xs text-slate-600">ডেলিভারি বয় OTP দিয়ে ডেলিভারি সম্পন্ন করলে এখানে তাঁর নাম, সংগ্রহ করা টাকা এবং সক্রিয় জমার ইনপুট বক্স স্বয়ংক্রিয়ভাবে দেখা যাবে।</p><label class="block text-xs font-semibold text-slate-500" for="settle-waiting-input">দোকানে জমা পাওয়া টাকা (₹)</label><input id="settle-waiting-input" type="number" disabled placeholder="ডেলিভারি সম্পন্ন হলে ইনপুট সক্রিয় হবে" class="w-full border rounded-lg px-3 py-2 text-sm bg-slate-100"><button type="button" disabled class="bg-slate-300 text-slate-600 rounded-lg px-4 py-2 text-sm font-bold cursor-not-allowed">জমা সাবমিট করুন</button></div>`;
+      window.__deliverySettlementRows = entries.map(([boy, rows]) => ({boy, rows}));
+    }
+
+    window.settleDeliveryCash = async function(index) {
+      const group = window.__deliverySettlementRows?.[index];
+      if (!group) return alert('সেটেলমেন্টের তথ্য পাওয়া যায়নি।');
+      const actual = Number(document.getElementById(`settle-actual-${index}`)?.value);
+      const rows = group.rows.slice().sort((a,b) => String(a.collectedAtIso || a.id).localeCompare(String(b.collectedAtIso || b.id)));
+      const expected = rows.reduce((sum, d) => sum + Math.max(0, (Number(d.cashCollected) || 0) - (d.cashDepositedAmount != null ? (Number(d.cashDepositedAmount) || 0) : (d.settlementId ? (Number(d.cashCollected) || 0) : 0))), 0);
+      if (!Number.isFinite(actual) || actual <= 0) return alert('জমা পাওয়া টাকার পরিমাণ ০-এর বেশি লিখুন।');
+      if (actual - expected > 0.009) return alert(`জমা বাকি আছে ₹${expected.toFixed(2)}। এর বেশি টাকা জমা হিসেবে লেখা যাবে না।`);
+      if (!confirm(`ডেলিভারি বয়: ${group.boy}\nএখন জমা: ₹${actual.toFixed(2)}\nআগের বাকি: ₹${expected.toFixed(2)}\nএই জমা Firebase-এ সংরক্ষণ করবেন?`)) return;
+      try {
+        const settlementId = 'ds_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+        const settledAtIso = new Date().toISOString();
+        const settlementRef = doc(deliverySettlementCol, settlementId);
+        await runTransaction(db, async (tx) => {
+          const freshRows = [];
+          for (const row of rows) {
+            const ref = doc(homeDeliveryCol, row.id);
+            const snap = await tx.get(ref);
+            if (!snap.exists()) throw new Error(`মেমো ${row.memoNo || row.id} পাওয়া যায়নি`);
+            const data = {id:snap.id, ...snap.data()};
+            const remaining = Math.max(0, (Number(data.cashCollected) || 0) - (data.cashDepositedAmount != null ? (Number(data.cashDepositedAmount) || 0) : (data.settlementId ? (Number(data.cashCollected) || 0) : 0)));
+            freshRows.push({ref, data, remaining});
+          }
+          const freshExpected = freshRows.reduce((sum, x) => sum + x.remaining, 0);
+          if (actual - freshExpected > 0.009) throw new Error('ডেলিভারি বয়ের বকেয়া জমার হিসাব পরিবর্তিত হয়েছে। তালিকা রিফ্রেশ করে আবার চেষ্টা করুন।');
+          let left = actual;
+          const affected = [];
+          freshRows.forEach(({ref, data, remaining}) => {
+            if (left <= 0.009 || remaining <= 0.009) return;
+            const applied = Math.min(left, remaining);
+            const newDeposited = (data.cashDepositedAmount != null ? (Number(data.cashDepositedAmount) || 0) : (data.settlementId ? (Number(data.cashCollected) || 0) : 0)) + applied;
+            const cashRemaining = Math.max(0, (Number(data.cashCollected) || 0) - newDeposited);
+            const isFullyDeposited = cashRemaining <= 0.009;
+            tx.update(ref, {
+              cashDepositedAmount: newDeposited,
+              cashDepositRemaining: cashRemaining,
+              cashSettlementStatus: isFullyDeposited ? 'COMPLETED' : 'PENDING',
+              lastCashDepositAtIso: settledAtIso,
+              lastCashSettlementId: settlementId,
+              ...(isFullyDeposited ? {settlementId, settlementAtIso:settledAtIso} : {}),
+              updatedAtIso: settledAtIso
+            });
+            affected.push({deliveryId:data.id, memoNo:data.memoNo || '', depositedNow:applied, depositedTotal:newDeposited, remaining:cashRemaining, status:isFullyDeposited?'COMPLETED':'PENDING'});
+            left -= applied;
+          });
+          tx.set(settlementRef, {
+            id:settlementId,
+            deliveryBoy:group.boy,
+            deliveryIds:affected.map(x=>x.deliveryId),
+            deliveryCount:affected.length,
+            expectedCash:freshExpected,
+            actualCash:actual,
+            difference:actual-freshExpected,
+            affectedDeliveries:affected,
+            settledAtIso,
+            settledBy:'Shop Admin',
+            status: actual + 0.009 >= freshExpected ? 'COMPLETED' : 'PARTIAL'
+          });
+        });
+        window.renderDeliveryCashSettlement();
+        renderHomeDeliveries();
+        alert(actual + 0.009 >= expected
+          ? `সফল! ₹${actual.toFixed(2)} জমা সংরক্ষিত হয়েছে। এই ডেলিভারি বয়ের বকেয়া জমা সম্পূর্ণ। স্ট্যাটাস: COMPLETED।`
+          : `আংশিক জমা ₹${actual.toFixed(2)} সংরক্ষিত হয়েছে। এখনও ₹${(expected-actual).toFixed(2)} জমা বাকি। স্ট্যাটাস: PENDING।`);
+      } catch(err) {
+        console.error('Delivery cash settlement failed:', err);
+        alert('জমার হিসাব সংরক্ষণ হয়নি: ' + (err?.message || 'Firebase error') + '\nইন্টারনেট ও Firestore Rules পরীক্ষা করুন।');
+      }
+    };
+
+    async function computeNextMemoNumber() {
+      const maxExisting = savedOrders.reduce((max, o) => Math.max(max, Number(o.memoNo) || 0), 0);
+      try {
+        const nextNum = await runTransaction(db, async (tx) => {
+          const snap = await tx.get(counterDocRef);
+          const current = snap.exists() ? (Number(snap.data().lastMemoNo) || 0) : 0;
+          const base = Math.max(current, maxExisting);
+          const candidate = base + 1;
+          tx.set(counterDocRef, { lastMemoNo: candidate }, { merge: true });
+          return candidate;
+        });
+        return nextNum;
+      } catch (e) {
+        return maxExisting + 1;
+      }
+    }
+
+    window.updateNextMemoPreview = function() {
+      const el = document.getElementById("next-memo-preview");
+      if (!el) return;
+      const maxExisting = savedOrders.reduce((max, o) => Math.max(max, Number(o.memoNo) || 0), 0);
+      el.innerText = maxExisting + 1;
+    };
+
+    // Firestore-safe order serialization.
+    // Store the complete cart as JSON text in one scalar field. This avoids
+    // backend validation errors for arrays containing nested entity values,
+    // while restoring the original cart/measurement/photo arrays on read.
+    const NS_ARRAY_MARKER = "namitaFirestoreArrayMarkerV1";
+
+    function makeFirestoreSafeOrder(order) {
+      const safeOrder = { ...order };
+      safeOrder._itemsJson = JSON.stringify(Array.isArray(order?.items) ? order.items : []);
+      delete safeOrder.items;
+      return safeOrder;
+    }
+
+    function decodeLegacyFirestoreArrays(value) {
+      if (value === null || typeof value !== "object") return value;
+      if (Array.isArray(value)) return value.map(decodeLegacyFirestoreArrays);
+      if (value[NS_ARRAY_MARKER] === true && value.entries && typeof value.entries === "object") {
+        const length = Math.max(0, Number(value.length) || 0);
+        return Array.from({ length }, (_, index) => decodeLegacyFirestoreArrays(value.entries[String(index)]));
+      }
+      const out = {};
+      Object.keys(value).forEach(key => { out[key] = decodeLegacyFirestoreArrays(value[key]); });
+      return out;
+    }
+
+    function restoreFirestoreOrder(order) {
+      const restored = decodeLegacyFirestoreArrays(order || {});
+      if (typeof restored._itemsJson === "string") {
+        try {
+          const parsedItems = JSON.parse(restored._itemsJson);
+          restored.items = Array.isArray(parsedItems) ? parsedItems : [];
+        } catch (parseError) {
+          console.warn("Order cart JSON could not be restored:", parseError);
+          restored.items = [];
+        }
+        delete restored._itemsJson;
+      }
+
+      // Backward compatibility for documents saved by previous versions.
+      if (Array.isArray(restored.items)) {
+        restored.items = restored.items.map(item => {
+          const cleanItem = { ...item };
+          if (cleanItem.catalogPhotos && !Array.isArray(cleanItem.catalogPhotos) &&
+              typeof cleanItem.catalogPhotos === "object") {
+            cleanItem.catalogPhotos = Object.keys(cleanItem.catalogPhotos)
+              .filter(key => /^photo_\d+$/.test(key))
+              .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
+              .map(key => cleanItem.catalogPhotos[key])
+              .filter(photo => typeof photo === "string" && photo);
+          } else if (!Array.isArray(cleanItem.catalogPhotos)) {
+            cleanItem.catalogPhotos = [];
+          }
+          return cleanItem;
+        });
+      }
+      return restored;
+    }
+
+    onSnapshot(query(ordersCol, orderBy("createdAt", "desc")), (snap) => {
+      window.__erpOrdersLoading = false;
+      savedOrders = snap.docs.map(d => restoreFirestoreOrder({ id: d.id, ...d.data() }));
+      window.__erpSavedOrders = savedOrders;
+      // Rebuild customer measurement/photo history from cloud-saved orders, not only this browser's localStorage.
+      if (typeof syncSavedOrdersToPhotoMeasurements === 'function') syncSavedOrdersToPhotoMeasurements(savedOrders);
+      // Backfill the shared customer directory from all saved orders, not device-local storage.
+      savedOrders.forEach(o => {
+        const n = o.custName || o.customerName || o.name || '';
+        const ph = o.custPhone || o.customerPhone || o.phone || '';
+        const ad = o.custAddress || o.customerAddress || o.address || '';
+        if ((n || ph) && !customerDirectory.some(c => normalizePhoneKey(c.phone) && normalizePhoneKey(c.phone) === normalizePhoneKey(ph))) syncCustomerDirectory(n, ph, ad);
+      });
+      updateDashboard();
+      renderOrdersList();
+      renderShopDelivery();
+      populateDueSelect();
+      if (typeof renderCustomerDueHistory === "function") renderCustomerDueHistory();
+      if (typeof updateUpcoming7DaysBadge === "function") updateUpcoming7DaysBadge();
+      updateNextMemoPreview();
+      if (typeof recalculateAllReports === "function") recalculateAllReports();
+      if (typeof renderDateWiseHistory === "function") renderDateWiseHistory();
+      if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
+      if (activeDeliveryPortalMember) renderDeliveryBoyPortal(activeDeliveryPortalMember);
+
+      const mode = new URLSearchParams(window.location.search).get("portal");
+      const phoneParam = new URLSearchParams(window.location.search).get("phone");
+      const otpParam = new URLSearchParams(window.location.search).get("otp");
+      if (mode === "customer" && phoneParam && otpParam && typeof checkCustomerOrderByOtp === "function") {
+        checkCustomerOrderByOtp();
+      }
+    }, (err) => {
+      window.__erpOrdersLoading = false;
+      console.error(err);
+      const badge = document.getElementById("firebase-status-badge");
+      if (badge) {
+        badge.className = "mt-3 inline-block bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full font-semibold";
+        badge.innerText = "Firestore Rules চেক করুন ⚠️";
+      }
+      const custBox = document.getElementById("custPortalResult");
+      if (custBox) {
+        custBox.innerHTML = `<span class="text-rose-600 font-bold">⚠️ ডাটাবেস সংযোগে সমস্যা দেখা দিয়েছে।</span>`;
+      }
+    });
+
+    function getCustomerStatusLink(order) {
+      const base = window.location.protocol === "file:"
+        ? "https://namita-tailoring-app.netlify.app/"
+        : (window.location.origin + window.location.pathname);
+      const cleanPhone = (order.custPhone || "").replace(/\D/g, "");
+      return `${base}?portal=customer&phone=${encodeURIComponent(cleanPhone)}&otp=${encodeURIComponent(order.memoOtp || "")}`;
+    }
+    window.__getCustomerStatusLink = getCustomerStatusLink;
+
+    function buildDirectMemoText(order) {
+      const lines = (order.items || []).map((i, idx) => {
+        const sampleInfo = i.samplePhoto ? ' [কাস্টমার স্যাম্পল ছবি যুক্ত]' : '';
+        return `${idx + 1}. *${i.garment}*${i.designNo ? ` (${i.designNo})` : ''}${i.picoChecked ? ` [পিকো ₹${i.picoPrice}]` : ''}${i.interlockChecked ? ` [ইন্টারলক ₹${i.interlockPrice}]` : ''} — ₹${i.price}${sampleInfo}`;
+      }).join('\n');
+
+      const statusText = order.delivered ? 'ডেলিভারি সম্পন্ন ✅' : (order.workStatus || 'কাজ চলছে');
+
+      const shopPhoneLine = erpConfig.shopPhone ? `📞 দোকান ফোন: *${erpConfig.shopPhone}*\n` : '';
+      return `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'}*\n` +
+        `📍 ঠিকানা: ${erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ'}\n` +
+        shopPhoneLine +
+        `----------------------------\n` +
+        `মেমো নং: *#${order.memoNo || '-'}* | মেমো OTP: *${order.memoOtp || '-'}*\n` +
+        `কাস্টমার: *${order.custName}* (${order.custPhone})\n` +
+        `${order.custAddress ? `কাস্টমার ঠিকানা: ${order.custAddress}\n` : ''}` +
+        `স্ট্যাটাস: *${statusText}*\n` +
+        `ডেলিভারি তারিখ: *${order.deliveryDate}*\n` +
+        `----------------------------\n` +
+        `${lines}\n` +
+        `----------------------------\n` +
+        `মোট বিল: ₹${order.totalBill}\n` +
+        `অ্যাডভান্স জমা: ₹${order.advance}\n` +
+        `বকেয়া টাকা: *₹${order.dueAmount}*\n` +
+        `----------------------------\n` +
+        `🏠 *স্ট্যাটাস ও হোম ডেলিভারি সুবিধা:*\n` +
+        `নিচের লিংকে ক্লিক করে আপনার রেজিস্টার্ড *ফোন নম্বর* ও *মেমো OTP (${order.memoOtp || '-'})* দিয়ে লগইন করে বাড়িতে বসেই নিজের অর্ডারের স্ট্যাটাস দেখুন এবং হোম ডেলিভারি পেতে রিকোয়েস্ট পাঠান।\n` +
+        `🔗 স্ট্যাটাস ও হোম ডেলিভারি লিংক: ${getCustomerStatusLink(order)}\n` +
+        `----------------------------\n` +
+        `শর্তাবলী: ${erpConfig.shopTerms || DEFAULT_TERMS}`;
+    }
+
+    function buildReadyMessageText(order) {
+      const shopPhoneLine = erpConfig.shopPhone ? ` | 📞 ${erpConfig.shopPhone}` : '';
+      return `নমস্কার *${order.custName}* (মেমো *#${order.memoNo || '-'}*),\n` +
+        `*${erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার'}* (📍 ${erpConfig.shopAddress || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ'}${shopPhoneLine}) থেকে জানানো হচ্ছে যে আপনার অর্ডারের মাল *রেডি হয়ে গেছে* ✅\n` +
+        `ডেলিভারি তারিখ: *${order.deliveryDate}*\n` +
+        `মোট বিল: ₹${order.totalBill} | অ্যাডভান্স জমা: ₹${order.advance} | বকেয়া: *₹${order.dueAmount}*\n` +
+        `মেমো OTP: *${order.memoOtp || '-'}*\n` +
+        `নিচের লিংকে ক্লিক করে আপনার রেজিস্টার্ড *ফোন নম্বর* ও *মেমো OTP (${order.memoOtp || '-'})* দিয়ে লগইন করে বাড়িতে বসেই স্ট্যাটাস দেখুন এবং হোম ডেলিভারি পেতে রিকোয়েস্ট পাঠান।\n` +
+        `🔗 স্ট্যাটাস ও হোম ডেলিভারি লিংক: ${getCustomerStatusLink(order)}`;
+    }
+
+    function openWhatsAppDirect(phoneRaw, text) {
+      let phone = (phoneRaw || "").replace(/\D/g, "");
+      if (phone.length === 10) phone = "91" + phone;
+      const url = phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(url, "_blank");
+    }
+    window.__openWhatsAppDirect = openWhatsAppDirect;
+
+    window.finalizeOrder = async function() {
+      const custName = document.getElementById("cust-name").value.trim();
+      const custPhone = document.getElementById("cust-phone").value.trim();
+      const custAddress = (document.getElementById("cust-address")?.value || "").trim();
+      const deliveryDate = document.getElementById("delivery-date").value;
+      const advance = Number(document.getElementById("advance-paid").value) || 0;
+
+      if (!custName || !custPhone || !deliveryDate) {
+        alert("কাস্টমারের নাম, মোবাইল নম্বর এবং ডেলিভারির তারিখ দিন।");
+        return;
+      }
+      if (!orderCart.length) {
+        alert("অন্তত একটি আইটেম কার্টে যোগ করুন।");
+        return;
+      }
+
+      const totalBill = orderCart.reduce((s, i) => s + Number(i.price || 0), 0);
+      const dueAmount = Math.max(0, totalBill - advance);
+      const memoOtp = String(Math.floor(1000 + Math.random() * 9000));
+
+      const btn = document.getElementById("finalize-order-btn");
+      btn.disabled = true;
+      btn.innerText = "ছবি অপটিমাইজ ও সেভ হচ্ছে...";
+
+      try {
+        // Auto-compress cart sample & catalog images so _itemsJson stays well under Firestore's 1MB limit
+        const optimizedCartItems = typeof window.__optimizeOrderItemsForFirestore === "function"
+          ? await window.__optimizeOrderItemsForFirestore(orderCart)
+          : orderCart;
+
+        // Allocate the memo number and create the order in one atomic Firestore
+        // transaction (one commit instead of a counter transaction followed by addDoc).
+        const maxExisting = savedOrders.reduce((max, o) => Math.max(max, Number(o.memoNo) || 0), 0);
+        const docRef = doc(ordersCol);
+        let memoNo;
+        const orderObj = {
+          custName,
+          custPhone,
+          custAddress,
+          deliveryDate,
+          memoOtp,
+          workStatus: "কাজ শুরু হয়েছে (Processing)",
+          items: optimizedCartItems,
+          totalBill,
+          advance,
+          discount: 0,
+          dueAmount,
+          delivered: false,
+          createdAt: serverTimestamp()
+        };
+
+        await runTransaction(db, async (tx) => {
+          const counterSnap = await tx.get(counterDocRef);
+          const currentCounter = counterSnap.exists() ? (Number(counterSnap.data().lastMemoNo) || 0) : 0;
+          memoNo = Math.max(currentCounter, maxExisting) + 1;
+          tx.set(counterDocRef, { lastMemoNo: memoNo }, { merge: true });
+          tx.set(docRef, makeFirestoreSafeOrder({ ...orderObj, memoNo }));
+        });
+        const createdOrder = { id: docRef.id, ...orderObj, memoNo };
+
+        if (typeof syncCustomerDirectory === "function") {
+          syncCustomerDirectory(custName, custPhone, custAddress);
+        }
+        if (typeof autoAppendOrderToPhotoMeasurements === "function") {
+          autoAppendOrderToPhotoMeasurements(createdOrder);
+        }
+        if (typeof renderLatestMemoCard === "function") {
+          renderLatestMemoCard(createdOrder);
+        }
+
+        const memoText = buildDirectMemoText(createdOrder);
+        openWhatsAppDirect(custPhone, memoText);
+
+        orderCart = [];
+        if (typeof resetItemFormInputs === "function") resetItemFormInputs();
+        renderCart();
+        document.getElementById("cust-name").value = "";
+        document.getElementById("cust-phone").value = "";
+        if (document.getElementById("cust-address")) document.getElementById("cust-address").value = "";
+        document.getElementById("customer-directory-search").value = "";
+        document.getElementById("delivery-date").value = "";
+        document.getElementById("advance-paid").value = "0";
+      } catch (e) {
+        console.error("Order save failed:", e);
+        const detail = e?.message || String(e || "অজানা সমস্যা");
+        alert("❌ অর্ডার সেভ করা যায়নি: " + detail + "\nইন্টারনেট সংযোগ ও Firebase Rules পরীক্ষা করুন। কার্টের তথ্য এই পেজে রাখা হয়েছে; আবার চেষ্টা করতে পারবেন।");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "💾 অর্ডার ফাইনাল, কালারিং মেমো ও WhatsApp";
+      }
+    };
+
+    window.updateOrderWorkStatus = async function(id, newStatus) {
+      const isDelivered = newStatus === "ডেলিভারি সম্পন্ন";
+      await updateDoc(doc(db, "erp_orders", id), {
+        workStatus: newStatus,
+        delivered: isDelivered
+      });
+    };
+
+    window.sendReadyWhatsApp = async function(id) {
+      const o = savedOrders.find(x => x.id === id);
+      if (!o) return;
+      await updateDoc(doc(db, "erp_orders", id), {
+        workStatus: "মাল রেডি হয়েছে (Ready)",
+        delivered: false
+      });
+      openWhatsAppDirect(o.custPhone, buildReadyMessageText({ ...o, workStatus: "মাল রেডি হয়েছে (Ready)" }));
+    };
+
+    function updateDashboard() {
+      const totalBill = savedOrders.reduce((s, o) => s + (Number(o.totalBill) || 0), 0);
+      const collected = savedOrders.reduce((s, o) => s + (Number(o.advance) || 0), 0);
+      const due = savedOrders.reduce((s, o) => s + (Number(o.dueAmount) || 0), 0);
+      const pendingDelCount = savedOrders.filter(o => !o.delivered).length;
+
+      document.getElementById("dash-total-orders").innerText = `${savedOrders.length} টি`;
+      document.getElementById("dash-collected").innerText = `₹ ${collected}`;
+      document.getElementById("dash-due").innerText = `₹ ${due}`;
+      const pendEl = document.getElementById("dash-pending-delivery");
+      if (pendEl) pendEl.innerText = `${pendingDelCount} টি`;
+
+      const box = document.getElementById("dash-recent-activity");
+      box.innerHTML = savedOrders.length
+        ? savedOrders.slice(0, 5).map(o => `
+            <div class="flex flex-wrap justify-between items-center gap-2 p-3 rounded-xl bg-white/10 border border-white/15">
+              <span><b>#${o.memoNo || '-'} • ${o.custName}</b> (${o.custPhone}) • ডেলিভারি: <b>${o.deliveryDate || '-'}</b> • স্ট্যাটাস: <b>${o.delivered ? 'ডেলিভারি সম্পন্ন' : (o.workStatus || 'Processing')}</b></span>
+              <span class="font-bold text-amber-200">OTP: ${o.memoOtp || '-'} | বাকি: ₹${o.dueAmount}</span>
+            </div>
+          `).join("")
+        : `<p class="text-indigo-200">এখনো কোনো অর্ডার সেভ করা হয়নি।</p>`;
+    }
+
+    window.renderOrdersList = function() {
+      const qText = (document.getElementById("order-search-box")?.value || "").toLowerCase();
+      const specificDate = document.getElementById("order-delivery-date-filter")?.value || "";
+      const btn7d = document.getElementById("btn-filter-7days");
+      if (btn7d) {
+        btn7d.className = filterNext7DaysActive
+          ? "bg-amber-400 text-slate-950 px-3.5 py-2 rounded-lg ring-2 ring-indigo-900"
+          : "bg-indigo-700 hover:bg-indigo-800 text-white px-3.5 py-2 rounded-lg";
+      }
+
+      const list = savedOrders.filter(o => {
+        const matchSearch = !qText ||
+          (o.custName || "").toLowerCase().includes(qText) ||
+          (o.custPhone || "").includes(qText) ||
+          String(o.memoNo || "").includes(qText);
+        if (!matchSearch) return false;
+        if (specificDate && o.deliveryDate !== specificDate) return false;
+        if (filterNext7DaysActive && (o.delivered || !isWithinNext7Days(o.deliveryDate))) return false;
+        return true;
+      });
+
+      const box = document.getElementById("orders-list-container");
+      if (!list.length) {
+        box.innerHTML = `<p class="text-center text-slate-400 col-span-full py-6">কোনো অর্ডার পাওয়া যায়নি।</p>`;
+        return;
+      }
+
+      const statuses = [
+        "কাজ শুরু হয়েছে (Processing)",
+        "কাটিং চলছে (Cutting)",
+        "সেলাই চলছে (Stitching)",
+        "মাল রেডি হয়েছে (Ready)",
+        "ডেলিভারি সম্পন্ন"
+      ];
+
+      box.innerHTML = list.map(o => {
+        const itemsText = (o.items || []).map(i => `${i.garment} (₹${i.price})`).join(", ");
+        const currentStatus = o.delivered ? "ডেলিভারি সম্পন্ন" : (o.workStatus || "কাজ শুরু হয়েছে (Processing)");
+
+        return `
+          <div class="border rounded-xl p-4 bg-gradient-to-br from-slate-50 to-indigo-50/40 space-y-3">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <span class="text-xs font-bold bg-indigo-900 text-white px-2 py-0.5 rounded">মেমো #${o.memoNo || '-'}</span>
+                <h4 class="font-bold text-slate-800 mt-1">${o.custName}</h4>
+                <p class="text-xs text-slate-500">📞 ${o.custPhone} • ডেলিভারি: <b>${o.deliveryDate}</b> • OTP: <b>${o.memoOtp || '-'}</b></p>
+                ${o.custAddress ? `<p class="text-xs text-slate-600">📍 ${o.custAddress}</p>` : ''}
+              </div>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${o.delivered ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${o.delivered ? 'Delivered' : 'বাকি: ₹' + o.dueAmount}
+              </span>
+            </div>
+            <p class="text-xs text-indigo-900 font-medium">আইটেম: ${itemsText || "-"}</p>
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <select onchange="updateOrderWorkStatus('${o.id}', this.value)" class="border rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white flex-1 min-w-[180px]">
+                ${statuses.map(st => `<option value="${st}" ${currentStatus === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+              <button type="button" onclick="sendReadyWhatsApp('${o.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">
+                ✅ মাল রেডি — WhatsApp
+              </button>
+            </div>
+
+            <div class="text-xs text-slate-600 pt-2 border-t flex flex-wrap justify-between items-center gap-2">
+              <span>মোট: ₹${o.totalBill} • জমা: ₹${o.advance}</span>
+              <div class="flex flex-wrap gap-2 font-bold">
+                <button type="button" onclick="downloadMemoImageByOrderId('${o.id}')" class="text-purple-700 hover:underline">মেমো ইমেজ</button>
+                <button type="button" onclick="sendOrderMemoNow('${o.id}')" class="text-emerald-700 hover:underline">WhatsApp মেমো</button>
+                <button type="button" onclick="editOrderCustomer('${o.id}')" class="text-indigo-700 hover:underline">এডিট</button>
+                <button type="button" onclick="deleteOrderDoc('${o.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    };
+
+    window.sendOrderMemoNow = function(id) {
+      const o = savedOrders.find(x => x.id === id);
+      if (!o) return;
+      const text = buildDirectMemoText(o);
+      if (!isKarigarMobileDevice()) return openWhatsAppDirect(o.custPhone, text);
+      (async () => {
+        let files = [];
+        try {
+          const blob = await (await fetch(await generateCustomerMemoCanvasDataUrl(o))).blob();
+          files = [new File([blob], `Memo-${o.memoNo || 'order'}.png`, { type: 'image/png' })];
+        } catch (e) { console.warn('memo image failed', e); }
+        nltShowShareSheet({ title: `মেমো #${o.memoNo || '-'} — ${o.custName}`, text, phone: o.custPhone, files });
+      })();
+    };
+    window.__sendOrderMemoNow = sendOrderMemoNow;
+
+    window.editOrderCustomer = async function(id) {
+      const o = savedOrders.find(x => x.id === id);
+      if (!o) return;
+      const newName = prompt("কাস্টমারের নাম:", o.custName);
+      if (newName === null) return;
+      const newAddr = prompt("কাস্টমারের ঠিকানা:", o.custAddress || "");
+      if (newAddr === null) return;
+      const newDate = prompt("ডেলিভারি তারিখ:", o.deliveryDate);
+      if (newDate === null) return;
+      await updateDoc(doc(db, "erp_orders", id), {
+        custName: newName.trim() || o.custName,
+        custAddress: newAddr.trim(),
+        deliveryDate: newDate.trim() || o.deliveryDate
+      });
+    };
+
+    window.deleteOrderDoc = async function(id) {
+      if (!confirm("এই অর্ডারটি ডিলিট করতে চান?")) return;
+      await deleteDoc(doc(db, "erp_orders", id));
+    };
+
+    window.renderShopDelivery = function() {
+      const box = document.getElementById("shop-delivery-list");
+      if (!box) return;
+      const query = (document.getElementById('shop-delivery-search')?.value || '').trim().toLowerCase();
+      const rows = savedOrders.filter(o => !query ||
+        String(o.memoNo || '').toLowerCase().includes(query) ||
+        String(o.custName || '').toLowerCase().includes(query) ||
+        String(o.custPhone || '').toLowerCase().includes(query) ||
+        String(o.phone || '').toLowerCase().includes(query));
+      if (!rows.length) {
+        box.innerHTML = `<p class="text-slate-400 col-span-full text-center py-6">${query ? 'এই নাম, ফোন বা মেমো নম্বরে কোনো অর্ডার পাওয়া যায়নি।' : 'ডেলিভারির জন্য কোনো অর্ডার নেই।'}</p>`;
+        return;
+      }
+      box.innerHTML = rows.map(o => `
+        <div class="border rounded-xl p-4 bg-slate-50 space-y-3">
+          <div class="flex justify-between items-start">
+            <div>
+              <h4 class="font-bold text-slate-800">#${o.memoNo || '-'} • ${o.custName} (${o.custPhone})</h4>
+              <p class="text-xs text-slate-500">মোট: ₹${o.totalBill} • জমা: ₹${o.advance} • বর্তমান বাকি: <b class="text-rose-600">₹${o.dueAmount}</b></p>
+            </div>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-full ${o.delivered ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'}">
+              ${o.delivered ? 'Completed' : (o.workStatus || 'Pending')}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="number" id="delPay-${o.id}" placeholder="বকেয়া নেওয়া (₹)" value="${o.dueAmount}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            <input type="number" id="delDisc-${o.id}" placeholder="ডিসকাউন্ট (₹)" value="${o.discount || 0}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            <input type="text" id="delOtp-${o.id}" placeholder="মেমো OTP (যেমন: ${o.memoOtp || '1234'})" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+          </div>
+
+          <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t text-xs font-bold">
+            <button type="button" onclick="completeShopDelivery('${o.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg">
+              ✅ OTP মিলিয়ে ডেলিভারি কমপ্লিট
+            </button>
+            <div class="flex gap-2">
+              <button type="button" onclick="sendReadyWhatsApp('${o.id}')" class="text-emerald-700 hover:underline">মাল রেডি WhatsApp</button>
+              <button type="button" onclick="deleteOrderDoc('${o.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    };
+
+    window.completeShopDelivery = async function(id) {
+      const o = savedOrders.find(x => x.id === id);
+      if (!o) return;
+      const enteredOtp = (document.getElementById(`delOtp-${id}`).value || "").trim();
+      if (o.memoOtp && enteredOtp !== String(o.memoOtp)) {
+        alert(`❌ মেমো OTP সঠিক নয়! সঠিক OTP: ${o.memoOtp}`);
+        return;
+      }
+      const paidNow = Number(document.getElementById(`delPay-${id}`).value) || 0;
+      const discountAmt = Number(document.getElementById(`delDisc-${id}`).value) || 0;
+      const newAdvance = (Number(o.advance) || 0) + paidNow;
+      const newDue = Math.max(0, (Number(o.totalBill) || 0) - newAdvance - discountAmt);
+
+      await updateDoc(doc(db, "erp_orders", id), {
+        advance: newAdvance,
+        discount: discountAmt,
+        dueAmount: newDue,
+        delivered: true,
+        workStatus: "ডেলিভারি সম্পন্ন"
+      });
+      if (paidNow > 0 && typeof recordCustomerDuePaymentLog === "function") {
+        recordCustomerDuePaymentLog(o.id, o.custName, paidNow, newDue);
+      }
+      alert("✅ ডেলিভারি সফলভাবে কমপ্লিট হয়েছে!");
+    };
+
+    window.populateDueSelect = function() {
+      const sel = document.getElementById("due-customer-select");
+      if (!sel) return;
+      const groups = new Map();
+      savedOrders.filter(o => Number(o.dueAmount) > 0).forEach(o => {
+        const key = normalizePhoneKey(o.custPhone) || `name:${String(o.custName||'').toLowerCase()}`;
+        if (!groups.has(key)) groups.set(key, { key, name:o.custName, phone:o.custPhone, due:0, orders:[] });
+        const g = groups.get(key);
+        g.due += Number(o.dueAmount)||0;
+        g.orders.push(o);
+      });
+      const list = Array.from(groups.values());
+      sel.innerHTML = list.length
+        ? list.map(g => `<option value="${g.key}">${g.name} (${g.phone || '-'}) — সর্বমোট বকেয়া ₹${g.due}</option>`).join("")
+        : `<option value="">কোনো কাস্টমার বকেয়া নেই</option>`;
+      if (typeof renderCustomerDueHistory === "function") renderCustomerDueHistory();
+    };
+
+    window.collectCustomerDue = async function() {
+      const customerKey = document.getElementById("due-customer-select").value;
+      let amount = Number(document.getElementById("due-customer-amount").value) || 0;
+      if (!customerKey || amount <= 0) return alert("কাস্টমার ও জমার সঠিক পরিমাণ দিন।");
+      const customerOrders = savedOrders
+        .filter(o => (normalizePhoneKey(o.custPhone) || `name:${String(o.custName||'').toLowerCase()}`) === customerKey && Number(o.dueAmount) > 0)
+        .sort((a,b)=>String(a.deliveryDate||'').localeCompare(String(b.deliveryDate||'')));
+      const totalDue = customerOrders.reduce((sum,o)=>sum+(Number(o.dueAmount)||0),0);
+      if (amount > totalDue) return alert(`জমার পরিমাণ মোট বকেয়া ₹${totalDue} টাকার বেশি হতে পারবে না।`);
+      for (const o of customerOrders) {
+        if (amount <= 0) break;
+        const paidForOrder = Math.min(amount, Number(o.dueAmount)||0);
+        const newAdv = (Number(o.advance)||0) + paidForOrder;
+        const newDue = Math.max(0, (Number(o.totalBill)||0) - newAdv - (Number(o.discount)||0));
+        await updateDoc(doc(db, "erp_orders", o.id), { advance:newAdv, dueAmount:newDue });
+        if (typeof recordCustomerDuePaymentLog === "function") recordCustomerDuePaymentLog(o.id, o.custName, paidForOrder, newDue);
+        amount -= paidForOrder;
+      }
+      document.getElementById("due-customer-amount").value = "";
+      alert("✅ কাস্টমারের মোট বকেয়া থেকে পেমেন্ট আপডেট হয়েছে!");
+    };
+
+  
+window.dispatchEvent(new Event('nlt-backend-ready'));
+} catch (e) {
+  console.error('Firebase load failed:', e);
+  alert('সার্ভার সংযোগ লোড হয়নি। ইন্টারনেট চালু করে পেজটি আবার খুলুন।');
+}
+})();
