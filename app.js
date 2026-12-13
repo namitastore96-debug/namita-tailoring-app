@@ -297,6 +297,7 @@
     }
 
     function initScreens() {
+      if (window.__nltStaff) return;
       const mode = getPortalMode();
       document.getElementById('login-shop-title').innerText = erpConfig.shopName;
       document.getElementById('login-shop-sub').innerText = `${erpConfig.shopAddress}${erpConfig.shopPhone ? ' • 📞 ' + erpConfig.shopPhone : ''}`;
@@ -393,6 +394,7 @@
     });
 
     function ownerLogout() {
+      if (window.__nltStaff) return staffLogout();
       localStorage.removeItem('nlt_owner_until');
       initScreens();
     }
@@ -576,18 +578,18 @@
 
       const payload = buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge);
       homeDeliveries.unshift(payload);
-      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      saveHomeDelLocal();
       try {
         if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
         await window.__syncHomeDeliveryToFirebase(payload);
-        waAutoSendDelivery(payload);
+        const wa = await waAutoSendDelivery(payload);
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
-        alert(`✅ আপনার হোম ডেলিভারি রিকোয়েস্ট (চার্জ ₹${charge}) সফলভাবে জমা হয়েছে!`);
+        waShowDeliveryResult(`✅ আপনার হোম ডেলিভারি রিকোয়েস্ট (চার্জ ₹${charge}) জমা হয়েছে!`, wa);
       } catch (err) {
         console.error(err);
         homeDeliveries = homeDeliveries.filter(d => d.id !== payload.id);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         updateHomeDeliveryNotifications();
         alert('❌ রিকোয়েস্ট ডাটাবেসে জমা হয়নি। ইন্টারনেট/Firebase Rules পরীক্ষা করে আবার চেষ্টা করুন।');
         return;
@@ -598,17 +600,17 @@
     async function resubmitCustomerHomeDeliveryRequest(existingId, orderId, memoNo, custName, custPhone, address, charge) {
       const payload = buildHomeDeliveryRecordPayload(orderId, memoNo, custName, custPhone, address, charge, existingId);
       homeDeliveries = homeDeliveries.map(d => d.id === existingId ? payload : d);
-      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      saveHomeDelLocal();
       try {
         if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
         await window.__syncHomeDeliveryToFirebase(payload);
-        waAutoSendDelivery(payload);
+        const wa = await waAutoSendDelivery(payload);
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
-        alert('✅ হোম ডেলিভারি রিকোয়েস্ট পুনরায় জমা হয়েছে!');
+        waShowDeliveryResult('✅ হোম ডেলিভারি রিকোয়েস্ট আবার জমা হয়েছে!', wa);
       } catch (err) {
         console.error(err);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         updateHomeDeliveryNotifications();
         alert('❌ রিকোয়েস্ট জমা হয়নি। Firebase Rules/ইন্টারনেট পরীক্ষা করুন।');
         return;
@@ -655,6 +657,7 @@
       document.getElementById('memberPortalDashboard').classList.remove('hidden');
       document.getElementById('memberWelcomeText').innerText = `স্বাগতম, ${member.name} (${member.role})`;
       const perms = member.permissions || [];
+      if (mode === 'staff' && perms.length) { enterStaffMode(member); return; }
       document.getElementById('memberPermissionsBadge').innerText = perms.length
         ? 'অনুমোদিত পারমিশন: ' + perms.map(p => PERMISSION_LABELS[p] || p).join(', ')
         : 'এখনো কোনো পারমিশন দেওয়া হয়নি।';
@@ -777,7 +780,7 @@
       try {
         await window.__syncHomeDeliveryToFirebase(updated);
         homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         renderDeliveryBoyPortal(activeDeliveryPortalMember);
         if (typeof renderHomeDeliveries === 'function') renderHomeDeliveries();
         alert('ব্যর্থ ডেলিভারি নথিভুক্ত হয়েছে। মাল দোকানে ফেরত দিয়ে “মাল দোকানে ফেরত দিলাম” চাপুন।');
@@ -793,7 +796,7 @@
       try {
         await window.__syncHomeDeliveryToFirebase(updated);
         homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         renderDeliveryBoyPortal(activeDeliveryPortalMember);
         if (typeof renderHomeDeliveries === 'function') renderHomeDeliveries();
         alert('দোকানে পণ্য ফেরতের তথ্য সেভ হয়েছে। এখন মালিক চাইলে আবার ডেলিভারি দিতে পারবেন।');
@@ -809,7 +812,7 @@
       try {
         await window.__syncHomeDeliveryToFirebase(updated);
         homeDeliveries = homeDeliveries.map(d => d.id === id ? updated : d);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
         alert('অর্ডারটি আবার ডেলিভারির জন্য প্রস্তুত। এবার নতুন ডেলিভারি বয় নির্বাচন করে পাঠান।');
@@ -991,15 +994,16 @@
         const url = URL.createObjectURL(file);
         const img = new Image();
         img.onload = () => {
-          const r = Math.min(1, 720 / Math.max(img.naturalWidth, img.naturalHeight));
+          const r = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(img.naturalWidth * r));
           canvas.height = Math.max(1, Math.round(img.naturalHeight * r));
           const ctx = canvas.getContext('2d');
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const out = canvas.toDataURL('image/jpeg', 0.62);
+          const out = canvas.toDataURL('image/jpeg', 0.85);
           canvas.width = canvas.height = 0;
           URL.revokeObjectURL(url);
           resolve(out);
@@ -1049,50 +1053,46 @@
       });
     }
 
+    // সবচেয়ে ভালো কোয়ালিটি থেকে শুরু; Firestore-এর 1MB সীমায় যে ধাপটি ধরে সেটিই রাখা হয়।
+    // প্রতিবার মূল ছবি থেকে কমপ্রেস হয়, তাই বারবার কমপ্রেসে ছবি নষ্ট হয় না।
     async function optimizeOrderItemsForFirestore(items) {
       const list = Array.isArray(items) ? items : [];
-      const cloned = await Promise.all(list.map(async (item) => {
-        const copy = { ...item };
-        if (copy.samplePhoto) {
-          copy.samplePhoto = await compressDataUrlAsync(copy.samplePhoto, 640, 0.58);
-        }
-        if (Array.isArray(copy.catalogPhotos) && copy.catalogPhotos.length) {
-          copy.catalogPhotos = await Promise.all(
-            copy.catalogPhotos.slice(0, 3).map(src => compressDataUrlAsync(src, 520, 0.50))
-          );
-        }
-        return copy;
-      }));
-
-      const MAX_BYTES = 900000; // Safe margin below Firestore's 1,048,487-byte field limit
+      const MAX_BYTES = 900000;
       const getBytes = (arr) => new TextEncoder().encode(JSON.stringify(arr)).length;
-      if (getBytes(cloned) <= MAX_BYTES) return cloned;
-
-      // Second pass: stronger compression if multiple items/photos are still large
-      for (const item of cloned) {
-        if (item.samplePhoto) {
-          item.samplePhoto = await compressDataUrlAsync(item.samplePhoto, 420, 0.42);
+      if (getBytes(list) <= MAX_BYTES) return list;
+      const tiers = [[1280, 0.80], [1080, 0.76], [900, 0.72], [760, 0.66], [640, 0.58], [480, 0.50], [360, 0.40], [240, 0.30]];
+      let result = list;
+      for (const [dim, q] of tiers) {
+        result = [];
+        for (const item of list) {
+          const copy = { ...item };
+          if (copy.samplePhoto) copy.samplePhoto = await compressDataUrlAsync(copy.samplePhoto, dim, q);
+          if (Array.isArray(copy.catalogPhotos)) {
+            copy.catalogPhotos = [];
+            for (const src of item.catalogPhotos.slice(0, 3)) copy.catalogPhotos.push(await compressDataUrlAsync(src, dim, q));
+          }
+          result.push(copy);
         }
-        if (Array.isArray(item.catalogPhotos) && item.catalogPhotos.length) {
-          item.catalogPhotos = await Promise.all(
-            item.catalogPhotos.map(src => compressDataUrlAsync(src, 360, 0.38))
-          );
-        }
+        if (getBytes(result) <= MAX_BYTES) break;
       }
-      if (getBytes(cloned) <= MAX_BYTES) return cloned;
+      return result;
+    }
 
-      // Third pass: ultra-compact thumbnails so order never fails to save
-      for (const item of cloned) {
-        if (item.samplePhoto) {
-          item.samplePhoto = await compressDataUrlAsync(item.samplePhoto, 280, 0.32);
+    // মাপ ছবি ব্রাউজারে রাখার জায়গা সীমিত (প্রায় 5MB); ভরে এলে সবচেয়ে পুরনো ছবিগুলো আগে ছোট করা হয়।
+    let pmSaveChain = Promise.resolve();
+    function savePmSafe() {
+      pmSaveChain = pmSaveChain.then(async () => {
+        for (const [dim, q] of [[900, 0.70], [600, 0.60]]) {
+          for (let i = photoMeasurements.length - 1; i >= 0 && JSON.stringify(photoMeasurements).length > 3500000; i--) {
+            const row = photoMeasurements[i];
+            if (Array.isArray(row.photos)) row.photos = await Promise.all(row.photos.map(p => compressDataUrlAsync(p, dim, q)));
+            if (row.photo) row.photo = (row.photos && row.photos[0]) || await compressDataUrlAsync(row.photo, dim, q);
+          }
         }
-        if (Array.isArray(item.catalogPhotos) && item.catalogPhotos.length) {
-          item.catalogPhotos = await Promise.all(
-            item.catalogPhotos.map(src => compressDataUrlAsync(src, 240, 0.28))
-          );
-        }
-      }
-      return cloned;
+        try { localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements)); }
+        catch (e) { console.warn(e); waToast('⚠️ এই ফোনে জায়গা ভরে গেছে, মাপ ছবি স্থায়ীভাবে সেভ হয়নি', false); }
+      });
+      return pmSaveChain;
     }
     window.__optimizeOrderItemsForFirestore = optimizeOrderItemsForFirestore;
 
@@ -1400,7 +1400,7 @@
         if (existingIndex >= 0) photoMeasurements[existingIndex] = { ...photoMeasurements[existingIndex], ...record };
         else photoMeasurements.unshift(record);
       });
-      try { localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements)); }
+      try { savePmSafe(); }
       catch (storageErr) { console.warn('Measurement photo cache is full; cloud orders will rebuild this history on reload.', storageErr); }
       if (typeof renderPhotoMeasurements === 'function') renderPhotoMeasurements();
     }
@@ -1465,36 +1465,41 @@
 
     async function generateCustomerMemoCanvasDataUrl(order) {
       const canvas = document.createElement('canvas');
-      canvas.width = 780;
+      const W = 780;
       const items = order.items || [];
-      // অনেক আইটেম থাকলে মেমোর উচ্চতা বাড়ে; মোবাইলে মেমরি সুরক্ষার জন্য একটি
-      // যৌক্তিক সর্বোচ্চ সীমা রাখা হলো (সাধারণ অর্ডারে এটি কখনোই স্পর্শ করবে না)।
-      canvas.height = Math.min(630 + items.length * 108, 9000);
+      const rowHeights = items.map(it => collectAllItemPhotos(it).length ? 290 : 84);
+      const H = Math.min(540 + rowHeights.reduce((s, r) => s + r + 12, 0), 9000);
+      const scale = Math.min(2.5, Math.sqrt(12000000 / (W * H)));
+      canvas.width = Math.floor(W * scale);
+      canvas.height = Math.floor(H * scale);
       const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.scale(scale, scale);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
-      const outerGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      const outerGrad = ctx.createLinearGradient(0, 0, W, H);
       outerGrad.addColorStop(0, '#ff007f');
       outerGrad.addColorStop(0.5, '#7928ca');
       outerGrad.addColorStop(1, '#00c6ff');
       ctx.fillStyle = outerGrad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, W, H);
 
-      const cardGrad = ctx.createLinearGradient(24, 24, canvas.width - 24, canvas.height - 24);
+      const cardGrad = ctx.createLinearGradient(24, 24, W - 24, H - 24);
       cardGrad.addColorStop(0, '#fffbeb');
       cardGrad.addColorStop(0.5, '#fdf2f8');
       cardGrad.addColorStop(1, '#eef2ff');
       ctx.fillStyle = cardGrad;
       ctx.beginPath();
-      ctx.roundRect(24, 24, canvas.width - 48, canvas.height - 48, 24);
+      ctx.roundRect(24, 24, W - 48, H - 48, 24);
       ctx.fill();
 
-      const headGrad = ctx.createLinearGradient(40, 40, canvas.width - 40, 140);
+      const headGrad = ctx.createLinearGradient(40, 40, W - 40, 140);
       headGrad.addColorStop(0, '#312e81');
       headGrad.addColorStop(0.6, '#86198f');
       headGrad.addColorStop(1, '#be123c');
       ctx.fillStyle = headGrad;
       ctx.beginPath();
-      ctx.roundRect(40, 40, canvas.width - 80, 102, 18);
+      ctx.roundRect(40, 40, W - 80, 102, 18);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
@@ -1513,7 +1518,7 @@
 
       ctx.fillStyle = '#e0e7ff';
       ctx.beginPath();
-      ctx.roundRect(48, 156, canvas.width - 96, 68, 14);
+      ctx.roundRect(48, 156, W - 96, 68, 14);
       ctx.fill();
 
       ctx.fillStyle = '#1e1b4b';
@@ -1530,47 +1535,53 @@
         ctx.strokeStyle = '#c084fc';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(48, y, canvas.width - 96, 94, 14);
+        ctx.roundRect(48, y, W - 96, rowHeights[i], 14);
         ctx.fill();
         ctx.stroke();
 
-        const primaryPhoto = it.samplePhoto || '';
-        const photoImg = await loadImageElement(primaryPhoto);
-        if (photoImg) {
-          ctx.drawImage(photoImg, 60, y + 12, 70, 70);
-        } else {
-          ctx.fillStyle = '#fae8ff';
-          ctx.fillRect(60, y + 12, 70, 70);
-          ctx.fillStyle = '#86198f';
-          ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
-          ctx.fillText('স্যাম্পল', 74, y + 52);
-        }
-
         ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 18px "Hind Siliguri", sans-serif';
-        ctx.fillText(`${i + 1}. ${it.garment} — ₹${it.price}`, 144, y + 36);
+        ctx.font = 'bold 19px "Hind Siliguri", sans-serif';
+        ctx.fillText(`${i + 1}. ${it.garment} — ₹${it.price}`, 64, y + 32);
 
         const photoTags = [
-          it.samplePhoto ? 'স্যাম্পল ছবি যুক্ত' : '',
-          '' ,
           it.designNo ? `ডিজাইন: ${it.designNo}` : '',
           it.picoChecked ? `পিকো: ₹${it.picoPrice}` : '',
           it.interlockChecked ? `ইন্টারলক: ₹${it.interlockPrice}` : ''
         ].filter(Boolean).join(' • ');
-
         ctx.fillStyle = '#6d28d9';
-        ctx.font = '600 14px "Hind Siliguri", sans-serif';
-        ctx.fillText(photoTags || 'স্ট্যান্ডার্ড সেলাই', 144, y + 66);
+        ctx.font = '600 15px "Hind Siliguri", sans-serif';
+        ctx.fillText((collectAllItemPhotos(it).length ? '' : 'ছবি নেই • ') + (photoTags || 'স্ট্যান্ডার্ড সেলাই'), 64, y + 58);
 
-        y += 106;
+        const photos = collectAllItemPhotos(it).slice(0, 4);
+        const slotW = photos.length ? Math.min(320, (652 - (photos.length - 1) * 10) / photos.length) : 0;
+        for (let p = 0; p < photos.length; p++) {
+          const img = await loadImageElement(photos[p].src);
+          const px = 64 + p * (slotW + 10);
+          if (!img || !img.naturalWidth) {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(px, y + 72, slotW, 190);
+            ctx.fillStyle = '#475569';
+            ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
+            ctx.fillText('ছবি লোড হয়নি', px + 8, y + 170);
+            continue;
+          }
+          const r = Math.min(slotW / img.naturalWidth, 190 / img.naturalHeight);
+          const w = img.naturalWidth * r, h = img.naturalHeight * r;
+          ctx.drawImage(img, px + (slotW - w) / 2, y + 72 + (190 - h) / 2, w, h);
+          ctx.fillStyle = '#1e1b4b';
+          ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
+          ctx.fillText(photos[p].label, px, y + 280);
+        }
+
+        y += rowHeights[i] + 12;
       }
 
-      const billGrad = ctx.createLinearGradient(48, y + 4, canvas.width - 48, y + 92);
+      const billGrad = ctx.createLinearGradient(48, y + 4, W - 48, y + 92);
       billGrad.addColorStop(0, '#059669');
       billGrad.addColorStop(1, '#0d9488');
       ctx.fillStyle = billGrad;
       ctx.beginPath();
-      ctx.roundRect(48, y + 4, canvas.width - 96, 88, 16);
+      ctx.roundRect(48, y + 4, W - 96, 88, 16);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
@@ -1584,15 +1595,15 @@
       const linkText = typeof window.__getCustomerStatusLink === 'function' ? window.__getCustomerStatusLink(order) : getShareableBaseUrl();
       ctx.fillStyle = '#1e1b4b';
       ctx.font = 'bold 13px "Hind Siliguri", sans-serif';
-      let nextY = wrapCanvasText(ctx, STATUS_LINK_GUIDE, 48, y + 114, canvas.width - 96, 17);
+      let nextY = wrapCanvasText(ctx, STATUS_LINK_GUIDE, 48, y + 114, W - 96, 17);
       ctx.fillStyle = '#4338ca';
-      nextY = wrapCanvasText(ctx, `লিংক: ${linkText}`, 48, nextY, canvas.width - 96, 17);
+      nextY = wrapCanvasText(ctx, `লিংক: ${linkText}`, 48, nextY, W - 96, 17);
 
       ctx.fillStyle = '#fff1f2';
       ctx.strokeStyle = '#fb7185';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(48, nextY + 4, canvas.width - 96, 76, 12);
+      ctx.roundRect(48, nextY + 4, W - 96, 76, 12);
       ctx.fill();
       ctx.stroke();
 
@@ -1601,21 +1612,21 @@
       ctx.fillText('দোকানের শর্তাবলী:', 60, nextY + 24);
       ctx.fillStyle = '#334155';
       ctx.font = '13px "Hind Siliguri", sans-serif';
-      wrapCanvasText(ctx, erpConfig.shopTerms || DEFAULT_TERMS, 60, nextY + 44, canvas.width - 120, 17);
+      wrapCanvasText(ctx, erpConfig.shopTerms || DEFAULT_TERMS, 60, nextY + 44, W - 120, 17);
 
       // আগে এখানে canvas.toDataURL('image/png') রিটার্ন হতো, আর কল করার জায়গায়
       // সেই বিশাল base64 স্ট্রিংকে আবার fetch() দিয়ে Blob-এ রূপান্তর করা হতো।
       // মোবাইল WebView-তে এই fetch(dataURL) ধাপটিই মূলত মেমরি ওভারফ্লো করিয়ে
       // অ্যাপ ক্র্যাশ করাচ্ছিল (ইনভয়েস/মেমো ছবিসহ পাঠানোর সময়)। এখন canvas.toBlob()
       // দিয়ে সরাসরি (ও হালকা JPEG ফরম্যাটে) Blob বানানো হচ্ছে, কোনো দ্বিতীয় বড় কপি ছাড়াই।
-      // কোয়ালিটি বাড়ানো হলো (0.85 → 0.93) যাতে মেমোর লেখা/সংখ্যা স্পষ্ট ও পড়ার মতো থাকে।
+      // কোয়ালিটি বাড়ানো হলো (0.85 → 0.95) যাতে মেমোর লেখা/সংখ্যা স্পষ্ট ও পড়ার মতো থাকে।
       if (canvas.toBlob) {
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.93));
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
         canvas.width = canvas.height = 0;
         if (blob) return blob;
       }
       // শুধু পুরনো ব্রাউজারের জন্য ফলব্যাক (canvas.toBlob না থাকলে)
-      return canvas.toDataURL('image/jpeg', 0.93);
+      return canvas.toDataURL('image/jpeg', 0.95);
     }
 
     function collectAllItemPhotos(item) {
@@ -1666,8 +1677,8 @@
       const rowHeight = 520;
       const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
         (window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
-      const requestedScale = isMobileDevice ? 1 : 2;
-      const maxCanvasPixels = isMobileDevice ? 3500000 : 12000000;
+      const requestedScale = 2;
+      const maxCanvasPixels = isMobileDevice ? 10000000 : 14000000;
       const logicalHeight = 190 + items.length * rowHeight;
       const scale = Math.min(requestedScale, Math.sqrt(maxCanvasPixels / (logicalWidth * logicalHeight)));
       const canvas = document.createElement('canvas');
@@ -1696,21 +1707,21 @@
         ctx.fillText(`${idx + 1}. ${it.garment || 'পোশাক'}${it.designNo ? ' • ডিজাইন: ' + it.designNo : ''}`, 52, y + 30);
 
         const photos = collectAllItemPhotos(it).slice(0, 3);
-        const photoSlots = [52, 286, 520];
+        const slotW = (688 - (Math.max(1, photos.length) - 1) * 14) / Math.max(1, photos.length);
         if (photos.length) {
           for (let pIdx = 0; pIdx < photos.length; pIdx++) {
             const imgEl = await loadImageElement(photos[pIdx].src);
-            const px = photoSlots[pIdx];
+            const px = 52 + pIdx * (slotW + 14);
             if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
               // Larger catalog/sample previews; fit without cropping or stretching.
-              const maxW = 214, maxH = 232;
-              const ratio = Math.min(maxW / imgEl.naturalWidth, maxH / imgEl.naturalHeight, 1);
+              const maxW = slotW, maxH = 396;
+              const ratio = Math.min(maxW / imgEl.naturalWidth, maxH / imgEl.naturalHeight);
               const w = imgEl.naturalWidth * ratio, h = imgEl.naturalHeight * ratio;
               ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
               ctx.beginPath(); ctx.roundRect(px - 5, y + 48 - 5, maxW + 10, maxH + 10, 8); ctx.fill(); ctx.stroke();
               ctx.drawImage(imgEl, px + (maxW - w) / 2, y + 48 + (maxH - h) / 2, w, h);
               ctx.fillStyle = '#1e1b4b'; ctx.font = 'bold 12px "Hind Siliguri", sans-serif';
-              ctx.fillText(photos[pIdx].label, px, y + 302);
+              ctx.fillText(photos[pIdx].label, px, y + 470);
             }
           }
         } else {
@@ -1746,10 +1757,10 @@
       // in mobile memory. Keep a data-URL fallback for older browsers.
       // কোয়ালিটি বাড়ানো হলো (0.9 → 0.93) যাতে মাপ ও ক্যাটালগ ছবি কারিগরের কাছে স্পষ্ট দেখায়।
       if (canvas.toBlob) {
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.93));
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
         if (blob) { canvas.width = canvas.height = 0; return blob; }
       }
-      return canvas.toDataURL('image/jpeg', 0.93);
+      return canvas.toDataURL('image/jpeg', 0.95);
     }
 
     async function generateKarigarImageDataUrl(item) {
@@ -1781,6 +1792,34 @@
       window.__sendOrderMemoNow(latestMemoObject.id);
     }
 
+    // অর্ডারের স্যাম্পল ও ক্যাটালগ ছবি (দোকান ডেলিভারি, মেমো ও অর্ডার তালিকা)
+    const photoAttr = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function photoLoadFailed(img) {
+      const box = document.createElement('div');
+      box.className = 'w-full h-32 flex items-center justify-center text-center text-xs text-slate-500 bg-slate-100';
+      box.textContent = 'ছবি লোড হয়নি';
+      img.replaceWith(box);
+    }
+
+    function itemPhotosHtml(item) {
+      const photos = collectAllItemPhotos(item || {});
+      if (!photos.length) return '<div class="rounded-lg border border-dashed border-slate-300 bg-white text-slate-500 text-xs text-center py-3">এই আইটেমে কোনো ছবি নেই</div>';
+      return `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${photos.map(p => `
+        <figure class="rounded-lg overflow-hidden border border-slate-200 bg-white">
+          <img loading="lazy" decoding="async" src="${photoAttr(p.src)}" alt="${photoAttr((item.garment || '') + ' - ' + p.label)}" onclick="openPhotoZoom(this.src, this.alt)" onerror="photoLoadFailed(this)" class="w-full h-32 object-contain cursor-zoom-in">
+          <figcaption class="text-[11px] font-bold text-center text-slate-700 bg-slate-100 py-0.5">${photoAttr(p.label)}</figcaption>
+        </figure>`).join('')}</div>`;
+    }
+
+    function orderPhotosHtml(order) {
+      return (order.items || []).map((it, i) => `
+        <div class="space-y-1">
+          <p class="text-xs font-bold text-indigo-900">${i + 1}. ${photoAttr(it.garment || 'পোশাক')}${it.designNo ? ' • ডিজাইন: ' + photoAttr(it.designNo) : ''}</p>
+          ${itemPhotosHtml(it)}
+        </div>`).join('');
+    }
+
     function renderLatestMemoCard(order) {
       latestMemoObject = order;
       const card = document.getElementById('latest-memo-preview-card');
@@ -1792,17 +1831,13 @@
       title.innerHTML = `<span class="block text-xs sm:text-sm font-semibold text-amber-200 mb-0.5">${cardShopMeta}</span>মেমো #${order.memoNo || '-'} — ${order.custName} <span class="inline-block bg-amber-400 text-slate-950 text-xs sm:text-sm px-2.5 py-0.5 rounded-lg ml-1">OTP: ${order.memoOtp || '-'}</span>`;
 
       const itemsHtml = (order.items || []).map((it, idx) => {
-        const thumbs = [];
-        if (it.samplePhoto) thumbs.push(`<img loading="lazy" decoding="async" src="${it.samplePhoto}" onclick="openPhotoZoom(this.src, '${it.garment} - কাস্টমার স্যাম্পল')" title="কাস্টমারের দেওয়া স্যাম্পল ছবি" class="w-12 h-12 rounded-lg object-cover border-2 border-amber-300 shrink-0 cursor-zoom-in">`);
         return `
-          <div class="flex items-center gap-3 bg-white/15 p-2.5 rounded-xl border border-white/15">
-            <div class="flex gap-1.5 shrink-0">
-              ${thumbs.length ? thumbs.join('') : `<div class="w-12 h-12 rounded-lg bg-white/20 flex items-center justify-center text-[11px]">স্যাম্পল</div>`}
-            </div>
+          <div class="space-y-2 bg-white/15 p-2.5 rounded-xl border border-white/15">
             <div class="min-w-0">
               <p class="font-bold">${idx + 1}. ${it.garment} — ₹${it.price}</p>
               <p class="text-xs text-amber-100">${it.designNo ? 'ডিজাইন: ' + it.designNo : ''} ${it.picoChecked ? '• পিকো ₹' + it.picoPrice : ''} ${it.interlockChecked ? '• ইন্টারলক ₹' + it.interlockPrice : ''}</p>
             </div>
+            ${itemPhotosHtml(it)}
           </div>
         `;
       }).join('');
@@ -2382,7 +2417,7 @@
         photos: currentPmPhotosBase64.slice(0, 3),
         photo: currentPmPhotosBase64[0] || ''
       });
-      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      savePmSafe();
       document.getElementById('pm-name').value = '';
       document.getElementById('pm-phone').value = '';
       document.getElementById('pm-address').value = '';
@@ -2469,7 +2504,7 @@
         photos: combinedPhotos.slice(0, 4),
         photo: combinedPhotos[0] || ''
       };
-      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      savePmSafe();
       closePmEditModal();
       renderPhotoMeasurements();
     }
@@ -2477,7 +2512,7 @@
     function deletePhotoMeasurement(id) {
       if (!confirm('এই রেকর্ডটি ডিলিট করতে চান?')) return;
       photoMeasurements = photoMeasurements.filter(x => x.id !== id);
-      localStorage.setItem('nlt_photo_meas_v7', JSON.stringify(photoMeasurements));
+      savePmSafe();
       renderPhotoMeasurements();
     }
 
@@ -2895,7 +2930,7 @@
       };
 
       homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
-      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      saveHomeDelLocal();
       try {
         if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
         await window.__syncHomeDeliveryToFirebase(updatedRec);
@@ -2909,7 +2944,7 @@
         if (waWindow && !waWindow.closed) waWindow.close();
         console.error(err);
         homeDeliveries = homeDeliveries.map(d => d.id === id ? originalRec : d);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
         alert('❌ Accept/ডাটাবেস আপডেট হয়নি। Firebase Rules ও ইন্টারনেট পরীক্ষা করুন।');
@@ -2934,7 +2969,7 @@
         updatedAtIso: new Date().toISOString()
       };
       homeDeliveries = homeDeliveries.map(d => d.id === id ? updatedRec : d);
-      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      saveHomeDelLocal();
       try {
         if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
         await window.__syncHomeDeliveryToFirebase(updatedRec);
@@ -2948,7 +2983,7 @@
         if (waWindow && !waWindow.closed) waWindow.close();
         console.error(err);
         homeDeliveries = homeDeliveries.map(d => d.id === id ? originalRec : d);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
         alert('❌ ডেলিভারি Dispatch/ডাটাবেস আপডেট হয়নি। Firebase Rules ও ইন্টারনেট পরীক্ষা করুন।');
@@ -2963,7 +2998,7 @@
         updatedRec = { ...d, status: 'Cancelled', updatedAtIso: new Date().toISOString() };
         return updatedRec;
       });
-      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      saveHomeDelLocal();
       if (updatedRec && typeof window.__syncHomeDeliveryToFirebase === 'function') {
         window.__syncHomeDeliveryToFirebase(updatedRec);
       }
@@ -2982,13 +3017,13 @@
         // Remove from Firestore first. Do not show a false successful delete.
         await window.__deleteHomeDeliveryFromFirebase(id);
         homeDeliveries = homeDeliveries.filter(d => d.id !== id);
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
       } catch (err) {
         console.error('Home delivery delete failed:', err);
         homeDeliveries = previousRows;
-        localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+        saveHomeDelLocal();
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
         alert('❌ Firebase থেকে রেকর্ড ডিলিট হয়নি। ইন্টারনেট ও Firestore Rules পরীক্ষা করুন।');
@@ -3435,7 +3470,7 @@ const WA_DEFAULT_DELIVERY_TEMPLATE = `🛵 *নতুন হোম ডেলি�
 
 // ভারতের ১০ সংখ্যার নম্বরের আগে 91 যোগ হয়
 function waNormalizePhone(raw) {
-  let d = String(raw || '').replace(/\D/g, '').replace(/^0+/, '');
+  let d = String(raw || '').replace(/[০-৯]/g, c => '০১২৩৪৫৬৭৮৯'.indexOf(c)).replace(/\D/g, '').replace(/^0+/, '');
   if (d.length === 10) d = '91' + d;
   return d.length >= 11 ? d : '';
 }
@@ -3526,12 +3561,33 @@ async function waAutoSendMemo(order) {
 
 // কাস্টমারের ডিভাইস থেকেই দোকানের নম্বরে যায়; ব্যর্থ হলেও রিকোয়েস্ট সেভ থাকে
 async function waAutoSendDelivery(payload) {
-  if (erpConfig.waAutoEnabled !== true) return;
-  try {
-    await waGatewaySend(erpConfig.waShopNumber || erpConfig.shopPhone, waBuildDeliveryMessage(payload));
-  } catch (err) {
-    console.error('WhatsApp delivery alert failed:', err);
+  const shop = String(erpConfig.waShopNumber || erpConfig.shopPhone || '').split(/[,\/|;&]/)[0];
+  const phone = waNormalizePhone(shop);
+  const text = waBuildDeliveryMessage(payload);
+  if (erpConfig.waAutoEnabled === true && phone) {
+    try { await waGatewaySend(phone, text); return { sent: true }; }
+    catch (err) { console.error('WhatsApp delivery alert failed:', err); }
   }
+  // গেটওয়ে বন্ধ/ব্যর্থ হলে কাস্টমারের WhatsApp থেকে দোকানে পাঠানোর লিংক
+  return { sent: false, url: phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : '' };
+}
+
+function waShowDeliveryResult(title, result) {
+  document.getElementById('nlt-hd-result')?.remove();
+  const box = document.createElement('div');
+  box.id = 'nlt-hd-result';
+  box.className = 'fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4';
+  const info = result.sent ? 'দোকানের WhatsApp-এ খবর পাঠানো হয়েছে।'
+    : result.url ? 'শেষ ধাপ: নিচের বোতাম চেপে WhatsApp খুলুন, তারপর Send চাপুন।'
+    : 'দোকানের WhatsApp নম্বর সেট করা নেই। অনুগ্রহ করে দোকানে ফোন করুন।';
+  box.innerHTML = `<div class="bg-white rounded-2xl p-5 w-full max-w-sm space-y-3 text-center">
+    <p class="font-bold text-slate-900">${title}</p><p class="text-sm text-slate-700">${info}</p>
+    ${result.url ? `<a href="${result.url}" target="_blank" rel="noopener" class="block bg-emerald-600 text-white font-bold rounded-lg py-3">📲 দোকানে WhatsApp পাঠান</a>` : ''}
+    <button type="button" class="w-full border rounded-lg py-2 text-sm font-bold">বন্ধ করুন</button></div>`;
+  box.querySelector('button').onclick = () => box.remove();
+  document.body.appendChild(box);
+  // মোবাইলে WhatsApp নিজে থেকেই খোলার চেষ্টা
+  if (result.url && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) setTimeout(() => { if (box.isConnected) location.href = result.url; }, 1200);
 }
 
 /* ---- সব WhatsApp বোতাম ও স্বয়ংক্রিয় মেসেজের কেন্দ্রীয় ব্যবস্থা ----
@@ -3871,6 +3927,66 @@ function nltOwnerLoggedIn() {
   return Date.now() < Number(localStorage.getItem('nlt_owner_until') || 0);
 }
 
+/* ---- স্টাফ প্যানেল: মালিকের আসল ফর্ম/বোতাম, শুধু অনুমোদিত অংশ দেখা যায় ---- */
+function saveHomeDelLocal() {
+  try { localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries)); }
+  catch (e) { localStorage.removeItem('nlt_home_del_v7'); console.warn('home delivery cache skipped', e); }
+}
+
+function staffAllowedTabs() {
+  return (window.__nltStaff?.permissions || []).filter(p => document.getElementById('tab-' + p));
+}
+
+function applyStaffPermissions() {
+  const allowed = staffAllowedTabs();
+  document.querySelectorAll('#owner-erp-app [onclick^="switchTab("], #owner-erp-app [onclick^="openNext7"]').forEach(el => {
+    const tab = (el.getAttribute('onclick').match(/switchTab\('([^']+)'/) || [])[1] || 'orders-list';
+    el.classList.toggle('nlt-noperm', !allowed.includes(tab));
+  });
+  document.querySelectorAll('.nlt-user-label').forEach(el => { el.textContent = `স্টাফ: ${window.__nltStaff.name}`; });
+}
+
+function enterStaffMode(member) {
+  window.__nltStaff = member;
+  if (!staffAllowedTabs().length) { window.__nltStaff = null; alert('কোনো পারমিশন সক্রিয় নেই। মালিকের সাথে যোগাযোগ করুন।'); return; }
+  try { localStorage.setItem('nlt_staff_session', JSON.stringify({ id: member.id, until: Date.now() + 12 * 3600000 })); } catch (_) {}
+  document.body.classList.add('staff-mode');
+  document.getElementById('external-portal-screen').classList.add('hidden');
+  document.getElementById('owner-login-screen').classList.add('hidden');
+  document.getElementById('owner-erp-app').classList.remove('hidden');
+  applyShopConfigUI();
+  applyStaffPermissions();
+  updateHomeDeliveryNotifications();
+  tabHistoryStack.length = 0;
+  switchTab(staffAllowedTabs()[0], false);
+}
+
+function staffLogout() {
+  localStorage.removeItem('nlt_staff_session');
+  location.reload();
+}
+
+const staffSwitchTab = switchTab;
+switchTab = function (tabId, pushHistory = true) {
+  if (window.__nltStaff && !staffAllowedTabs().includes(tabId)) { tabId = staffAllowedTabs()[0]; pushHistory = false; }
+  staffSwitchTab(tabId, pushHistory);
+};
+
+// রিলোডের পর লগইন ফেরানো, আর মালিক পারমিশন বদলালে সাথে সাথে কার্যকর করা
+setInterval(() => {
+  if (getPortalMode() !== 'staff') return;
+  let session; try { session = JSON.parse(localStorage.getItem('nlt_staff_session')); } catch (_) {}
+  if (!session) return;
+  if (Date.now() > session.until) return staffLogout();
+  const m = (window.__erpFirebaseMembers || []).find(x => x.id === session.id);
+  if (!m) return;
+  if (m.active === false || String(m.role).normalize() === 'ডেলিভারি বয়'.normalize() || !(m.permissions || []).length) return staffLogout();
+  if (!window.__nltStaff) return enterStaffMode(m);
+  if (String(m.permissions) !== String(window.__nltStaff.permissions)) {
+    window.__nltStaff = m; applyStaffPermissions(); switchTab(activeTabId, false);
+  }
+}, 1500);
+
 /* ===== Firebase Firestore Backend ===== */
 (async () => {
 'use strict';
@@ -4075,7 +4191,7 @@ try {
       homeDeliveries = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) =>
         (b.updatedAtIso || b.id || '').localeCompare(a.updatedAtIso || a.id || '')
       );
-      localStorage.setItem('nlt_home_del_v7', JSON.stringify(homeDeliveries));
+      saveHomeDelLocal();
       if (typeof updateHomeDeliveryNotifications === "function") updateHomeDeliveryNotifications();
       if (typeof renderHomeDeliveries === "function") renderHomeDeliveries();
       if (activeDeliveryPortalMember) renderDeliveryBoyPortal(activeDeliveryPortalMember);
@@ -4795,6 +4911,7 @@ try {
               </span>
             </div>
             <p class="text-xs text-indigo-900 font-medium">আইটেম: ${itemsText || "-"}</p>
+            ${orderPhotosHtml(o)}
 
             <div class="flex flex-wrap items-center gap-2 pt-1">
               <select onchange="updateOrderWorkStatus('${o.id}', this.value)" class="border rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white flex-1 min-w-[180px]">
@@ -4892,6 +5009,8 @@ try {
               ${o.delivered ? 'Completed' : (o.workStatus || 'Pending')}
             </span>
           </div>
+
+          ${orderPhotosHtml(o)}
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input type="number" id="delPay-${o.id}" placeholder="বকেয়া নেওয়া (₹)" value="${o.dueAmount}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">

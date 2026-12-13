@@ -10,6 +10,9 @@
     body { font-family: 'Hind Siliguri', sans-serif; }
     .locked-time { background-color: #f3f4f6; cursor: not-allowed; }
   </style>
+<style>
+.nlt-noperm, body.staff-mode .owner-only, body.staff-mode [onclick^="delete"] { display: none !important; }
+</style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
@@ -216,7 +219,7 @@
         </nav>
       </div>
       <div class="p-4 border-t border-indigo-800 text-xs text-indigo-300 space-y-2">
-        <p>ইউজার: এডমিন (মালিক)</p>
+        <p class="nlt-user-label">ইউজার: এডমিন (মালিক)</p>
         <button type="button" onclick="ownerLogout()" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-1.5 rounded-lg text-xs">
           🚪 লগআউট করুন
         </button>
@@ -240,7 +243,7 @@
             🔔 নতুন হোম ডেলিভারি রিকোয়েস্ট (<span id="header-hd-count">0</span>)
           </button>
           <span id="live-clock" class="hidden sm:inline-block text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md"></span>
-          <div class="bg-indigo-100 text-indigo-800 font-bold px-2.5 py-1 rounded-md text-xs">লালটু বৈরাগ্য (রাকেশ)</div>
+          <div class="bg-indigo-100 text-indigo-800 font-bold px-2.5 py-1 rounded-md text-xs nlt-user-label">লালটু বৈরাগ্য (রাকেশ)</div>
           <button type="button" onclick="ownerLogout()" class="bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-2.5 py-1 rounded-md text-xs">
             লগআউট
           </button>
@@ -770,12 +773,12 @@
               <input type="date" id="hd-history-date" onchange="renderHomeDeliveries()" class="border rounded-lg px-3 py-2 text-sm bg-white">
               <button type="button" onclick="document.getElementById('hd-history-date').value='';renderHomeDeliveries()" class="bg-slate-700 hover:bg-slate-800 text-white rounded-lg px-3 py-2 text-xs font-bold">সব তারিখ দেখুন</button>
             </div>
-            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
+            <div class="owner-only rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
               <h4 class="font-bold text-emerald-950">💰 ডেলিভারি বয়ের ক্যাশ জমা ও হিসাব মিলানো</h4>
               <p class="text-xs text-slate-700">সম্পন্ন ডেলিভারির সংগ্রহ করা টাকা দোকানে বুঝে নিয়ে প্রকৃত জমার পরিমাণ লিখে হিসাব মিলান।</p>
               <div id="delivery-cash-settlement" class="space-y-2"></div>
             </div>
-            <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-3 space-y-2">
+            <div class="owner-only rounded-xl border border-indigo-200 bg-indigo-50 p-3 space-y-2">
               <h4 class="font-bold text-indigo-950">🛵 ডেলিভারি বয়ের পারিশ্রমিক ও পেমেন্ট খাতা</h4>
               <p class="text-xs text-slate-700">প্রতি পিসের চার্জ স্টাফ ও পারমিশন কন্ট্রোল থেকে সেট করুন। এখানে সম্পন্ন ডেলিভারির সংখ্যা, মোট পারিশ্রমিক, আগে দেওয়া টাকা, বাকি টাকা দেখুন এবং পরিশোধ সেভ করুন।</p>
               <div id="delivery-boy-payments" class="space-y-3"></div>
@@ -1061,7 +1064,7 @@
   </div>
 
   <!-- Local State, Canvas Image Generator & UI Controller -->
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=6"></script>
 
 </body>
 </html>
