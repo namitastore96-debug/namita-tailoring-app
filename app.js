@@ -385,13 +385,113 @@
       }
       const pass = document.getElementById('loginOwnerPass').value;
       if (pass === (erpConfig.ownerPass || '1234')) {
-        localStorage.setItem('nlt_owner_until', String(Date.now() + 12 * 3600 * 1000));
-        document.getElementById('loginOwnerPass').value = '';
-        initScreens();
+        completeOwnerLogin();
+        offerFingerprintSetup();
       } else {
         alert('❌ ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।');
       }
     });
+
+    /* ---- অ্যাডমিন ফিঙ্গারপ্রিন্ট লগইন (এই ফোনের স্ক্রিন-লক/বায়োমেট্রিক, WebAuthn) ---- */
+    const FP_KEY = 'nlt_owner_fingerprint';
+
+    function completeOwnerLogin() {
+      localStorage.setItem('nlt_owner_until', String(Date.now() + 12 * 3600 * 1000));
+      document.getElementById('loginOwnerPass').value = '';
+      initScreens();
+    }
+
+    function fpSaved() {
+      try { return JSON.parse(localStorage.getItem(FP_KEY)); } catch (_) { return null; }
+    }
+
+    // পাসওয়ার্ড বদলালে পুরনো ফিঙ্গারপ্রিন্ট লগইন বাতিল করার জন্য
+    async function fpPassMark() {
+      const data = new TextEncoder().encode('nlt:' + (erpConfig.ownerPass || '1234'));
+      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
+    }
+
+    function fpMessage(text) {
+      const el = document.getElementById('fp-message');
+      if (el) el.textContent = text;
+    }
+
+    function refreshFingerprintUi() {
+      document.getElementById('fp-login-box')?.classList.toggle('hidden', !(window.PublicKeyCredential && fpSaved()));
+    }
+
+    function removeFingerprintLogin() {
+      localStorage.removeItem(FP_KEY);
+      refreshFingerprintUi();
+      alert('এই ফোন থেকে ফিঙ্গারপ্রিন্ট লগইন বন্ধ করা হয়েছে। পাসওয়ার্ড দিয়ে লগইন করুন।');
+    }
+
+    function fallbackToPassword(text) {
+      fpMessage(text);
+      document.getElementById('loginOwnerPass').focus();
+    }
+
+    async function loginWithFingerprint() {
+      const saved = fpSaved();
+      if (!saved) return fallbackToPassword('পাসওয়ার্ড দিয়ে লগইন করুন।');
+      if (window.__erpConfigReady !== true) return fpMessage('সেটিংস লোড হচ্ছে, কয়েক সেকেন্ড পরে আবার চাপুন।');
+      try {
+        if (saved.mark !== await fpPassMark()) {
+          localStorage.removeItem(FP_KEY);
+          refreshFingerprintUi();
+          return alert('পাসওয়ার্ড বদলানো হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগইন করে ফিঙ্গারপ্রিন্ট আবার চালু করুন।');
+        }
+        const result = await navigator.credentials.get({ publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          allowCredentials: [{ type: 'public-key', id: new Uint8Array(saved.id) }],
+          userVerification: 'required',
+          timeout: 60000
+        } });
+        const verified = result && (new Uint8Array(result.response.authenticatorData)[32] & 0x04);
+        if (!verified) throw new Error('not verified');
+        fpMessage('');
+        completeOwnerLogin();
+      } catch (err) {
+        console.warn('fingerprint login failed', err);
+        fallbackToPassword('❌ ফিঙ্গারপ্রিন্ট মেলেনি বা বাতিল হয়েছে। পাসওয়ার্ড দিয়ে লগইন করুন।');
+      }
+    }
+
+    async function offerFingerprintSetup() {
+      if (fpSaved() || !window.PublicKeyCredential) return;
+      if (!await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false)) return;
+      document.getElementById('fp-setup')?.remove();
+      const box = document.createElement('div');
+      box.id = 'fp-setup';
+      box.className = 'fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4';
+      box.innerHTML = `<div class="bg-white text-slate-900 rounded-2xl p-5 w-full max-w-sm space-y-3 text-center">
+        <p class="font-bold">👆 এই ফোনে ফিঙ্গারপ্রিন্ট লগইন চালু করবেন?</p>
+        <p class="text-xs text-slate-600">শুধু নিজের ফোনে চালু করুন। এই ফোনে যাঁদের আঙুলের ছাপ বা স্ক্রিন-লক আছে, তাঁরা সবাই লগইন করতে পারবেন।</p>
+        <button type="button" data-fp="yes" class="w-full bg-indigo-700 text-white font-bold rounded-lg py-3">চালু করুন</button>
+        <button type="button" data-fp="no" class="w-full border rounded-lg py-2 text-sm font-bold">এখন নয়</button></div>`;
+      box.querySelector('[data-fp="no"]').onclick = () => box.remove();
+      box.querySelector('[data-fp="yes"]').onclick = async () => {
+        try {
+          const cred = await navigator.credentials.create({ publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            rp: { name: erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার' },
+            user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'admin', displayName: 'Admin' },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+            timeout: 60000
+          } });
+          localStorage.setItem(FP_KEY, JSON.stringify({ id: Array.from(new Uint8Array(cred.rawId)), mark: await fpPassMark() }));
+          refreshFingerprintUi();
+          alert('✅ ফিঙ্গারপ্রিন্ট লগইন চালু হয়েছে।');
+        } catch (err) {
+          console.warn('fingerprint setup failed', err);
+          alert('ফিঙ্গারপ্রিন্ট চালু করা যায়নি। পরেরবার পাসওয়ার্ড লগইনের পর আবার চেষ্টা করতে পারবেন।');
+        }
+        box.remove();
+      };
+      document.body.appendChild(box);
+    }
+    refreshFingerprintUi();
 
     function ownerLogout() {
       if (window.__nltStaff) return staffLogout();
