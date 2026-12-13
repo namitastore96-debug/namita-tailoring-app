@@ -385,113 +385,13 @@
       }
       const pass = document.getElementById('loginOwnerPass').value;
       if (pass === (erpConfig.ownerPass || '1234')) {
-        completeOwnerLogin();
-        offerFingerprintSetup();
+        localStorage.setItem('nlt_owner_until', String(Date.now() + 12 * 3600 * 1000));
+        document.getElementById('loginOwnerPass').value = '';
+        initScreens();
       } else {
         alert('❌ ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।');
       }
     });
-
-    /* ---- অ্যাডমিন ফিঙ্গারপ্রিন্ট লগইন (এই ফোনের স্ক্রিন-লক/বায়োমেট্রিক, WebAuthn) ---- */
-    const FP_KEY = 'nlt_owner_fingerprint';
-
-    function completeOwnerLogin() {
-      localStorage.setItem('nlt_owner_until', String(Date.now() + 12 * 3600 * 1000));
-      document.getElementById('loginOwnerPass').value = '';
-      initScreens();
-    }
-
-    function fpSaved() {
-      try { return JSON.parse(localStorage.getItem(FP_KEY)); } catch (_) { return null; }
-    }
-
-    // পাসওয়ার্ড বদলালে পুরনো ফিঙ্গারপ্রিন্ট লগইন বাতিল করার জন্য
-    async function fpPassMark() {
-      const data = new TextEncoder().encode('nlt:' + (erpConfig.ownerPass || '1234'));
-      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))).join('.');
-    }
-
-    function fpMessage(text) {
-      const el = document.getElementById('fp-message');
-      if (el) el.textContent = text;
-    }
-
-    function refreshFingerprintUi() {
-      document.getElementById('fp-login-box')?.classList.toggle('hidden', !(window.PublicKeyCredential && fpSaved()));
-    }
-
-    function removeFingerprintLogin() {
-      localStorage.removeItem(FP_KEY);
-      refreshFingerprintUi();
-      alert('এই ফোন থেকে ফিঙ্গারপ্রিন্ট লগইন বন্ধ করা হয়েছে। পাসওয়ার্ড দিয়ে লগইন করুন।');
-    }
-
-    function fallbackToPassword(text) {
-      fpMessage(text);
-      document.getElementById('loginOwnerPass').focus();
-    }
-
-    async function loginWithFingerprint() {
-      const saved = fpSaved();
-      if (!saved) return fallbackToPassword('পাসওয়ার্ড দিয়ে লগইন করুন।');
-      if (window.__erpConfigReady !== true) return fpMessage('সেটিংস লোড হচ্ছে, কয়েক সেকেন্ড পরে আবার চাপুন।');
-      try {
-        if (saved.mark !== await fpPassMark()) {
-          localStorage.removeItem(FP_KEY);
-          refreshFingerprintUi();
-          return alert('পাসওয়ার্ড বদলানো হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগইন করে ফিঙ্গারপ্রিন্ট আবার চালু করুন।');
-        }
-        const result = await navigator.credentials.get({ publicKey: {
-          challenge: crypto.getRandomValues(new Uint8Array(32)),
-          allowCredentials: [{ type: 'public-key', id: new Uint8Array(saved.id) }],
-          userVerification: 'required',
-          timeout: 60000
-        } });
-        const verified = result && (new Uint8Array(result.response.authenticatorData)[32] & 0x04);
-        if (!verified) throw new Error('not verified');
-        fpMessage('');
-        completeOwnerLogin();
-      } catch (err) {
-        console.warn('fingerprint login failed', err);
-        fallbackToPassword('❌ ফিঙ্গারপ্রিন্ট মেলেনি বা বাতিল হয়েছে। পাসওয়ার্ড দিয়ে লগইন করুন।');
-      }
-    }
-
-    async function offerFingerprintSetup() {
-      if (fpSaved() || !window.PublicKeyCredential) return;
-      if (!await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false)) return;
-      document.getElementById('fp-setup')?.remove();
-      const box = document.createElement('div');
-      box.id = 'fp-setup';
-      box.className = 'fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4';
-      box.innerHTML = `<div class="bg-white text-slate-900 rounded-2xl p-5 w-full max-w-sm space-y-3 text-center">
-        <p class="font-bold">👆 এই ফোনে ফিঙ্গারপ্রিন্ট লগইন চালু করবেন?</p>
-        <p class="text-xs text-slate-600">শুধু নিজের ফোনে চালু করুন। এই ফোনে যাঁদের আঙুলের ছাপ বা স্ক্রিন-লক আছে, তাঁরা সবাই লগইন করতে পারবেন।</p>
-        <button type="button" data-fp="yes" class="w-full bg-indigo-700 text-white font-bold rounded-lg py-3">চালু করুন</button>
-        <button type="button" data-fp="no" class="w-full border rounded-lg py-2 text-sm font-bold">এখন নয়</button></div>`;
-      box.querySelector('[data-fp="no"]').onclick = () => box.remove();
-      box.querySelector('[data-fp="yes"]').onclick = async () => {
-        try {
-          const cred = await navigator.credentials.create({ publicKey: {
-            challenge: crypto.getRandomValues(new Uint8Array(32)),
-            rp: { name: erpConfig.shopName || 'নিউ নমিতা লেডিস টেলার' },
-            user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'admin', displayName: 'Admin' },
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
-            timeout: 60000
-          } });
-          localStorage.setItem(FP_KEY, JSON.stringify({ id: Array.from(new Uint8Array(cred.rawId)), mark: await fpPassMark() }));
-          refreshFingerprintUi();
-          alert('✅ ফিঙ্গারপ্রিন্ট লগইন চালু হয়েছে।');
-        } catch (err) {
-          console.warn('fingerprint setup failed', err);
-          alert('ফিঙ্গারপ্রিন্ট চালু করা যায়নি। পরেরবার পাসওয়ার্ড লগইনের পর আবার চেষ্টা করতে পারবেন।');
-        }
-        box.remove();
-      };
-      document.body.appendChild(box);
-    }
-    refreshFingerprintUi();
 
     function ownerLogout() {
       if (window.__nltStaff) return staffLogout();
@@ -2998,8 +2898,7 @@
     }
 
     function makeWhatsAppUrl(phoneRaw, message) {
-      let phone = String(phoneRaw || '').replace(/\D/g, '');
-      if (phone.length === 10) phone = '91' + phone;
+      const phone = waRecipient(phoneRaw);
       return phone
         ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
         : `https://wa.me/?text=${encodeURIComponent(message)}`;
@@ -3569,6 +3468,10 @@ const WA_DEFAULT_DELIVERY_TEMPLATE = `🛵 *নতুন হোম ডেলি�
 রিকোয়েস্টের সময়: {DATE}`;
 
 // ভারতের ১০ সংখ্যার নম্বরের আগে 91 যোগ হয়
+function waRecipient(raw) {
+  return waNormalizePhone(String(raw || '').split(/[,\/|;&]/)[0]);
+}
+
 function waNormalizePhone(raw) {
   let d = String(raw || '').replace(/[০-৯]/g, c => '০১২৩৪৫৬৭৮৯'.indexOf(c)).replace(/\D/g, '').replace(/^0+/, '');
   if (d.length === 10) d = '91' + d;
@@ -3861,8 +3764,7 @@ function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', 
     return;
   }
   nltCloseSheet();
-  let num = String(phone || '').replace(/\D/g, '');
-  if (num.length === 10) num = '91' + num;
+  const num = waRecipient(phone) || (String(waUrl).match(/wa\.me\/(\d+)/) || [])[1] || '';
   const url = waUrl || `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
   // ছবির সাথে যে ক্যাপশন/টেক্সট যাবে সেটা আলাদা হতে পারে (যেমন কাস্টমারের ক্ষেত্রে শুধু
   // স্ট্যাটাস লিংক, কারিগরের ক্ষেত্রে কিছুই না) — কিন্তু "💬 WhatsApp-এ লেখা পাঠান" বাটনটা
@@ -3884,9 +3786,21 @@ function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', 
   const head = document.createElement('b');
   head.textContent = title;
   box.appendChild(head);
+  const who = document.createElement('p');
+  who.style.cssText = 'margin:0;font-weight:700;color:' + (num ? '#065f46' : '#be123c');
+  who.textContent = num ? `📱 যাকে পাঠাবেন: +${num}` : '⚠️ এঁর সঠিক WhatsApp নম্বর সেভ নেই। আগে নম্বর যোগ করুন।';
+  box.appendChild(who);
+  const a = add('a', !num ? '💬 WhatsApp-এ লেখা পাঠান' : files.length ? '1️⃣ এই নম্বরের চ্যাট খুলে লেখা পাঠান' : '💬 এই নম্বরে WhatsApp খুলুন', '#059669');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
   if (files.length) {
+    if (num) {
+      const tip = document.createElement('p');
+      tip.style.cssText = 'margin:0;font-size:12px;color:#475569';
+      tip.textContent = 'চ্যাটে Send চেপে ফিরে আসুন। তারপর ছবি শেয়ার করলে ওই চ্যাট WhatsApp তালিকার উপরের দিকে পাবেন।';
+      box.appendChild(tip);
+    }
     if (navigator.canShare && navigator.canShare({ files })) {
-      add('button', '📤 ছবিসহ শেয়ার করুন', '#4338ca', async () => {
+      add('button', num ? '2️⃣ ছবি শেয়ার করুন' : '📤 ছবিসহ শেয়ার করুন', '#4338ca', async () => {
         try {
           if (captionForImage) navigator.clipboard?.writeText(captionForImage).catch(() => {});
           await navigator.share(captionForImage ? { files, text: captionForImage } : { files });
@@ -3900,8 +3814,6 @@ function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', 
     // কোনো ডাউনলোড Intent ট্রিগার করে না — তাই এতে অ্যাপ ক্র্যাশ করার কথা নয়।
     add('button', isKarigarMobileDevice() ? '🖼️ ছবি দেখুন (চেপে ধরে/কপি করে সেভ করুন)' : '⬇️ ছবি ডাউনলোড করুন', '#7c3aed', () => saveOrDownloadFiles(files, captionForImage));
   }
-  const a = add('a', '💬 WhatsApp-এ লেখা পাঠান', '#059669');
-  a.href = url; a.target = '_blank'; a.rel = 'noopener';
   add('button', 'বন্ধ করুন', '#e2e8f0', nltCloseSheet);
   wrap.appendChild(box);
   document.body.appendChild(wrap);
@@ -4812,8 +4724,7 @@ try {
 
     function openWhatsAppDirect(phoneRaw, text) {
       if (waIsOn()) { waDeliver(phoneRaw, text); return; }
-      let phone = (phoneRaw || "").replace(/\D/g, "");
-      if (phone.length === 10) phone = "91" + phone;
+      const phone = waRecipient(phoneRaw);
       const url = phone
         ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
         : `https://wa.me/?text=${encodeURIComponent(text)}`;
