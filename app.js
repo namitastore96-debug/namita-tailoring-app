@@ -48,8 +48,7 @@
       homeDeliveryCharge: 50,
       shopTerms: DEFAULT_TERMS,
       ownerPass: '1234',
-      waToken: '',
-      waPhoneId: ''
+      waAutoEnabled: false
     };
     // Cross-device settings are loaded from Firebase before owner login is accepted.
     window.__erpConfigReady = false;
@@ -60,6 +59,7 @@
       localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
       const hint = document.getElementById('hintDefaultPass');
       if (hint) hint.innerText = 'নিরাপত্তার জন্য গোপন';
+      waRenderToggle();
       const portalInfo = document.getElementById('portal-shop-info');
       if (portalInfo) portalInfo.innerText = `${erpConfig.shopName} • ${erpConfig.shopAddress}`;
       if (document.getElementById('owner-erp-app') && !document.getElementById('owner-erp-app').classList.contains('hidden')) {
@@ -580,6 +580,7 @@
       try {
         if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
         await window.__syncHomeDeliveryToFirebase(payload);
+        waAutoSendDelivery(payload);
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
         alert(`✅ আপনার হোম ডেলিভারি রিকোয়েস্ট (চার্জ ₹${charge}) সফলভাবে জমা হয়েছে!`);
@@ -601,6 +602,7 @@
       try {
         if (typeof window.__syncHomeDeliveryToFirebase !== 'function') throw new Error('Firebase sync function unavailable');
         await window.__syncHomeDeliveryToFirebase(payload);
+        waAutoSendDelivery(payload);
         updateHomeDeliveryNotifications();
         renderHomeDeliveries();
         alert('✅ হোম ডেলিভারি রিকোয়েস্ট পুনরায় জমা হয়েছে!');
@@ -2881,7 +2883,7 @@
       if (!originalRec) return alert('হোম ডেলিভারি রেকর্ড পাওয়া যায়নি।');
       if (originalRec.status === 'Accepted') return alert('এই রিকোয়েস্টটি আগেই Accept করা হয়েছে। এখন ডেলিভারি বয় সিলেক্ট করে পাঠান।');
 
-      const waWindow = window.open('about:blank', '_blank');
+      const waWindow = waIsOn() ? null : window.open('about:blank', '_blank');
       const updatedRec = {
         ...originalRec,
         status: 'Accepted',
@@ -2922,7 +2924,7 @@
       if (!originalRec || originalRec.status !== 'Accepted') return alert('আগে হোম ডেলিভারি রিকোয়েস্ট Accept করুন।');
       if (originalRec.dispatchStatus === 'Out for Delivery') return alert('এই অর্ডারটি আগেই ডেলিভারির জন্য পাঠানো হয়েছে।');
 
-      const waWindow = window.open('about:blank', '_blank');
+      const waWindow = waIsOn() ? null : window.open('about:blank', '_blank');
       const updatedRec = {
         ...originalRec,
         deliveryBoy,
@@ -2941,7 +2943,7 @@
         const message = buildOutForDeliveryMessage(updatedRec);
         if (waWindow && !waWindow.closed) waWindow.location.href = makeWhatsAppUrl(updatedRec.phone, message);
         else openWhatsAppDirect(updatedRec.phone, message);
-        alert(`🛵 ${deliveryBoy}-কে ডেলিভারি দেওয়া হয়েছে। কাস্টমারের জন্য Out for Delivery মেসেজ প্রস্তুত হয়েছে—WhatsApp-এ Send চাপুন।`);
+        alert(`🛵 ${deliveryBoy}-কে ডেলিভারি দেওয়া হয়েছে। ` + (waIsOn() ? 'কাস্টমারকে ব্যাকগ্রাউন্ডে মেসেজ পাঠানো হচ্ছে।' : 'মেসেজ প্রস্তুত—WhatsApp-এ Send চাপুন।'));
       } catch (err) {
         if (waWindow && !waWindow.closed) waWindow.close();
         console.error(err);
@@ -3337,8 +3339,7 @@
       document.getElementById('cfg-admin-phone').value = erpConfig.adminPhone || '';
       const resetPhoneLabel = document.getElementById('admin-reset-phone-label');
       if (resetPhoneLabel) resetPhoneLabel.innerText = erpConfig.adminPhone ? `OTP যাবে: ${erpConfig.adminPhone}` : 'প্রথমে Settings-এ Admin ফোন নম্বর সংরক্ষণ করুন।';
-      document.getElementById('wa-access-token').value = erpConfig.waToken || '';
-      document.getElementById('wa-phone-number-id').value = erpConfig.waPhoneId || '';
+      waFillSettingsForm();
     }
 
     async function saveErpSettings() {
@@ -3349,9 +3350,7 @@
         homeDeliveryCharge: Number(document.getElementById('cfg-home-delivery-charge').value) || 0,
         shopTerms: document.getElementById('cfg-shop-terms').value.trim() || DEFAULT_TERMS,
         ownerPass: document.getElementById('cfg-owner-password').value.trim() || '1234',
-        adminPhone: document.getElementById('cfg-admin-phone').value.trim(),
-        waToken: document.getElementById('wa-access-token').value.trim(),
-        waPhoneId: document.getElementById('wa-phone-number-id').value.trim()
+        adminPhone: document.getElementById('cfg-admin-phone').value.trim()
       };
 
       try {
@@ -3386,6 +3385,313 @@
       renderDateWiseHistory();
     });
 
+/* =====================================================================
+   WhatsApp অটোমেশন (QR-ভিত্তিক গেটওয়ে: Green-API / UltraMsg) — Meta API নয়
+   সেটিংস বদলান: অ্যাপে ⚙️ সেটিংস → "WhatsApp অটোমেশন"
+   টেমপ্লেট বদলান: নিচের দুটি লেখা, অথবা সেটিংসের টেমপ্লেট বক্স
+   ===================================================================== */
+const WA_DEFAULT_MEMO_TEMPLATE = `🧾 *মেমো / বিল কপি*
+দোকান/প্রতিষ্ঠান: {SHOP_NAME}
+দোকানের ঠিকানা: {SHOP_ADDRESS}
+দোকানের ফোন: {SHOP_PHONE}
+মেমো নং: {MEMO_NO}
+মেমো OTP: {MEMO_OTP}
+তারিখ: {DATE}
+কাস্টমার: {CUSTOMER_NAME} ({PHONE})
+কাস্টমারের ঠিকানা: {ADDRESS}
+ডেলিভারি তারিখ: {DELIVERY_DATE}
+স্ট্যাটাস: {STATUS}
+
+বিবরণ / আইটেম:
+{ITEMS_LIST}
+
+মোট টাকা: ₹{TOTAL_AMOUNT}
+অগ্রিম / জমা: ₹{PAID_AMOUNT}
+বাকি টাকা: ₹{DUE_AMOUNT}
+
+🔗 স্ট্যাটাস ও হোম ডেলিভারি লিংক: {STATUS_LINK}
+
+শর্তাবলী: {TERMS}
+
+ধন্যবাদান্তে,
+{SHOP_NAME}`;
+
+const WA_DEFAULT_DELIVERY_TEMPLATE = `🛵 *নতুন হোম ডেলিভারি রিকোয়েস্ট*
+কাস্টমার: {CUSTOMER_NAME} ({PHONE})
+ঠিকানা: {ADDRESS}
+মেমো নং: {MEMO_NO} | OTP: {MEMO_OTP}
+ডেলিভারি তারিখ: {DELIVERY_DATE}
+
+বিবরণ / আইটেম:
+{ITEMS_LIST}
+
+মোট বিল: ₹{TOTAL_AMOUNT}
+অগ্রিম / জমা: ₹{PAID_AMOUNT}
+অর্ডারের বাকি: ₹{ORDER_DUE}
+ডেলিভারি চার্জ: ₹{DELIVERY_CHARGE}
+আদায় করতে হবে: ₹{DUE_AMOUNT}
+
+রিকোয়েস্টের সময়: {DATE}`;
+
+// ভারতের ১০ সংখ্যার নম্বরের আগে 91 যোগ হয়
+function waNormalizePhone(raw) {
+  let d = String(raw || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (d.length === 10) d = '91' + d;
+  return d.length >= 11 ? d : '';
+}
+
+function waFillTemplate(template, values) {
+  return String(template).replace(/\{([A-Z_]+)\}/g, (m, key) =>
+    Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : m);
+}
+
+function waBuildMemoMessage(order) {
+  const items = (order.items || []).map((i, n) =>
+    `${n + 1}. ${i.garment}${i.designNo ? ` (${i.designNo})` : ''}${i.picoChecked ? ` [পিকো ₹${i.picoPrice}]` : ''}${i.interlockChecked ? ` [ইন্টারলক ₹${i.interlockPrice}]` : ''} — ₹${i.price}${i.samplePhoto ? ' [স্যাম্পল ছবি যুক্ত]' : ''}`).join('\n');
+  return waFillTemplate(erpConfig.waMemoTemplate || WA_DEFAULT_MEMO_TEMPLATE, {
+    SHOP_NAME: erpConfig.shopName || '', SHOP_ADDRESS: erpConfig.shopAddress || '—',
+    SHOP_PHONE: erpConfig.shopPhone || '—', TERMS: erpConfig.shopTerms || DEFAULT_TERMS,
+    MEMO_NO: order.memoNo || '-', MEMO_OTP: order.memoOtp || '-',
+    DATE: new Date().toLocaleDateString('en-IN'),
+    CUSTOMER_NAME: order.custName || '', PHONE: order.custPhone || '',
+    ADDRESS: order.custAddress || '—', DELIVERY_DATE: order.deliveryDate || '—',
+    STATUS: order.workStatus || 'কাজ চলছে', ITEMS_LIST: items,
+    TOTAL_AMOUNT: order.totalBill || 0, PAID_AMOUNT: order.advance || 0, DUE_AMOUNT: order.dueAmount || 0,
+    STATUS_LINK: typeof window.__getCustomerStatusLink === 'function' ? window.__getCustomerStatusLink(order) : ''
+  });
+}
+
+function waBuildDeliveryMessage(d) {
+  const items = Array.isArray(d.itemsText) ? d.itemsText.join('\n') : (d.itemsText || '—');
+  return waFillTemplate(erpConfig.waDeliveryTemplate || WA_DEFAULT_DELIVERY_TEMPLATE, {
+    SHOP_NAME: erpConfig.shopName || '', CUSTOMER_NAME: d.name || '', PHONE: d.phone || '',
+    ADDRESS: d.address || '—', MEMO_NO: d.memoNo || '-', MEMO_OTP: d.memoOtp || '-',
+    DELIVERY_DATE: d.deliveryDate || '—', ITEMS_LIST: items,
+    TOTAL_AMOUNT: d.totalBill || 0, PAID_AMOUNT: d.advance || 0, ORDER_DUE: d.orderDueAmount || 0,
+    DELIVERY_CHARGE: d.charge || 0, DUE_AMOUNT: d.totalDueAmount || 0,
+    DATE: new Date().toLocaleString('en-IN')
+  });
+}
+
+function waGatewayUrl(cfg, action) {
+  const id = encodeURIComponent(cfg.waInstanceId || ''), token = encodeURIComponent(cfg.waApiToken || '');
+  if (cfg.waGateway === 'ultramsg') {
+    const inst = id.startsWith('instance') ? id : 'instance' + id;
+    const path = { send: 'messages/chat', status: 'instance/status', qr: 'instance/qr' }[action];
+    return `https://api.ultramsg.com/${inst}/${path}${action === 'send' ? '' : `?token=${token}`}`;
+  }
+  const base = (cfg.waApiUrl || 'https://api.green-api.com').replace(/\/+$/, '');
+  const method = { send: 'sendMessage', status: 'getStateInstance', qr: 'qr' }[action];
+  return `${base}/waInstance${id}/${method}/${token}`;
+}
+
+// ব্যাকগ্রাউন্ডে মেসেজ পাঠায়; কোনো ট্যাব বা WhatsApp পেজ খোলে না
+async function waGatewaySend(phoneRaw, text, cfg = erpConfig) {
+  const phone = waNormalizePhone(phoneRaw);
+  if (!phone) throw new Error('সঠিক মোবাইল নম্বর নেই');
+  if (!cfg.waInstanceId || !cfg.waApiToken) throw new Error('Instance ID / Token সেট করা নেই');
+  const options = cfg.waGateway === 'ultramsg'
+    ? { method: 'POST', body: new URLSearchParams({ token: cfg.waApiToken, to: '+' + phone, body: text }) }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId: phone + '@c.us', message: text }) };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch(waGatewayUrl(cfg, 'send'), { ...options, keepalive: true, signal: ctrl.signal });
+    const data = await res.json().catch(() => ({}));
+    const ok = res.ok && !data.error && (cfg.waGateway === 'ultramsg' ? String(data.sent) === 'true' : !!data.idMessage);
+    if (!ok) throw new Error(data.error ? JSON.stringify(data.error) : (data.message || `গেটওয়ে ত্রুটি (${res.status})`));
+    return data;
+  } finally { clearTimeout(timer); }
+}
+
+function waToast(message, ok = true) {
+  const el = document.createElement('div');
+  el.setAttribute('role', 'status');
+  el.className = `fixed left-3 right-3 bottom-20 md:left-auto md:max-w-sm z-[9999] px-4 py-3 rounded-xl text-sm font-bold text-white shadow-lg ${ok ? 'bg-emerald-700' : 'bg-rose-700'}`;
+  el.textContent = message;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 6000);
+}
+
+async function waAutoSendMemo(order) {
+  if (erpConfig.waAutoEnabled !== true) return;
+  try {
+    await waGatewaySend(order.custPhone, waBuildMemoMessage(order));
+    waToast(`✅ মেমো #${order.memoNo} কাস্টমারের WhatsApp-এ পাঠানোর জন্য জমা হয়েছে`);
+  } catch (err) {
+    console.error('WhatsApp memo send failed:', err);
+    waToast(`❌ মেমো #${order.memoNo} সেভ হয়েছে, কিন্তু WhatsApp যায়নি: ${err.message}`, false);
+  }
+}
+
+// কাস্টমারের ডিভাইস থেকেই দোকানের নম্বরে যায়; ব্যর্থ হলেও রিকোয়েস্ট সেভ থাকে
+async function waAutoSendDelivery(payload) {
+  if (erpConfig.waAutoEnabled !== true) return;
+  try {
+    await waGatewaySend(erpConfig.waShopNumber || erpConfig.shopPhone, waBuildDeliveryMessage(payload));
+  } catch (err) {
+    console.error('WhatsApp delivery alert failed:', err);
+  }
+}
+
+/* ---- সব WhatsApp বোতাম ও স্বয়ংক্রিয় মেসেজের কেন্দ্রীয় ব্যবস্থা ----
+   অটোমেশন ON: গেটওয়ে দিয়ে ব্যাকগ্রাউন্ডে যায়। OFF: আগের মতো WhatsApp খোলে */
+function waIsOn() { return erpConfig.waAutoEnabled === true; }
+
+async function waSendFile(phoneRaw, file) {
+  const phone = waNormalizePhone(phoneRaw), cfg = erpConfig;
+  let url, body;
+  if (cfg.waGateway === 'ultramsg') {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    url = waGatewayUrl(cfg, 'send').replace('messages/chat', 'messages/image');
+    body = new URLSearchParams({ token: cfg.waApiToken, to: '+' + phone, image: String(dataUrl).split(',')[1] });
+  } else {
+    // Green-API ফাইল আপলোডের জন্য আলাদা media হোস্ট ব্যবহার করে
+    url = waGatewayUrl(cfg, 'send').replace(/(\/\/(?:\d+\.)?)api\./, '$1media.').replace('/sendMessage/', '/sendFileByUpload/');
+    body = new FormData();
+    body.append('chatId', phone + '@c.us');
+    body.append('file', file, file.name);
+    body.append('fileName', file.name);
+  }
+  const res = await fetch(url, { method: 'POST', body });
+  const data = await res.json().catch(() => ({}));
+  const ok = res.ok && !data.error && (cfg.waGateway === 'ultramsg' ? String(data.sent) === 'true' : !!data.idMessage);
+  if (!ok) throw new Error(`ছবি পাঠানো যায়নি (${res.status})`);
+}
+
+const waRecent = new Map(); // ভুল করে দু'বার চাপলে একই মেসেজ দু'বার যাবে না
+async function waDeliver(phoneRaw, text, files = []) {
+  const phone = waNormalizePhone(phoneRaw);
+  if (!phone) { waToast('❌ সঠিক মোবাইল নম্বর নেই, তাই মেসেজ যায়নি', false); return; }
+  const key = `${phone}|${text}`;
+  if (Date.now() - (waRecent.get(key) || 0) < 5000) return;
+  waRecent.set(key, Date.now());
+  try {
+    if (text) await waGatewaySend(phone, text);
+    for (const file of files) await waSendFile(phone, file);
+    waToast(`✅ ${phone} নম্বরে WhatsApp মেসেজ পাঠানোর জন্য জমা হয়েছে`);
+  } catch (err) {
+    waRecent.delete(key);
+    console.error('WhatsApp background send failed:', err);
+    waToast(`❌ ${phone} নম্বরে WhatsApp যায়নি: ${err.message}`, false);
+  }
+}
+
+// wa.me লিংক থেকে নম্বর ও লেখা বের করে ব্যাকগ্রাউন্ডে পাঠায়
+function waDeliverUrl(url, files) {
+  const u = new URL(url);
+  return waDeliver(u.pathname.replace(/\D/g, ''), u.searchParams.get('text') || '', files);
+}
+
+/* ---- সেটিংস স্ক্রিন ---- */
+const WA_FIELDS = { waGateway: 'wa-gateway', waApiUrl: 'wa-api-url', waInstanceId: 'wa-instance-id', waApiToken: 'wa-api-token', waShopNumber: 'wa-shop-number', waMemoTemplate: 'wa-memo-template', waDeliveryTemplate: 'wa-delivery-template' };
+
+function waReadForm() {
+  const out = {};
+  Object.entries(WA_FIELDS).forEach(([key, id]) => { out[key] = (document.getElementById(id)?.value || '').trim(); });
+  return out;
+}
+
+function waRenderToggle() {
+  const on = erpConfig.waAutoEnabled === true;
+  document.querySelectorAll('[data-wa-toggle]').forEach(btn => {
+    btn.setAttribute('aria-checked', String(on));
+    btn.textContent = on ? '🟢 WhatsApp অটোমেশন: চালু' : '⚪ WhatsApp অটোমেশন: বন্ধ';
+    btn.className = `px-4 py-2 rounded-xl text-sm font-bold border ${on ? 'bg-emerald-100 text-emerald-900 border-emerald-500' : 'bg-slate-100 text-slate-700 border-slate-400'}`;
+  });
+}
+
+function waFillSettingsForm() {
+  const defaults = { waGateway: 'greenapi', waMemoTemplate: WA_DEFAULT_MEMO_TEMPLATE, waDeliveryTemplate: WA_DEFAULT_DELIVERY_TEMPLATE };
+  Object.entries(WA_FIELDS).forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.value = erpConfig[key] || defaults[key] || '';
+  });
+  waRenderToggle();
+}
+
+async function waPersist(changes) {
+  if (window.__erpConfigReady !== true || typeof window.__saveErpConfigToFirebase !== 'function') {
+    throw new Error('Firebase সংযোগ এখনও প্রস্তুত নয়');
+  }
+  await window.__saveErpConfigToFirebase(changes);
+  erpConfig = { ...erpConfig, ...changes };
+  localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
+}
+
+window.toggleWhatsAppAutomation = async function() {
+  try {
+    await waPersist({ waAutoEnabled: erpConfig.waAutoEnabled !== true });
+  } catch (err) {
+    alert('❌ ON/OFF অবস্থা সেভ হয়নি: ' + err.message);
+  }
+  waRenderToggle();
+};
+
+window.saveWhatsAppSettings = async function() {
+  try {
+    await waPersist(waReadForm());
+    waFillSettingsForm();
+    alert('✅ WhatsApp সেটিংস সেভ হয়েছে।');
+  } catch (err) {
+    alert('❌ সেভ হয়নি: ' + err.message);
+  }
+};
+
+window.checkWhatsAppConnection = async function() {
+  const box = document.getElementById('wa-status-box');
+  box.textContent = 'পরীক্ষা হচ্ছে...';
+  try {
+    const res = await fetch(waGatewayUrl(waReadForm(), 'status'));
+    const data = await res.json();
+    const state = data.stateInstance || data.status?.accountStatus?.status || JSON.stringify(data);
+    box.textContent = (state === 'authorized' || state === 'authenticated') ? '✅ WhatsApp কানেক্টেড' : 'অবস্থা: ' + state;
+  } catch (err) {
+    box.textContent = '❌ সংযোগ হয়নি। API URL, Instance ID ও Token মিলিয়ে দেখুন।';
+  }
+};
+
+window.showWhatsAppQr = async function() {
+  const cfg = waReadForm(), box = document.getElementById('wa-status-box');
+  if (!cfg.waInstanceId || !cfg.waApiToken) { box.textContent = 'আগে Instance ID ও Token দিন।'; return; }
+  box.textContent = 'QR আনা হচ্ছে...';
+  const img = document.createElement('img');
+  img.alt = 'WhatsApp QR কোড';
+  img.className = 'w-56 h-56 bg-white p-2 border rounded-lg mt-2';
+  try {
+    if (cfg.waGateway === 'ultramsg') {
+      img.src = waGatewayUrl(cfg, 'qr');
+    } else {
+      const data = await (await fetch(waGatewayUrl(cfg, 'qr'))).json();
+      if (data.type !== 'qrCode') { box.textContent = data.type === 'alreadyLogged' ? '✅ আগে থেকেই কানেক্টেড' : (data.message || 'QR পাওয়া যায়নি'); return; }
+      img.src = 'data:image/png;base64,' + data.message;
+    }
+    box.textContent = 'দোকানের ফোনে WhatsApp → Linked devices → Link a device দিয়ে স্ক্যান করুন।';
+    box.appendChild(img);
+  } catch (err) {
+    box.textContent = '❌ QR আনা যায়নি। গেটওয়ের ড্যাশবোর্ড থেকেও স্ক্যান করতে পারেন।';
+  }
+};
+
+window.sendWhatsAppTest = async function() {
+  const cfg = waReadForm(), box = document.getElementById('wa-status-box');
+  if (!waIsOn()) { box.textContent = 'অটোমেশন বন্ধ আছে। টেস্ট করতে আগে চালু করুন।'; return; }
+  box.textContent = 'টেস্ট পাঠানো হচ্ছে...';
+  try {
+    await waGatewaySend(cfg.waShopNumber || erpConfig.shopPhone, `✅ টেস্ট মেসেজ — ${erpConfig.shopName}`, cfg);
+    box.textContent = '✅ দোকানের নম্বরে টেস্ট মেসেজ পাঠানো হয়েছে।';
+  } catch (err) {
+    box.textContent = '❌ ' + err.message;
+  }
+};
+
+document.addEventListener('DOMContentLoaded', waFillSettingsForm);
+
 /* ===== মোবাইল ফিক্স: শেয়ার প্যানেল, ড্রাফট সেভ, ব্যাক বোতাম ===== */
 const nltNativeOpen = window.open.bind(window);
 
@@ -3393,6 +3699,11 @@ function nltCloseSheet() { document.getElementById('nlt-sheet')?.remove(); }
 
 // অ্যাপ ছেড়ে কিছু নিজে থেকে খোলে না; ইউজার বোতাম চাপলে তবেই খোলে
 function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', imageCaptionText = null, phone = '', files = [], waUrl = '' }) {
+  if (waIsOn()) {
+    if (waUrl) waDeliverUrl(waUrl, files);
+    else waDeliver(phone, text, files);
+    return;
+  }
   nltCloseSheet();
   let num = String(phone || '').replace(/\D/g, '');
   if (num.length === 10) num = '91' + num;
@@ -3442,6 +3753,7 @@ function nltShowShareSheet({ title = 'WhatsApp-এ পাঠান', text = '', 
 
 // মোবাইলে সব WhatsApp লিংক আগে প্যানেলে দেখাবে (ডেস্কটপ আগের মতোই)
 window.open = function (url, target, features) {
+  if (waIsOn() && String(url).startsWith('https://wa.me/')) { waDeliverUrl(String(url)); return null; }
   if (isKarigarMobileDevice()) {
     const isWa = u => String(u).startsWith('https://wa.me/');
     if (isWa(url)) { nltShowShareSheet({ waUrl: url }); return null; }
@@ -4283,6 +4595,7 @@ try {
     }
 
     function openWhatsAppDirect(phoneRaw, text) {
+      if (waIsOn()) { waDeliver(phoneRaw, text); return; }
       let phone = (phoneRaw || "").replace(/\D/g, "");
       if (phone.length === 10) phone = "91" + phone;
       const url = phone
@@ -4362,8 +4675,8 @@ try {
           renderLatestMemoCard(createdOrder);
         }
 
-        const memoText = buildDirectMemoText(createdOrder);
-        openWhatsAppDirect(custPhone, memoText);
+        // ব্যাকগ্রাউন্ডে মেমো (অটোমেশন ON থাকলে); ফর্ম আটকে থাকবে না
+        waAutoSendMemo(createdOrder);
 
         orderCart = [];
         if (typeof resetItemFormInputs === "function") resetItemFormInputs();
@@ -4509,6 +4822,7 @@ try {
     window.sendOrderMemoNow = function(id) {
       const o = savedOrders.find(x => x.id === id);
       if (!o) return;
+      if (waIsOn()) { waDeliver(o.custPhone, waBuildMemoMessage(o)); return; }
       const text = buildDirectMemoText(o);
       if (!isKarigarMobileDevice()) return openWhatsAppDirect(o.custPhone, text);
       (async () => {
