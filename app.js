@@ -5071,9 +5071,18 @@ try {
           ${orderPhotosHtml(o)}
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input type="number" id="delPay-${o.id}" placeholder="বকেয়া নেওয়া (₹)" value="${o.dueAmount}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
-            <input type="number" id="delDisc-${o.id}" placeholder="ডিসকাউন্ট (₹)" value="${o.discount || 0}" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
-            <input type="text" id="delOtp-${o.id}" placeholder="মেমো OTP (যেমন: ${o.memoOtp || '1234'})" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">💵 আজ বকেয়া নেওয়া হচ্ছে (₹)</label>
+              <input type="number" id="delPay-${o.id}" placeholder="বকেয়া নেওয়া (₹)" value="${o.dueAmount}" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-amber-800 mb-1">🏷️ ছাড় / ডিসকাউন্ট (₹) — বকেয়া থেকে বাদ যাবে (না দিলে ০)</label>
+              <input type="number" id="delDisc-${o.id}" placeholder="ডিসকাউন্ট (₹)" value="${o.discount || 0}" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">🔑 কাস্টমারের মেমো OTP</label>
+              <input type="text" id="delOtp-${o.id}" placeholder="মেমো OTP (যেমন: ${o.memoOtp || '1234'})" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            </div>
           </div>
 
           <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t text-xs font-bold">
