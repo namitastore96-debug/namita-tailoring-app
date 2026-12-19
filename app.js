@@ -1152,6 +1152,7 @@
       document.getElementById('chk-interlock').checked = false;
       document.getElementById('pico-price').value = '';
       document.getElementById('interlock-price').value = '';
+      const ocr = document.getElementById('item-other-charge'); if (ocr) ocr.value = '';
       document.querySelectorAll('#sample-photo, #sample-photo-camera, #catalog-photos-camera').forEach(i => i.value = '');
       document.getElementById('preview-sample-photo').removeAttribute('src');
       document.getElementById('catalog-photos').value = '';
@@ -1177,7 +1178,8 @@
       const picoPrice = picoChecked ? (Number(document.getElementById('pico-price').value) || 0) : 0;
       const interlockPrice = interlockChecked ? (Number(document.getElementById('interlock-price').value) || 0) : 0;
 
-      const totalItemPrice = basePrice + picoPrice + interlockPrice;
+      const otherCharge = Math.max(0, Number(document.getElementById('item-other-charge')?.value) || 0);
+      const totalItemPrice = basePrice + picoPrice + interlockPrice + otherCharge;
       if (totalItemPrice <= 0) {
         alert('অনুগ্রহ করে মজুরি বা পিকো/ইন্টারলকের টাকা লিখুন।');
         return;
@@ -1218,6 +1220,7 @@
         picoPrice,
         interlockChecked,
         interlockPrice,
+        otherCharge,
         price: totalItemPrice,
         designNo,
         extraNotes,
@@ -1266,6 +1269,7 @@
       document.getElementById('chk-interlock').checked = !!item.interlockChecked;
       document.getElementById('pico-price').value = item.picoPrice || '';
       document.getElementById('interlock-price').value = item.interlockPrice || '';
+      const oc = document.getElementById('item-other-charge'); if (oc) oc.value = item.otherCharge || '';
 
       const savedCats = item.measurementCategories || {
         ...(item.bodyMeasurements && Object.keys(item.bodyMeasurements).length ? {body:item.bodyMeasurements} : {}),
@@ -1326,7 +1330,7 @@
                 <div class="flex gap-1 shrink-0">${thumbs.join('')}</div>
                 <div>
                   <p>${idx + 1}. ${item.garment}</p>
-                  <p class="text-[11px] text-slate-500">মজুরি: ₹${item.basePrice ?? item.price}${item.picoChecked ? ` • পিকো: ₹${item.picoPrice}` : ''}${item.interlockChecked ? ` • ইন্টারলক: ₹${item.interlockPrice}` : ''}</p>
+                  <p class="text-[11px] text-slate-500">মজুরি: ₹${item.basePrice ?? item.price}${item.picoChecked ? ` • পিকো: ₹${item.picoPrice}` : ''}${item.interlockChecked ? ` • ইন্টারলক: ₹${item.interlockPrice}` : ''}${Number(item.otherCharge) > 0 ? ` • আদার্স: ₹${item.otherCharge}` : ''}</p>
                 </div>
               </div>
             </td>
@@ -1345,43 +1349,32 @@
         const sumWages = orderCart.reduce((s, i) => s + (Number(i.basePrice ?? i.price) || 0), 0);
         const sumPico = orderCart.reduce((s, i) => s + (i.picoChecked ? (Number(i.picoPrice) || 0) : 0), 0);
         const sumInterlock = orderCart.reduce((s, i) => s + (i.interlockChecked ? (Number(i.interlockPrice) || 0) : 0), 0);
+        const sumOther = orderCart.reduce((s, i) => s + (Number(i.otherCharge) || 0), 0);
         const lines = orderCart.map((i, idx) =>
-          `${idx + 1}) ${i.garment}: মজুরি ₹${i.basePrice ?? i.price}${i.picoChecked ? ` + পিকো ₹${i.picoPrice}` : ''}${i.interlockChecked ? ` + ইন্টারলক ₹${i.interlockPrice}` : ''} = <b>₹${i.price}</b>`
+          `${idx + 1}) ${i.garment}: মজুরি ₹${i.basePrice ?? i.price}${i.picoChecked ? ` + পিকো ₹${i.picoPrice}` : ''}${i.interlockChecked ? ` + ইন্টারলক ₹${i.interlockPrice}` : ''}${Number(i.otherCharge) > 0 ? ` + আদার্স ₹${i.otherCharge}` : ''} = <b>₹${i.price}</b>`
         ).join(' • ');
         breakdownEl.innerHTML = `
           <p class="font-bold text-indigo-950">আলাদা হিসাব: ${lines}</p>
-          <p>মোট মজুরি: <b>₹${sumWages}</b> • মোট পিকো: <b>₹${sumPico}</b> • মোট ইন্টারলক: <b>₹${sumInterlock}</b></p>
+          <p>মোট মজুরি: <b>₹${sumWages}</b> • মোট পিকো: <b>₹${sumPico}</b> • মোট ইন্টারলক: <b>₹${sumInterlock}</b>${sumOther > 0 ? ` • মোট আদার্স চার্জ: <b>₹${sumOther}</b>` : ''}</p>
         `;
       }
 
       refreshCartTotals();
     }
 
+    // সব আইটেমের আদার্স চার্জের যোগফল (প্রতিটি আইটেমের মজুরির সাথে আগেই যুক্ত)
     function getOtherCharge() {
-      return Math.max(0, Number(document.getElementById('other-charge')?.value) || 0);
+      return orderCart.reduce((sum, i) => sum + (Number(i.otherCharge) || 0), 0);
     }
 
-    // কার্টের আইটেমের মোট + আদার্স চার্জ (কার্ট খালি হলে ০)
     function getCartGrandTotal() {
-      if (!orderCart.length) return 0;
-      return orderCart.reduce((sum, i) => sum + (Number(i.price) || 0), 0) + getOtherCharge();
+      return orderCart.reduce((sum, i) => sum + (Number(i.price) || 0), 0);
     }
 
     function refreshCartTotals() {
       const total = getCartGrandTotal();
       const totalEl = document.getElementById('cart-total');
       if (totalEl) totalEl.innerText = total ? `₹ ${total}` : '₹ ০';
-      const other = getOtherCharge();
-      const line = document.getElementById('cart-other-charge-line');
-      if (line) {
-        if (orderCart.length && other > 0) {
-          const itemsSum = orderCart.reduce((sum, i) => sum + (Number(i.price) || 0), 0);
-          line.innerHTML = `আদার্স চার্জ: ₹${other} মোট বিলে যুক্ত হয়েছে (আইটেম ₹${itemsSum} + আদার্স ₹${other} = <b>₹${itemsSum + other}</b>)`;
-          line.classList.remove('hidden');
-        } else {
-          line.classList.add('hidden');
-        }
-      }
       calculateDue();
     }
 
@@ -1576,7 +1569,7 @@
 
         ctx.fillStyle = '#0f172a';
         ctx.font = 'bold 19px "Hind Siliguri", sans-serif';
-        ctx.fillText(`${i + 1}. ${it.garment} — ₹${it.price}`, 64, y + 32);
+        ctx.fillText(`${i + 1}. ${it.garment} — মোট মজুরি ₹${it.price}`, 64, y + 32);
 
         const photoTags = [
           it.designNo ? `ডিজাইন: ${it.designNo}` : '',
@@ -1621,7 +1614,7 @@
 
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 19px "Hind Siliguri", sans-serif';
-      ctx.fillText(`মোট বিল: ₹${order.totalBill}${Number(order.otherCharge) > 0 ? ` (আদার্স ₹${order.otherCharge} সহ)` : ''}   |   অ্যাডভান্স জমা: ₹${order.advance}`, 66, y + 38);
+      ctx.fillText(`সাব টোটাল (মোট মজুরি): ₹${order.totalBill}   |   অ্যাডভান্স জমা: ₹${order.advance}`, 66, y + 38);
 
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 21px "Hind Siliguri", sans-serif';
@@ -1869,7 +1862,7 @@
         return `
           <div class="space-y-2 bg-white/15 p-2.5 rounded-xl border border-white/15">
             <div class="min-w-0">
-              <p class="font-bold">${idx + 1}. ${it.garment} — ₹${it.price}</p>
+              <p class="font-bold">${idx + 1}. ${it.garment} — মোট মজুরি ₹${it.price}</p>
               <p class="text-xs text-amber-100">${it.designNo ? 'ডিজাইন: ' + it.designNo : ''} ${it.picoChecked ? '• পিকো ₹' + it.picoPrice : ''} ${it.interlockChecked ? '• ইন্টারলক ₹' + it.interlockPrice : ''}</p>
             </div>
             ${itemPhotosHtml(it)}
@@ -1885,8 +1878,7 @@
           ${order.custAddress ? `<p>ঠিকানা: <b>${order.custAddress}</b></p>` : ''}
           <p>ডেলিভারি তারিখ: <b>${order.deliveryDate}</b></p>
           ${emgLabel(order) ? `<p class="text-rose-200 font-extrabold">🚨 এমার্জেন্সি ডেলিভারি: ${emgLabel(order)}</p>` : ''}
-          ${Number(order.otherCharge) > 0 ? `<p>আদার্স চার্জ: <b>₹${order.otherCharge}</b> (মোট বিলে যুক্ত)</p>` : ''}
-          <p>মোট বিল: <b>₹${order.totalBill}</b> • অ্যাডভান্স জমা: <b>₹${order.advance}</b></p>
+          <p>সাব টোটাল (মোট মজুরি): <b>₹${order.totalBill}</b> • অ্যাডভান্স জমা: <b>₹${order.advance}</b></p>
           <p class="text-amber-300 font-bold text-base">বকেয়া টাকা: ₹${order.dueAmount}</p>
           <p class="text-xs text-amber-100 pt-1 font-semibold">${STATUS_LINK_GUIDE}</p>
           <p class="text-xs break-all text-cyan-200">স্ট্যাটাস লিংক: ${statusLink}</p>
@@ -4722,7 +4714,7 @@ try {
     function buildDirectMemoText(order) {
       const lines = (order.items || []).map((i, idx) => {
         const sampleInfo = i.samplePhoto ? ' [কাস্টমার স্যাম্পল ছবি যুক্ত]' : '';
-        return `${idx + 1}. *${i.garment}*${i.designNo ? ` (${i.designNo})` : ''}${i.picoChecked ? ` [পিকো ₹${i.picoPrice}]` : ''}${i.interlockChecked ? ` [ইন্টারলক ₹${i.interlockPrice}]` : ''} — ₹${i.price}${sampleInfo}`;
+        return `${idx + 1}. *${i.garment}*${i.designNo ? ` (${i.designNo})` : ''}${i.picoChecked ? ` [পিকো ₹${i.picoPrice}]` : ''}${i.interlockChecked ? ` [ইন্টারলক ₹${i.interlockPrice}]` : ''} — মোট মজুরি ₹${i.price}${sampleInfo}`;
       }).join('\n');
 
       const statusText = order.delivered ? 'ডেলিভারি সম্পন্ন ✅' : (order.workStatus || 'কাজ চলছে');
@@ -4741,8 +4733,7 @@ try {
         `----------------------------\n` +
         `${lines}\n` +
         `----------------------------\n` +
-        `${Number(order.otherCharge) > 0 ? `আদার্স চার্জ: ₹${order.otherCharge} (মোট বিলে যুক্ত)\n` : ''}` +
-        `মোট বিল: ₹${order.totalBill}\n` +
+        `সাব টোটাল (মোট মজুরি): ₹${order.totalBill}\n` +
         `অ্যাডভান্স জমা: ₹${order.advance}\n` +
         `বকেয়া টাকা: *₹${order.dueAmount}*\n` +
         `----------------------------\n` +
@@ -5371,11 +5362,11 @@ function sanitizeCustPhoneInput(el) {
 
 window.clearNewOrderForm = function (skipConfirm) {
   const hasData = orderCart.length ||
-    ['cust-name', 'cust-phone', 'cust-address', 'customer-directory-search', 'delivery-date', 'advance-paid', 'other-charge']
+    ['cust-name', 'cust-phone', 'cust-address', 'customer-directory-search', 'delivery-date', 'advance-paid', 'item-other-charge']
       .some(id => { const v = (document.getElementById(id)?.value || '').trim(); return v && v !== '0'; });
   if (skipConfirm !== true && hasData && !confirm('নতুন অর্ডারের ফর্মের সব তথ্য (কাস্টমার, কার্ট, মাপ) মুছে ফেলবেন?')) return;
 
-  ['cust-name', 'cust-phone', 'cust-address', 'customer-directory-search', 'delivery-date', 'other-charge'].forEach(id => {
+  ['cust-name', 'cust-phone', 'cust-address', 'customer-directory-search', 'delivery-date', 'item-other-charge'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
   const adv = document.getElementById('advance-paid'); if (adv) adv.value = '0';

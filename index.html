@@ -480,6 +480,10 @@
                 <label class="block text-xs font-bold text-indigo-950 mb-1">পোশাকের মজুরি (₹) — কার্টে যোগ করার আগে দিন</label>
                 <input type="number" id="item-price" class="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm bg-white font-bold" placeholder="মজুরির টাকা লিখুন">
               </div>
+              <div class="min-w-[160px]">
+                <label class="block text-xs font-bold text-indigo-950 mb-1">আদার্স চার্জ (₹) — মজুরির সাথে যুক্ত হবে</label>
+                <input type="number" id="item-other-charge" min="0" class="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm bg-white font-bold" placeholder="আদার্স চার্জ">
+              </div>
               <button type="button" id="add-to-cart-btn" onclick="addToCart()" class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-bold text-sm">
                 ➕ কার্টে আইটেম যুক্ত করুন
               </button>
@@ -506,7 +510,7 @@
                 </tbody>
               </table>
 
-              <div id="cart-other-charge-line" class="hidden mb-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900"></div>
+              
 
               <div id="cart-itemized-breakdown" class="mb-4 p-3.5 rounded-xl bg-slate-50 border text-xs text-slate-700 space-y-1">
                 কার্টে আইটেম যোগ করলে প্রতিটি পোশাকের মজুরি, পিকো, ইন্টারলক ও মোট বিল এখানে আলাদাভাবে দেখানো হবে।
@@ -516,8 +520,7 @@
                 <div class="flex flex-wrap items-center gap-4 text-sm font-semibold">
                   <span>সর্বমোট বিল: <span id="cart-total" class="text-indigo-700 font-bold text-base">₹ ০</span></span>
                   <span>অ্যাডভান্স জমা: <input type="number" id="advance-paid" class="w-24 border rounded px-2 py-1 ml-1 bg-white" value="0" min="0" oninput="calculateDue()"></span>
-                  <span>আদার্স চার্জ (₹): <input type="number" id="other-charge" class="w-24 border rounded px-2 py-1 ml-1 bg-white" value="" placeholder="0" min="0" oninput="refreshCartTotals()"></span>
-                  <span>বকেয়া টাকা: <span id="cart-due" class="text-rose-600 font-bold text-base">₹ ০</span></span>
+                                    <span>বকেয়া টাকা: <span id="cart-due" class="text-rose-600 font-bold text-base">₹ ০</span></span>
                 </div>
                 <button type="button" role="switch" aria-checked="false" data-wa-toggle onclick="toggleWhatsAppAutomation()" class="px-4 py-2 rounded-xl text-sm font-bold border">⚪ WhatsApp অটোমেশন: বন্ধ</button>
                 <button type="button" id="finalize-order-btn" onclick="finalizeOrder()" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-7 py-2.5 rounded-xl font-bold text-sm">
