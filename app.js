@@ -6,7 +6,8 @@
       'dues-ledger': 'বকেয়া পেমেন্ট খাতা',
       'karigar-ledger': 'কারিগর খাতা',
       'supplier-ledger': 'সাপ্লায়ার খাতা',
-      'home-delivery': 'হোম ডেলিভারি'
+      'home-delivery': 'হোম ডেলিভারি',
+      'emergency-orders': 'এমার্জেন্সি অর্ডার'
     };
 
     const PAGE_TITLES = {
@@ -20,6 +21,7 @@
       'karigar-ledger': '🧵 কারিগর খাতা ও কাঁচামাল',
       'supplier-ledger': '📦 সাপ্লায়ার খাতা ও কাঁচামাল',
       'home-delivery': '🛵 হোম ডেলিভারি ম্যানেজমেন্ট',
+      'emergency-orders': '🚨 এমার্জেন্সি অর্ডার (পুজো / বিয়ে)',
       'reports': '📈 নেট প্রফিট রিপোর্ট ও তারিখ অনুযায়ী হিস্টরি',
       'staff-control': '👥 স্টাফ ও পারমিশন কন্ট্রোল',
       'portal-links': '🔗 আলাদা পোর্টাল লিংক',
@@ -216,6 +218,7 @@
       const matches = window.__filteredCustMatches || [];
       const c = matches[index];
       if (!c) return;
+      if (typeof hideLatestMemoCard === 'function') hideLatestMemoCard();
       document.getElementById('cust-name').value = c.name || '';
       document.getElementById('cust-phone').value = c.phone || '';
       const addrInp = document.getElementById('cust-address');
@@ -871,7 +874,9 @@
       if (tabId === 'shop-delivery' && typeof renderShopDelivery === 'function') renderShopDelivery();
       if (tabId === 'orders-list' && typeof renderOrdersList === 'function') renderOrdersList();
       if (tabId === 'customer-directory') renderCustomerDirectoryManager();
+      if (tabId !== 'new-order' && typeof hideLatestMemoCard === 'function') hideLatestMemoCard();
       if (tabId === 'customer-photo-measurements') renderPhotoMeasurements();
+      if (tabId === 'emergency-orders' && typeof renderEmergencyOrders === 'function') renderEmergencyOrders();
       if (tabId === 'home-delivery') { renderHomeDeliveries(); if (typeof renderDeliveryBoyPayments === 'function') renderDeliveryBoyPayments(); }
       if (tabId === 'dues-ledger' && typeof populateDueSelect === 'function') {
         populateDueSelect();
@@ -1160,6 +1165,7 @@
     }
 
     function addToCart() {
+      if (typeof hideLatestMemoCard === 'function') hideLatestMemoCard();
       const garment = document.getElementById('garment-type').value;
       const tailor = document.getElementById('tailor-name').value;
       const basePrice = Number(document.getElementById('item-price').value) || 0;
@@ -1348,13 +1354,39 @@
         `;
       }
 
-      const total = orderCart.reduce((sum, i) => sum + i.price, 0);
-      document.getElementById('cart-total').innerText = `₹ ${total}`;
+      refreshCartTotals();
+    }
+
+    function getOtherCharge() {
+      return Math.max(0, Number(document.getElementById('other-charge')?.value) || 0);
+    }
+
+    // কার্টের আইটেমের মোট + আদার্স চার্জ (কার্ট খালি হলে ০)
+    function getCartGrandTotal() {
+      if (!orderCart.length) return 0;
+      return orderCart.reduce((sum, i) => sum + (Number(i.price) || 0), 0) + getOtherCharge();
+    }
+
+    function refreshCartTotals() {
+      const total = getCartGrandTotal();
+      const totalEl = document.getElementById('cart-total');
+      if (totalEl) totalEl.innerText = total ? `₹ ${total}` : '₹ ০';
+      const other = getOtherCharge();
+      const line = document.getElementById('cart-other-charge-line');
+      if (line) {
+        if (orderCart.length && other > 0) {
+          const itemsSum = orderCart.reduce((sum, i) => sum + (Number(i.price) || 0), 0);
+          line.innerHTML = `আদার্স চার্জ: ₹${other} মোট বিলে যুক্ত হয়েছে (আইটেম ₹${itemsSum} + আদার্স ₹${other} = <b>₹${itemsSum + other}</b>)`;
+          line.classList.remove('hidden');
+        } else {
+          line.classList.add('hidden');
+        }
+      }
       calculateDue();
     }
 
     function calculateDue() {
-      const total = orderCart.reduce((sum, i) => sum + i.price, 0);
+      const total = getCartGrandTotal();
       const adv = Number(document.getElementById('advance-paid').value) || 0;
       document.getElementById('cart-due').innerText = `₹ ${Math.max(0, total - adv)}`;
     }
@@ -1394,6 +1426,9 @@
           photo: samplePhoto,
           extraNotes: item.extraNotes || '',
           designNo: item.designNo || '',
+          emergency: order.emergency === true,
+          emergencyType: emgLabel(order),
+          deliveryDate: order.deliveryDate || '',
           orderCreatedAt: order.createdAt?.toDate ? order.createdAt.toDate().toISOString() : (order.createdAt || order.createdAtIso || '')
         };
         const existingIndex = photoMeasurements.findIndex(pm => pm.id === recordId);
@@ -1586,7 +1621,7 @@
 
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 19px "Hind Siliguri", sans-serif';
-      ctx.fillText(`মোট বিল: ₹${order.totalBill}   |   অ্যাডভান্স জমা: ₹${order.advance}`, 66, y + 38);
+      ctx.fillText(`মোট বিল: ₹${order.totalBill}${Number(order.otherCharge) > 0 ? ` (আদার্স ₹${order.otherCharge} সহ)` : ''}   |   অ্যাডভান্স জমা: ₹${order.advance}`, 66, y + 38);
 
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 21px "Hind Siliguri", sans-serif';
@@ -1849,6 +1884,8 @@
           <p>কাস্টমার: <b>${order.custName}</b> (${order.custPhone})</p>
           ${order.custAddress ? `<p>ঠিকানা: <b>${order.custAddress}</b></p>` : ''}
           <p>ডেলিভারি তারিখ: <b>${order.deliveryDate}</b></p>
+          ${emgLabel(order) ? `<p class="text-rose-200 font-extrabold">🚨 এমার্জেন্সি ডেলিভারি: ${emgLabel(order)}</p>` : ''}
+          ${Number(order.otherCharge) > 0 ? `<p>আদার্স চার্জ: <b>₹${order.otherCharge}</b> (মোট বিলে যুক্ত)</p>` : ''}
           <p>মোট বিল: <b>₹${order.totalBill}</b> • অ্যাডভান্স জমা: <b>₹${order.advance}</b></p>
           <p class="text-amber-300 font-bold text-base">বকেয়া টাকা: ₹${order.dueAmount}</p>
           <p class="text-xs text-amber-100 pt-1 font-semibold">${STATUS_LINK_GUIDE}</p>
@@ -2684,7 +2721,7 @@
 
       const itemBlocks = batchItems.map((it, idx) => {
         const allPhotos = collectAllItemPhotos(it);
-        return `*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\n` +
+        return `${it.emergency ? `🚨 *এমার্জেন্সি${it.emergencyType ? ' (' + it.emergencyType + ')' : ''} — ডেলিভারি: ${it.deliveryDate || '-'}*\n` : ''}*${idx + 1}. ${it.garment || 'পোশাক'}*${it.designNo ? ` (ডিজাইন নং: ${it.designNo})` : ''}\n` +
           `কারিগর: ${it.tailor || '-'}\n*📏 মাপ:*\n${getKarigarMeasurementLines(it).map(line => '• ' + line).join('\n')}\n` +
           `*📝 বিবরণ / বিশেষ নির্দেশনা:* ${it.extraNotes || it.description || 'নেই'}\nছবি যুক্ত: ${allPhotos.length}`;
       }).join('\n----------------------\n');
@@ -2777,6 +2814,8 @@
             <div class="flex flex-wrap justify-between gap-2">
               <div>
                 ${item.memoNo ? `<span class="text-[11px] font-bold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded">মেমো #${item.memoNo}</span>` : ''}
+                ${item.emergency ? `<span class="text-[11px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded ml-1 animate-pulse">🚨 এমার্জেন্সি${item.emergencyType ? ' — ' + safeText(item.emergencyType) : ''}</span>` : ''}
+                ${item.emergency && item.deliveryDate ? `<span class="text-[11px] font-bold bg-rose-100 text-rose-800 px-2 py-0.5 rounded ml-1">ডেলিভারি: ${safeText(item.deliveryDate)}</span>` : ''}
                 <h4 class="font-bold text-slate-800 mt-1">${item.name} — ${item.garment || 'পোশাক'} ${item.itemIndex ? '(আইটেম '+item.itemIndex+')' : ''}</h4>
                 <p class="text-xs text-slate-500">📞 ${item.phone || '-'} • কারিগর: ${item.tailor || '-'}</p>
                 ${item.address ? `<p class="text-xs text-slate-600">📍 ${item.address}</p>` : ''}
@@ -4629,6 +4668,7 @@ try {
       window.__erpOrdersLoading = false;
       savedOrders = snap.docs.map(d => restoreFirestoreOrder({ id: d.id, ...d.data() }));
       window.__erpSavedOrders = savedOrders;
+      try { if (typeof emgHandleSnapshot === 'function') emgHandleSnapshot(snap); } catch (emgErr) { console.warn('Emergency notification skipped:', emgErr); }
       // Rebuild customer measurement/photo history from cloud-saved orders, not only this browser's localStorage.
       if (typeof syncSavedOrdersToPhotoMeasurements === 'function') syncSavedOrdersToPhotoMeasurements(savedOrders);
       // Backfill the shared customer directory from all saved orders, not device-local storage.
@@ -4697,9 +4737,11 @@ try {
         `${order.custAddress ? `কাস্টমার ঠিকানা: ${order.custAddress}\n` : ''}` +
         `স্ট্যাটাস: *${statusText}*\n` +
         `ডেলিভারি তারিখ: *${order.deliveryDate}*\n` +
+        `${emgLabel(order) ? `🚨 *এমার্জেন্সি ডেলিভারি (${emgLabel(order)})*\n` : ''}` +
         `----------------------------\n` +
         `${lines}\n` +
         `----------------------------\n` +
+        `${Number(order.otherCharge) > 0 ? `আদার্স চার্জ: ₹${order.otherCharge} (মোট বিলে যুক্ত)\n` : ''}` +
         `মোট বিল: ₹${order.totalBill}\n` +
         `অ্যাডভান্স জমা: ₹${order.advance}\n` +
         `বকেয়া টাকা: *₹${order.dueAmount}*\n` +
@@ -4748,7 +4790,12 @@ try {
         return;
       }
 
-      const totalBill = orderCart.reduce((s, i) => s + Number(i.price || 0), 0);
+      const otherCharge = getOtherCharge();
+      const emgPuja = !!document.getElementById("emg-puja")?.checked;
+      const emgBiye = !!document.getElementById("emg-biye")?.checked;
+      const emergency = emgPuja || emgBiye;
+      const emergencyType = emgPuja && emgBiye ? "পুজো ও বিয়ে" : (emgPuja ? "পুজো" : (emgBiye ? "বিয়ে" : ""));
+      const totalBill = getCartGrandTotal();
       const dueAmount = Math.max(0, totalBill - advance);
       const memoOtp = String(Math.floor(1000 + Math.random() * 9000));
 
@@ -4778,6 +4825,11 @@ try {
           totalBill,
           advance,
           discount: 0,
+          otherCharge,
+          emergency,
+          emergencyPuja: emgPuja,
+          emergencyBiye: emgBiye,
+          emergencyType,
           dueAmount,
           delivered: false,
           createdAt: serverTimestamp()
@@ -4814,6 +4866,10 @@ try {
         document.getElementById("customer-directory-search").value = "";
         document.getElementById("delivery-date").value = "";
         document.getElementById("advance-paid").value = "0";
+        if (document.getElementById("other-charge")) document.getElementById("other-charge").value = "";
+        if (document.getElementById("emg-puja")) document.getElementById("emg-puja").checked = false;
+        if (document.getElementById("emg-biye")) document.getElementById("emg-biye").checked = false;
+        refreshCartTotals();
         // পুরনো কাস্টমারের নাম/ফোন যাতে পরের অর্ডারে আবার ফিরে না আসে, তাই ফর্ম খালি
         // করার সাথে সাথেই সেই খালি অবস্থাটা ড্রাফটে সেভ করা হলো (নইলে অ্যাপ পুনরায়
         // চালু হলে আগের সেভ-করা পুরনো ড্রাফট থেকে কাস্টমারের তথ্য আবার চলে আসতে পারত)।
@@ -5115,3 +5171,228 @@ window.dispatchEvent(new Event('nlt-backend-ready'));
   alert('সার্ভার সংযোগ লোড হয়নি। ইন্টারনেট চালু করে পেজটি আবার খুলুন।');
 }
 })();
+
+/* ================= এমার্জেন্সি অর্ডার (পুজো / বিয়ে) ================= */
+function emgEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function emgLabel(order) {
+  if (!order || order.emergency !== true) return '';
+  if (order.emergencyType) return order.emergencyType;
+  if (order.emergencyPuja && order.emergencyBiye) return 'পুজো ও বিয়ে';
+  if (order.emergencyPuja) return 'পুজো';
+  if (order.emergencyBiye) return 'বিয়ে';
+  return 'এমার্জেন্সি';
+}
+
+function emgDaysLeft(dateStr) {
+  if (!dateStr) return null;
+  const d = new Date(dateStr + 'T00:00:00');
+  if (isNaN(d)) return null;
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((d - t) / 86400000);
+}
+
+function emgDaysText(o) {
+  if (o.delivered) return '<span class="text-emerald-700 font-bold">✅ ডেলিভারি সম্পন্ন</span>';
+  const n = emgDaysLeft(o.deliveryDate);
+  if (n === null) return '';
+  if (n < 0) return `<span class="text-rose-700 font-extrabold">⚠️ ${Math.abs(n)} দিন দেরি হয়ে গেছে</span>`;
+  if (n === 0) return '<span class="text-rose-700 font-extrabold">🔥 আজই ডেলিভারি</span>';
+  if (n === 1) return '<span class="text-orange-700 font-extrabold">⏰ আগামীকাল ডেলিভারি</span>';
+  return `<span class="text-amber-800 font-bold">আর ${n} দিন বাকি</span>`;
+}
+
+function emgItemMeasurements(item) {
+  const categories = item.measurementCategories || {
+    ...(item.bodyMeasurements && Object.keys(item.bodyMeasurements).length ? { body: item.bodyMeasurements } : {}),
+    ...(item.measurements && Object.keys(item.measurements).length ? { blouse: item.measurements } : {}),
+    ...(item.churidarMeasurements && Object.keys(item.churidarMeasurements).length ? { churidar: item.churidarMeasurements } : {})
+  };
+  const names = { body: 'বডি মাপ', blouse: 'ব্লাউজ মাপ', churidar: 'চুরিদার মাপ' };
+  return Object.entries(categories || {}).map(([cat, values]) => {
+    const details = Object.entries(values || {})
+      .filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '')
+      .map(([k, v]) => `${emgEsc(k)}: <b>${emgEsc(v)}</b>`).join(' • ');
+    return details ? `<p><span class="font-bold text-indigo-900">[${emgEsc(names[cat] || cat)}]</span> ${details}</p>` : '';
+  }).filter(Boolean).join('');
+}
+
+function emgGetOrders() {
+  return (Array.isArray(savedOrders) ? savedOrders : []).filter(o => o && o.emergency === true);
+}
+
+function updateEmergencyBadges() {
+  const pending = emgGetOrders().filter(o => !o.delivered).length;
+  ['sidebar-emg-badge', 'mobile-emg-badge'].forEach(id => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    if (pending > 0) { b.innerText = pending; b.classList.remove('hidden'); }
+    else b.classList.add('hidden');
+  });
+  const headBtn = document.getElementById('header-emg-notif-btn');
+  const headCount = document.getElementById('header-emg-count');
+  if (headCount) headCount.innerText = pending;
+  if (headBtn) headBtn.classList.toggle('hidden', pending === 0);
+}
+
+function emgOrderCardHtml(o) {
+  const items = Array.isArray(o.items) ? o.items : [];
+  const label = emgLabel(o);
+  const itemsHtml = items.map((it, idx) => `
+    <div class="rounded-lg border bg-white p-2.5 space-y-1 text-xs text-slate-700">
+      <p class="font-bold text-slate-900 text-sm">${idx + 1}. ${emgEsc(it.garment || 'পোশাক')}${it.designNo ? ` <span class="text-[11px] font-semibold text-slate-500">(ডিজাইন: ${emgEsc(it.designNo)})</span>` : ''}</p>
+      <p>কারিগর: <b>${emgEsc(it.tailor || '-')}</b> • মজুরি: <b>₹${emgEsc(it.price ?? '-')}</b></p>
+      ${emgItemMeasurements(it) || '<p class="text-slate-400">মাপ উল্লেখ করা হয়নি</p>'}
+      ${it.extraNotes ? `<p class="rounded bg-orange-50 border border-orange-200 px-2 py-1">📝 ${emgEsc(it.extraNotes)}</p>` : ''}
+      ${it.samplePhoto ? `<img loading="lazy" src="${it.samplePhoto}" onclick="openPhotoZoom(this.src, '${emgEsc(it.garment || 'পোশাক')} - স্যাম্পল')" class="w-14 h-14 object-cover rounded border cursor-zoom-in">` : ''}
+    </div>`).join('');
+  return `
+    <div class="rounded-2xl border-2 ${o.delivered ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-300 bg-rose-50/60'} p-4 space-y-3">
+      <div class="flex flex-wrap justify-between items-start gap-2">
+        <div>
+          <span class="text-[11px] font-bold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded">মেমো #${emgEsc(o.memoNo || '-')}</span>
+          <span class="text-[11px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded ml-1">🚨 ${emgEsc(label)}</span>
+          <h4 class="font-extrabold text-slate-900 mt-1.5 text-base">${emgEsc(o.custName)}</h4>
+          <p class="text-xs text-slate-600">📞 <a href="tel:${emgEsc(o.custPhone)}" class="underline font-semibold">${emgEsc(o.custPhone)}</a>${o.custAddress ? ` • 📍 ${emgEsc(o.custAddress)}` : ''}</p>
+        </div>
+        <div class="text-right text-xs">
+          <p class="font-bold text-slate-800">ডেলিভারি: ${emgEsc(o.deliveryDate || '-')}</p>
+          <p>${emgDaysText(o)}</p>
+          <p class="text-slate-500 mt-0.5">স্ট্যাটাস: <b>${emgEsc(o.delivered ? 'ডেলিভারি সম্পন্ন' : (o.workStatus || 'Processing'))}</b></p>
+        </div>
+      </div>
+      <div class="space-y-2">${itemsHtml || '<p class="text-xs text-slate-400">আইটেমের তথ্য নেই</p>'}</div>
+      <div class="rounded-lg bg-white border p-2.5 text-xs flex flex-wrap gap-x-4 gap-y-1">
+        ${Number(o.otherCharge) > 0 ? `<span>আদার্স চার্জ: <b>₹${emgEsc(o.otherCharge)}</b></span>` : ''}
+        <span>মোট বিল: <b>₹${emgEsc(o.totalBill)}</b></span>
+        <span>জমা: <b>₹${emgEsc(o.advance)}</b></span>
+        <span class="text-rose-700">বাকি: <b>₹${emgEsc(o.dueAmount)}</b></span>
+        <span>OTP: <b>${emgEsc(o.memoOtp || '-')}</b></span>
+      </div>
+      <div class="flex flex-wrap gap-2 text-xs font-bold">
+        <button type="button" onclick="switchTab('customer-photo-measurements')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg">📏 মাপ ঘর</button>
+        ${o.delivered ? '' : `<button type="button" onclick="sendReadyWhatsApp('${o.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg">✅ মাল রেডি + WhatsApp</button>
+        <button type="button" onclick="updateOrderWorkStatus('${o.id}', 'ডেলিভারি সম্পন্ন')" class="bg-slate-700 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg">🛍️ ডেলিভারি সম্পন্ন</button>`}
+      </div>
+    </div>`;
+}
+
+window.renderEmergencyOrders = function () {
+  updateEmergencyBadges();
+  const box = document.getElementById('emergency-orders-container');
+  if (!box) return;
+  const filter = document.getElementById('emg-filter')?.value || 'pending';
+  const q = (document.getElementById('emg-search')?.value || '').toLowerCase();
+  const all = emgGetOrders();
+  let list = all.filter(o => {
+    if (filter === 'pending' && o.delivered) return false;
+    if (filter === 'done' && !o.delivered) return false;
+    if (filter === 'puja' && !(o.emergencyPuja || /পুজো/.test(emgLabel(o)))) return false;
+    if (filter === 'biye' && !(o.emergencyBiye || /বিয়ে/.test(emgLabel(o)))) return false;
+    if (!q) return true;
+    return (o.custName || '').toLowerCase().includes(q) || (o.custPhone || '').includes(q) || String(o.memoNo || '').includes(q);
+  });
+  list.sort((a, b) => String(a.deliveryDate || '9999').localeCompare(String(b.deliveryDate || '9999')));
+  const pending = all.filter(o => !o.delivered).length;
+  const sum = document.getElementById('emg-summary');
+  if (sum) sum.innerText = `মোট এমার্জেন্সি: ${all.length} • ডেলিভারি বাকি: ${pending} (ডেলিভারির তারিখ অনুযায়ী সাজানো)`;
+  box.innerHTML = list.length ? list.map(emgOrderCardHtml).join('') : '<p class="text-center text-slate-400 col-span-full py-6">কোনো এমার্জেন্সি অর্ডার পাওয়া যায়নি।</p>';
+};
+
+function emgBeep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    [0, 0.25].forEach(t => {
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.type = 'square'; osc.frequency.value = 880;
+      gain.gain.value = 0.08;
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + t); osc.stop(ctx.currentTime + t + 0.18);
+    });
+    setTimeout(() => ctx.close && ctx.close(), 1200);
+  } catch (_) {}
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) {}
+}
+
+function emgShowAlert(o) {
+  document.getElementById('emg-alert-modal')?.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'emg-alert-modal';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.65);display:flex;align-items:center;justify-content:center;padding:12px;';
+  wrap.innerHTML = `
+    <div style="max-width:560px;width:100%;max-height:90vh;overflow:auto;background:#fff;border-radius:18px;border:3px solid #e11d48;box-shadow:0 20px 50px rgba(0,0,0,.4)">
+      <div style="background:#e11d48;color:#fff;padding:12px 16px;font-weight:800;font-size:16px">🚨 নতুন এমার্জেন্সি অর্ডার — ${emgEsc(emgLabel(o))}</div>
+      <div style="padding:12px 14px">${emgOrderCardHtml({ ...o, delivered: false })}</div>
+      <div style="display:flex;gap:8px;padding:0 14px 14px">
+        <button type="button" id="emg-alert-view" style="flex:1;background:#4f46e5;color:#fff;font-weight:700;border-radius:10px;padding:10px">📋 এমার্জেন্সি তালিকায় দেখুন</button>
+        <button type="button" id="emg-alert-close" style="flex:1;background:#e2e8f0;color:#0f172a;font-weight:700;border-radius:10px;padding:10px">বন্ধ করুন</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelector('#emg-alert-close').onclick = () => wrap.remove();
+  wrap.querySelector('#emg-alert-view').onclick = () => { wrap.remove(); switchTab('emergency-orders'); };
+  emgBeep();
+}
+
+let emgFirstSnapshotDone = false;
+function emgHandleSnapshot(snap) {
+  updateEmergencyBadges();
+  if (document.getElementById('tab-emergency-orders') && !document.getElementById('tab-emergency-orders').classList.contains('hidden')) renderEmergencyOrders();
+  const portal = typeof getPortalMode === 'function' ? getPortalMode() : null;
+  if (!emgFirstSnapshotDone) { emgFirstSnapshotDone = true; return; }
+  if (portal) return;
+  snap.docChanges().forEach(ch => {
+    if (ch.type !== 'added') return;
+    const o = savedOrders.find(x => x.id === ch.doc.id);
+    if (o && o.emergency === true && !o.delivered) emgShowAlert(o);
+  });
+}
+
+/* ================= নতুন অর্ডার: সব ক্লিয়ার, মেমো কার্ড বন্ধ, ফোন শুধু নম্বর ================= */
+function hideLatestMemoCard() {
+  const card = document.getElementById('latest-memo-preview-card');
+  if (card) card.classList.add('hidden');
+}
+
+// বাংলা অঙ্ক ইংরেজিতে বদলে শুধু ডিজিট রাখে
+function sanitizeCustPhoneInput(el) {
+  const bn = '০১২৩৪৫৬৭৮৯';
+  const cleaned = String(el.value || '')
+    .replace(/[০-৯]/g, d => String(bn.indexOf(d)))
+    .replace(/\D/g, '')
+    .slice(0, 15);
+  if (el.value !== cleaned) el.value = cleaned;
+  hideLatestMemoCard();
+}
+
+window.clearNewOrderForm = function (skipConfirm) {
+  const hasData = orderCart.length ||
+    ['cust-name', 'cust-phone', 'cust-address', 'customer-directory-search', 'delivery-date', 'advance-paid', 'other-charge']
+      .some(id => { const v = (document.getElementById(id)?.value || '').trim(); return v && v !== '0'; });
+  if (skipConfirm !== true && hasData && !confirm('নতুন অর্ডারের ফর্মের সব তথ্য (কাস্টমার, কার্ট, মাপ) মুছে ফেলবেন?')) return;
+
+  ['cust-name', 'cust-phone', 'cust-address', 'customer-directory-search', 'delivery-date', 'other-charge'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  const adv = document.getElementById('advance-paid'); if (adv) adv.value = '0';
+  ['emg-puja', 'emg-biye'].forEach(id => { const el = document.getElementById(id); if (el) el.checked = false; });
+  const dd = document.getElementById('customer-suggestion-dropdown'); if (dd) dd.classList.add('hidden');
+
+  orderCart = [];
+  if (typeof resetItemFormInputs === 'function') resetItemFormInputs();
+  currentPmPhotosBase64 = [];
+  const pmBox = document.getElementById('pm-photo-preview-box'); if (pmBox) pmBox.innerHTML = '';
+  if (typeof renderNewOrderCatalogPreviews === 'function') renderNewOrderCatalogPreviews();
+  renderCart();
+  hideLatestMemoCard();
+  if (typeof nltSaveDraft === 'function') nltSaveDraft();
+};
+
+// কাস্টমার নাম লেখা শুরু করলেও আগের অর্ডারের মেমো কার্ড সরে যাবে
+document.addEventListener('input', e => {
+  if (e.target && (e.target.id === 'cust-name' || e.target.id === 'customer-directory-search')) hideLatestMemoCard();
+});

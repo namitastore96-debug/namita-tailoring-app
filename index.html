@@ -204,6 +204,10 @@
             <span id="sidebar-7d-badge" class="bg-amber-400 text-slate-950 text-[10px] px-2 py-0.5 rounded-full font-bold">0</span>
           </button>
           <button type="button" onclick="switchTab('customer-photo-measurements')" id="nav-customer-photo-measurements" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition">📏🖼️ কাস্টমার মাপ ছবি সহ</button>
+          <button type="button" onclick="switchTab('emergency-orders')" id="nav-emergency-orders" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition flex items-center justify-between">
+            <span>🚨 এমার্জেন্সি অর্ডার</span>
+            <span id="sidebar-emg-badge" class="hidden bg-rose-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">0</span>
+          </button>
           <button type="button" onclick="switchTab('shop-delivery')" id="nav-shop-delivery" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition">🛍️ দোকান ডেলিভারি ও OTP</button>
           <button type="button" onclick="switchTab('dues-ledger')" id="nav-dues-ledger" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition">💰 বকেয়া পেমেন্ট খাতা</button>
           <button type="button" onclick="switchTab('karigar-ledger')" id="nav-karigar-ledger" class="nav-tab-btn w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-indigo-800 transition">🧵 কারিগর খাতা ও কাঁচামাল</button>
@@ -239,6 +243,9 @@
           </div>
         </div>
         <div class="flex items-center gap-2">
+          <button type="button" id="header-emg-notif-btn" onclick="switchTab('emergency-orders')" class="hidden bg-orange-600 hover:bg-orange-700 text-white font-bold px-2.5 py-1 rounded-md text-xs animate-pulse">
+            🚨 এমার্জেন্সি অর্ডার (<span id="header-emg-count">0</span>)
+          </button>
           <button type="button" id="header-hd-notif-btn" onclick="switchTab('home-delivery')" class="hidden bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-md text-xs animate-pulse">
             🔔 নতুন হোম ডেলিভারি রিকোয়েস্ট (<span id="header-hd-count">0</span>)
           </button>
@@ -258,6 +265,7 @@
         <button type="button" onclick="switchTab('customer-directory')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">👤 কাস্টমার তালিকা</button>
         <button type="button" onclick="openNext7DaysDeliveries()" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📅 ৭ দিনের ডেলিভারি</button>
         <button type="button" onclick="switchTab('customer-photo-measurements')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📏 মাপ ছবি সহ</button>
+        <button type="button" onclick="switchTab('emergency-orders')" class="px-3 py-1.5 rounded-lg bg-rose-800 whitespace-nowrap font-semibold">🚨 এমার্জেন্সি <span id="mobile-emg-badge" class="hidden bg-white text-rose-700 px-1.5 rounded-full text-[10px]">0</span></button>
         <button type="button" onclick="switchTab('shop-delivery')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">🛍️ ডেলিভারি ও OTP</button>
         <button type="button" onclick="switchTab('home-delivery')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">🛵 হোম ডেলিভারি <span id="mobile-hd-badge" class="hidden bg-rose-500 text-white px-1.5 rounded-full text-[10px]">0</span></button>
         <button type="button" onclick="switchTab('reports')" class="px-3 py-1.5 rounded-lg bg-indigo-900 whitespace-nowrap font-semibold">📈 রিপোর্টস</button>
@@ -335,7 +343,10 @@
 
             <!-- Saved Customer Search & Auto-Select -->
             <div class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 relative">
-              <label class="block text-xs font-bold text-amber-950 mb-1">🔎 পুরনো কাস্টমার খুঁজুন (নাম বা ফোন নম্বর লিখলে সিলেক্ট করতে পারবেন)</label>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label class="block text-xs font-bold text-amber-950">🔎 পুরনো কাস্টমার খুঁজুন (নাম বা ফোন নম্বর লিখলে সিলেক্ট করতে পারবেন)</label>
+                <button type="button" onclick="clearNewOrderForm()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🧹 সব ক্লিয়ার (নতুন কাস্টমার)</button>
+              </div>
               <input type="text" id="customer-directory-search" autocomplete="off" oninput="filterCustomerSuggestions()" onfocus="filterCustomerSuggestions()" placeholder="নাম বা ফোন নম্বর দিয়ে খুঁজুন..." class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
               <div id="customer-suggestion-dropdown" class="hidden mt-1 bg-white border rounded-xl shadow-lg max-h-48 overflow-y-auto divide-y text-sm z-20"></div>
             </div>
@@ -347,7 +358,7 @@
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">মোবাইল নম্বর *</label>
-                <input type="text" id="cust-phone" autocomplete="off" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="১০ ডিজিট নম্বর">
+                <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="15" oninput="sanitizeCustPhoneInput(this)" id="cust-phone" autocomplete="off" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="১০ ডিজিট নম্বর">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">কাস্টমারের ঠিকানা</label>
@@ -361,6 +372,19 @@
                 <label class="block text-xs font-semibold text-slate-600 mb-1">অর্ডারের সময় (অটো-লকড)</label>
                 <input type="text" id="order-timestamp" class="w-full border rounded-lg px-3 py-2 text-sm locked-time" readonly>
               </div>
+            </div>
+
+            <div id="emergency-order-box" class="mb-6 p-3 rounded-xl border-2 border-rose-200 bg-rose-50">
+              <p class="text-xs font-extrabold text-rose-800 mb-2">🚨 এমার্জেন্সি ডেলিভারি (থাকলে টিক দিন)</p>
+              <div class="flex flex-wrap gap-4 text-sm font-bold text-slate-800">
+                <label class="flex items-center gap-2 cursor-pointer bg-white border border-rose-200 rounded-lg px-3 py-2">
+                  <input type="checkbox" id="emg-puja" class="rounded w-4 h-4"> 🪔 পুজো
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer bg-white border border-rose-200 rounded-lg px-3 py-2">
+                  <input type="checkbox" id="emg-biye" class="rounded w-4 h-4"> 💍 বিয়ে
+                </label>
+              </div>
+              <p class="text-[11px] text-rose-700 mt-2">টিক দিলে অর্ডারটি কাস্টমারের মাপ ঘরে ও "এমার্জেন্সি অর্ডার" তালিকায় লাল চিহ্ন সহ দেখাবে এবং নোটিফিকেশন যাবে।</p>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
@@ -482,6 +506,8 @@
                 </tbody>
               </table>
 
+              <div id="cart-other-charge-line" class="hidden mb-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900"></div>
+
               <div id="cart-itemized-breakdown" class="mb-4 p-3.5 rounded-xl bg-slate-50 border text-xs text-slate-700 space-y-1">
                 কার্টে আইটেম যোগ করলে প্রতিটি পোশাকের মজুরি, পিকো, ইন্টারলক ও মোট বিল এখানে আলাদাভাবে দেখানো হবে।
               </div>
@@ -490,6 +516,7 @@
                 <div class="flex flex-wrap items-center gap-4 text-sm font-semibold">
                   <span>সর্বমোট বিল: <span id="cart-total" class="text-indigo-700 font-bold text-base">₹ ০</span></span>
                   <span>অ্যাডভান্স জমা: <input type="number" id="advance-paid" class="w-24 border rounded px-2 py-1 ml-1 bg-white" value="0" min="0" oninput="calculateDue()"></span>
+                  <span>আদার্স চার্জ (₹): <input type="number" id="other-charge" class="w-24 border rounded px-2 py-1 ml-1 bg-white" value="" placeholder="0" min="0" oninput="refreshCartTotals()"></span>
                   <span>বকেয়া টাকা: <span id="cart-due" class="text-rose-600 font-bold text-base">₹ ০</span></span>
                 </div>
                 <button type="button" role="switch" aria-checked="false" data-wa-toggle onclick="toggleWhatsAppAutomation()" class="px-4 py-2 rounded-xl text-sm font-bold border">⚪ WhatsApp অটোমেশন: বন্ধ</button>
@@ -508,6 +535,7 @@
                 <h4 id="memo-card-title" class="text-xl font-bold mt-1">মেমো #1</h4>
               </div>
               <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="hideLatestMemoCard()" class="bg-white/20 hover:bg-white/30 text-white text-xs font-bold px-3.5 py-2 rounded-xl">✖ বন্ধ করুন</button>
                 <button type="button" onclick="downloadLatestMemoImage()" class="bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold px-3.5 py-2 rounded-xl">
                   🖼️ কালারিং মেমো ইমেজ ডাউনলোড
                 </button>
@@ -572,6 +600,32 @@
         </section>
 
         <!-- 4. CUSTOMER PHOTO MEASUREMENTS -->
+        <!-- EMERGENCY ORDERS (পুজো / বিয়ে) -->
+        <section id="tab-emergency-orders" class="erp-tab hidden space-y-6">
+          <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm space-y-4 border-t-4 border-rose-500">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="goBackTab()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1 rounded-lg text-xs font-bold border">← ব্যাক</button>
+                <div>
+                  <h3 class="text-lg font-bold text-rose-800">🚨 এমার্জেন্সি অর্ডার (পুজো / বিয়ে)</h3>
+                  <p id="emg-summary" class="text-xs text-slate-500">সব এমার্জেন্সি অর্ডার ডেলিভারির তারিখ অনুযায়ী সাজানো</p>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                <select id="emg-filter" onchange="renderEmergencyOrders()" class="border rounded-lg px-3 py-1.5 text-sm bg-white">
+                  <option value="pending">⏳ ডেলিভারি বাকি</option>
+                  <option value="all">📋 সব এমার্জেন্সি</option>
+                  <option value="puja">🪔 শুধু পুজো</option>
+                  <option value="biye">💍 শুধু বিয়ে</option>
+                  <option value="done">✅ ডেলিভারি সম্পন্ন</option>
+                </select>
+                <input type="search" id="emg-search" oninput="renderEmergencyOrders()" placeholder="নাম / ফোন / মেমো নং..." class="border rounded-lg px-3 py-1.5 text-sm w-full sm:w-56">
+              </div>
+            </div>
+            <div id="emergency-orders-container" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+          </div>
+        </section>
+
         <section id="tab-customer-photo-measurements" class="erp-tab hidden space-y-6">
           <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
             <div class="flex flex-wrap justify-between items-center gap-3">
@@ -907,6 +961,9 @@
                   </label>
                   <label class="flex items-center gap-2 bg-white p-2 rounded-lg border cursor-pointer">
                     <input type="checkbox" class="perm-chk rounded" value="customer-photo-measurements"> মাপ ছবি সহ
+                  </label>
+                  <label class="flex items-center gap-2 bg-white p-2 rounded-lg border cursor-pointer">
+                    <input type="checkbox" class="perm-chk rounded" value="emergency-orders"> এমার্জেন্সি অর্ডার
                   </label>
                   <label class="flex items-center gap-2 bg-white p-2 rounded-lg border cursor-pointer">
                     <input type="checkbox" class="perm-chk rounded" value="shop-delivery"> দোকান ডেলিভারি ও OTP
