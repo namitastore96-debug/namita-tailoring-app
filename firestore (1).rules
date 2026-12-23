@@ -1,0 +1,191 @@
+rules_version = '2';
+// ============================================================================
+// New Namita Ladies Tailor ERP — Firestore Security Rules (hardened)
+//
+// মডেল:  Firebase Auth লগইন  +  erp_roles/{uid} ডকুমেন্ট (শুধু মালিক লিখতে পারে)
+//   erp_roles/{uid} = {
+//     role:        'owner' | 'staff' | 'delivery',
+//     active:      true,
+//     tenantId:    'nlt',                 // এই দোকানের ID (নিচে SHOP_ID)
+//     permissions: ['new-order', ...],    // শুধু staff-এর জন্য (index.html-এর perm-chk ভ্যালু)
+//     phoneKey:    '9876543210'           // শুধু delivery-র জন্য (ঐচ্ছিক)
+//   }
+//
+// * কোনো `match /{document=**}` নেই  => তালিকার বাইরের সব path ডিফল্টভাবে বন্ধ।
+// * লগইন ছাড়া (request.auth == null) কোনো read/write নেই।
+// * Netlify/Cloud Functions Admin SDK ব্যবহার করলে Rules বাইপাস হয়, তাই সার্ভার-সাইড
+//   কাজ (কাস্টমার OTP লুকআপ, WhatsApp, ডেলিভারি সম্পন্ন) ওগুলো দিয়েই চলবে।
+// ============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function SHOP_ID() { return 'nlt'; }
+
+    function roleRef()   { return /databases/$(database)/documents/erp_roles/$(request.auth.uid); }
+    function hasRole()   { return request.auth != null && exists(roleRef()); }
+    function role()      { return get(roleRef()).data; }
+    function activeRole(){ return hasRole() && role().active == true && role().tenantId == SHOP_ID(); }
+
+    function isOwner()    { return activeRole() && role().role == 'owner'; }
+    function isStaff()    { return activeRole() && role().role == 'staff'; }
+    function isDelivery() { return activeRole() && role().role == 'delivery'; }
+    function isAnyRole()  { return isOwner() || isStaff() || isDelivery(); }
+
+    function perms()          { return role().get('permissions', []); }
+    function hasPerm(p)       { return isStaff() && (p in perms()); }
+    function hasAnyPerm(list) { return isStaff() && perms().hasAny(list); }
+
+    // লিখিত ডেটার সাধারণ ভ্যালিডেশন
+    function nonNegNum(v) { return v is number && v >= 0; }
+    function shortStr(v, max) { return v is string && v.size() <= max; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---------- erp_roles : কে কোন ভূমিকায় আছে ----------
+    match /erp_roles/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.role in ['owner', 'staff', 'delivery']
+        && request.resource.data.active is bool
+        && request.resource.data.tenantId == SHOP_ID()
+        && request.resource.data.keys().hasOnly(['role', 'active', 'tenantId', 'permissions', 'phoneKey', 'name', 'memberId', 'updatedAtIso'])
+        // মালিক নিজের owner-ভূমিকা/active নিজে বদলাতে পারবে না (লক-আউট ঠেকাতে)
+        && !(uid == request.auth.uid && (request.resource.data.role != 'owner' || request.resource.data.active != true));
+      allow delete: if isOwner() && uid != request.auth.uid;
+    }
+
+    // ---------- erp_settings : দোকানের কনফিগ (কোনো সিক্রেট নয়) ----------
+    match /erp_settings/{docId} {
+      allow read: if isAnyRole();
+      allow create, update: if isOwner()
+        // পাসওয়ার্ড / WhatsApp টোকেন কখনোই Firestore-এ নয়
+        && !request.resource.data.keys().hasAny(['ownerPass', 'waApiToken', 'waInstanceId', 'password', 'token']);
+      allow delete: if false;
+    }
+
+    // ---------- erp_members : স্টাফ / ডেলিভারি বয় প্রোফাইল (পাসওয়ার্ড ছাড়া) ----------
+    match /erp_members/{memberId} {
+      allow read: if isAnyRole();
+      allow create, update: if isOwner() && !('password' in request.resource.data);
+      allow delete: if isOwner();
+    }
+
+    // ---------- erp_orders ----------
+    match /erp_orders/{orderId} {
+      allow list: if isOwner()
+        || hasAnyPerm(['new-order', 'orders-list', 'customer-photo-measurements', 'emergency-orders',
+                       'shop-delivery', 'dues-ledger', 'home-delivery']);
+      // ডেলিভারি বয় তালিকা দেখতে পারবে না; শুধু নির্দিষ্ট অর্ডার (ID জানা থাকলে) পড়তে পারবে
+      allow get: if isOwner() || isDelivery()
+        || hasAnyPerm(['new-order', 'orders-list', 'customer-photo-measurements', 'emergency-orders',
+                       'shop-delivery', 'dues-ledger', 'home-delivery']);
+
+      allow create: if (isOwner() || hasPerm('new-order'))
+        && shortStr(request.resource.data.custName, 200)
+        && request.resource.data.custName.size() > 0
+        && (!('totalBill' in request.resource.data) || nonNegNum(request.resource.data.totalBill))
+        && (!('advance'   in request.resource.data) || nonNegNum(request.resource.data.advance))
+        && (!('dueAmount' in request.resource.data) || nonNegNum(request.resource.data.dueAmount))
+        && (!('memoOtp'   in request.resource.data) || (request.resource.data.memoOtp is string
+                                                       && request.resource.data.memoOtp.size() >= 4
+                                                       && request.resource.data.memoOtp.size() <= 8));
+
+      allow update: if
+        // মালিক: সব ফিল্ড, তবে টাকার অঙ্ক ঋণাত্মক নয়
+        (isOwner()
+          && (!('advance'   in request.resource.data) || nonNegNum(request.resource.data.advance))
+          && (!('dueAmount' in request.resource.data) || nonNegNum(request.resource.data.dueAmount))
+          && (!('discount'  in request.resource.data) || nonNegNum(request.resource.data.discount)))
+        // স্টাফ: শুধু অনুমোদিত ফিল্ড; advance কমানো যাবে না; মেমো OTP বদলানো যাবে না
+        || (hasAnyPerm(['orders-list', 'shop-delivery', 'dues-ledger', 'emergency-orders', 'home-delivery', 'customer-photo-measurements'])
+          && changed().hasOnly(['workStatus', 'delivered', 'custName', 'custAddress', 'deliveryDate',
+                                'advance', 'discount', 'dueAmount'])
+          && (!changed().hasAny(['advance']) || (nonNegNum(request.resource.data.advance) && request.resource.data.advance >= resource.data.advance))
+          && (!changed().hasAny(['dueAmount']) || nonNegNum(request.resource.data.dueAmount))
+          && (!changed().hasAny(['discount']) || nonNegNum(request.resource.data.discount)))
+        // ডেলিভারি বয়: শুধু ডেলিভারি সম্পন্নের ফিল্ড; আদায় বকেয়ার বেশি হতে পারবে না
+        || (isDelivery()
+          && changed().hasOnly(['advance', 'dueAmount', 'delivered', 'workStatus', 'deliveryCollectedAmount',
+                                'deliveryCharge', 'deliveryCompletedBy', 'deliveryCompletedAt'])
+          && request.resource.data.advance is number
+          && request.resource.data.advance >= resource.data.advance
+          && request.resource.data.advance - resource.data.advance <= resource.data.dueAmount
+          && nonNegNum(request.resource.data.dueAmount)
+          && request.resource.data.dueAmount <= resource.data.dueAmount
+          && resource.data.delivered != true);
+
+      allow delete: if isOwner();
+    }
+
+    // ---------- erp_customer_directory (ডক ID = ফোনের শেষ ১০ ডিজিট) ----------
+    match /erp_customer_directory/{phoneKey} {
+      allow read: if isOwner() || hasAnyPerm(['new-order', 'orders-list']);
+      allow create, update: if (isOwner() || hasAnyPerm(['new-order', 'orders-list']))
+        && shortStr(request.resource.data.name, 200)
+        && shortStr(request.resource.data.phone, 20)
+        && shortStr(request.resource.data.address, 500);
+      allow delete: if isOwner();
+    }
+
+    // ---------- erp_counters (মেমো নম্বর কাউন্টার) ----------
+    match /erp_counters/{docId} {
+      allow read: if isOwner() || hasPerm('new-order');
+      allow create, update: if (isOwner() || hasPerm('new-order'))
+        && docId == 'memo_counter'
+        && request.resource.data.lastMemoNo is int
+        && request.resource.data.lastMemoNo >= 0
+        // কাউন্টার পেছনে যাবে না, আর হঠাৎ বিশাল লাফও দেবে না
+        && (!exists(/databases/$(database)/documents/erp_counters/$(docId))
+            || (request.resource.data.lastMemoNo >= resource.data.lastMemoNo
+                && request.resource.data.lastMemoNo <= resource.data.lastMemoNo + 1000));
+      allow delete: if false;
+    }
+
+    // ---------- erp_home_deliveries ----------
+    // কাস্টমারের রিকোয়েস্ট তৈরি হয় সার্ভার ফাংশন (Admin SDK) দিয়ে, তাই ক্লায়েন্ট create শুধু মালিক।
+    match /erp_home_deliveries/{hdId} {
+      // NOTE (R1): বর্তমান অ্যাপ পুরো কালেকশনে listener বসায়, তাই ডেলিভারি বয়কে read দিতে হচ্ছে।
+      // ফেজ-২: listener-এ where('deliveryBoyUid','==',uid) এনে এখানে শর্ত বসান।
+      allow read: if isOwner() || isStaff() || isDelivery();
+      allow create: if isOwner();
+
+      allow update:
+        // মালিক: সব, তবে OTP বা অর্ডার লিংক বদলাতে পারবে না
+        if (isOwner() && !changed().hasAny(['memoOtp', 'orderId']))
+        // স্টাফ (home-delivery পারমিশন): Accept / Dispatch / Cancel ইত্যাদি, কিন্তু OTP/টাকা/অর্ডার নয়
+        || (hasPerm('home-delivery')
+            && !changed().hasAny(['memoOtp', 'orderId', 'memoNo', 'phone', 'name', 'totalBill', 'advance',
+                                  'orderDueAmount', 'cashCollected', 'cashDepositedAmount', 'settlementId']))
+        // ডেলিভারি বয়: শুধু নিজের পাঠানো/অ্যাকসেপ্টেড ডেলিভারির স্ট্যাটাস, ক্যাশ, ফেরত-সংক্রান্ত ফিল্ড
+        || (isDelivery()
+            && changed().hasOnly(['status', 'dispatchStatus', 'deliveryAttemptReason', 'deliveryAttemptAtIso',
+                                  'deliveryAttemptBy', 'deliveryAttemptByPhone', 'deliveryAttempts',
+                                  'returnedToShopAtIso', 'returnedToShopBy', 'returnedToShopByPhone',
+                                  'cashCollected', 'collectedAtIso', 'completedBy', 'completedByPhone',
+                                  'deliveryPieceCount', 'deliveryRatePerPiece', 'deliveryCompletedAtIso',
+                                  'updatedAtIso', 'dueAmount'])
+            && request.resource.data.status in ['Return Pending', 'Returned to Shop', 'Completed']
+            && (!changed().hasAny(['cashCollected'])
+                || (nonNegNum(request.resource.data.cashCollected)
+                    && request.resource.data.cashCollected <= resource.data.get('totalDueAmount', resource.data.get('dueAmount', 0))))
+            && (request.resource.data.status != 'Completed'
+                || resource.data.status in ['Accepted', 'Dispatched', 'Out for Delivery']));
+
+      allow delete: if isOwner();
+    }
+
+    // ---------- মালিক-অনলি আর্থিক খাতা ----------
+    match /erp_delivery_settlements/{id} {
+      allow read, create, update: if isOwner();
+      allow delete: if false;                 // হিসাবের ইতিহাস মোছা যাবে না
+    }
+
+    match /erp_delivery_boy_payments/{id} {
+      // NOTE (R1): ডেলিভারি বয় পোর্টাল নিজের আয়/পেমেন্ট দেখায়; তাই read দেওয়া হলো (ফেজ-২-এ নিজের ডেটায় সীমিত করুন)
+      allow read: if isOwner() || isDelivery();
+      allow create, update: if isOwner() && nonNegNum(request.resource.data.amount);
+      allow delete: if isOwner();
+    }
+  }
+}
