@@ -18,7 +18,7 @@
       'customer-photo-measurements': '📏🖼️ কাস্টমার মাপ ছবি সহ',
       'shop-delivery': '🛍️ দোকান ডেলিভারি ও OTP',
       'dues-ledger': '💰 বকেয়া পেমেন্ট খাতা',
-      'karigar-ledger': '🧵 কারিগর খাতা ও কাঁচামাল',
+      'karigar-ledger': '🧵 কারিগর খাতা',
       'supplier-ledger': '📦 সাপ্লায়ার খাতা ও কাঁচামাল',
       'home-delivery': '🛵 হোম ডেলিভারি ম্যানেজমেন্ট',
       'emergency-orders': '🚨 এমার্জেন্সি অর্ডার (পুজো / বিয়ে)',
@@ -5000,14 +5000,22 @@ try {
 
           <div>${nltDetailsBtn('order', o.id)}</div>
 
+          <div class="rounded-lg border-2 border-emerald-300 bg-emerald-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-emerald-900">💰 ডিসকাউন্ট-পরবর্তী ফাইনাল প্রাইস</span>
+            <span class="text-right">
+              <b id="delFinal-${o.id}" class="text-lg text-emerald-800">₹${nltShopFinal(o, o.discount).final}</b>
+              <span id="delFinalNote-${o.id}" class="block text-[10px] text-slate-600">${nltShopFinalNote(nltShopFinal(o, o.discount))}</span>
+            </span>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">💵 আজ বকেয়া নেওয়া হচ্ছে (₹)</label>
-              <input type="number" id="delPay-${o.id}" placeholder="বকেয়া নেওয়া (₹)" value="${o.dueAmount}" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+              <input type="number" id="delPay-${o.id}" placeholder="বকেয়া নেওয়া (₹)" value="${o.dueAmount}" oninput="this.dataset.userEdited='1'" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
             </div>
             <div>
               <label class="block text-[11px] font-bold text-amber-800 mb-1">🏷️ ছাড় / ডিসকাউন্ট (₹) — বকেয়া থেকে বাদ যাবে (না দিলে ০)</label>
-              <input type="number" id="delDisc-${o.id}" placeholder="ডিসকাউন্ট (₹)" value="${o.discount || 0}" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+              <input type="number" id="delDisc-${o.id}" placeholder="ডিসকাউন্ট (₹)" value="${o.discount || 0}" min="0" oninput="nltShopDeliveryRecalc('${o.id}')" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">🔑 কাস্টমারের মেমো OTP</label>
@@ -5031,27 +5039,53 @@ try {
     window.completeShopDelivery = async function(id) {
       const o = savedOrders.find(x => x.id === id);
       if (!o) return;
+      if (nltShopDeliveryBusy.has(id)) return;           // ডাবল-ক্লিকে দুবার সেভ/মেসেজ ঠেকাতে
       const enteredOtp = (document.getElementById(`delOtp-${id}`).value || "").trim();
       if (o.memoOtp && enteredOtp !== String(o.memoOtp)) {
-        alert(`❌ মেমো OTP সঠিক নয়! সঠিক OTP: ${o.memoOtp}`);
+        // ভুল OTP: ডেলিভারি সেভ হবে না, WhatsApp-এও কিছু যাবে না (সঠিক OTP আর দেখানো হয় না)
+        alert("❌ মেমো OTP সঠিক নয়! ডেলিভারি সেভ হয়নি এবং কাস্টমারকে কোনো মেসেজও যায়নি।");
         return;
       }
-      const paidNow = Number(document.getElementById(`delPay-${id}`).value) || 0;
-      const discountAmt = Number(document.getElementById(`delDisc-${id}`).value) || 0;
+      const paidNow = Math.max(0, Number(document.getElementById(`delPay-${id}`).value) || 0);
+      const fin = nltShopFinal(o, document.getElementById(`delDisc-${id}`).value);
+      const discountAmt = fin.applied;                    // বকেয়ার বেশি ডিসকাউন্ট কেটে বকেয়া পর্যন্ত সীমিত
       const newAdvance = (Number(o.advance) || 0) + paidNow;
       const newDue = Math.max(0, (Number(o.totalBill) || 0) - newAdvance - discountAmt);
 
-      await updateDoc(doc(db, "erp_orders", id), {
-        advance: newAdvance,
-        discount: discountAmt,
-        dueAmount: newDue,
-        delivered: true,
-        workStatus: "ডেলিভারি সম্পন্ন"
-      });
+      nltShopDeliveryBusy.add(id);
+      try {
+        await updateDoc(doc(db, "erp_orders", id), {
+          advance: newAdvance,
+          discount: discountAmt,
+          dueAmount: newDue,
+          delivered: true,
+          workStatus: "ডেলিভারি সম্পন্ন"
+        });
+      } catch (err) {
+        console.error('shop delivery save failed', err);
+        nltShopDeliveryBusy.delete(id);
+        alert("❌ ডেলিভারি সেভ হয়নি, তাই কাস্টমারকে কোনো মেসেজ যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।");
+        return;
+      }
+      nltShopDeliveryBusy.delete(id);
       if (paidNow > 0 && typeof recordCustomerDuePaymentLog === "function") {
         recordCustomerDuePaymentLog(o.id, o.custName, paidNow, newDue);
       }
-      alert("✅ ডেলিভারি সফলভাবে কমপ্লিট হয়েছে!");
+
+      // সেভ সফল হওয়ার পরেই কাস্টমারের রেজিস্টার্ড নম্বরে ডেলিভারি কনফার্মেশন
+      let waNote = '';
+      try {
+        if (!waNormalizePhone(o.custPhone)) {
+          waNote = '\n⚠️ কাস্টমারের মোবাইল নম্বর ঠিক নেই, তাই WhatsApp মেসেজ যায়নি।';
+        } else {
+          openWhatsAppDirect(o.custPhone, nltBuildDeliveryConfirmText(o, fin, paidNow, newDue));
+          waNote = waIsOn() ? '\n📲 কাস্টমারকে WhatsApp কনফার্মেশন পাঠানো হয়েছে।' : '\n📲 WhatsApp খুলেছে — মেসেজটি "Send" চাপুন।';
+        }
+      } catch (err) {
+        console.warn('delivery confirmation message failed', err);
+        waNote = '\n⚠️ WhatsApp মেসেজ পাঠানো যায়নি (ডেলিভারি কিন্তু সেভ হয়েছে)।';
+      }
+      alert("✅ ডেলিভারি সফলভাবে কমপ্লিট হয়েছে!" + waNote);
     };
 
     window.populateDueSelect = function() {
@@ -5733,3 +5767,48 @@ document.addEventListener('DOMContentLoaded', () => {
   nltMetaFill();
   nltSyncMobileNav(activeTabId || 'dashboard');
 });
+
+/* ---------- দোকান ডেলিভারি: ডিসকাউন্ট-পরবর্তী ফাইনাল প্রাইস ও কনফার্মেশন মেসেজ ---------- */
+const nltShopDeliveryBusy = new Set();
+
+// ফাইনাল প্রাইস = মোট বিল − অ্যাডভান্স − ডিসকাউন্ট (০-এর নিচে নামবে না; ডিসকাউন্ট বকেয়ার বেশি হলে বকেয়া পর্যন্তই ধরা হয়)
+function nltShopFinal(o, discountRaw) {
+  const total = Math.max(0, Number(o && o.totalBill) || 0);
+  const adv = Math.max(0, Number(o && o.advance) || 0);
+  const remaining = Math.max(0, total - adv);
+  const entered = Math.max(0, Number(discountRaw) || 0);
+  const applied = Math.min(entered, remaining);
+  return { total, adv, entered, applied, capped: entered > remaining, final: Math.max(0, remaining - applied) };
+}
+function nltShopFinalNote(r) {
+  return `মোট ₹${r.total} − অ্যাডভান্স ₹${r.adv} − ডিসকাউন্ট ₹${r.applied}${r.capped ? ` (দেওয়া ₹${r.entered} বকেয়ার বেশি, তাই ₹${r.applied} ধরা হয়েছে)` : ''}`;
+}
+function nltShopDeliveryRecalc(id) {
+  const o = (window.__erpSavedOrders || []).find(x => x.id === id);
+  if (!o) return;
+  const r = nltShopFinal(o, document.getElementById(`delDisc-${id}`)?.value);
+  const fin = document.getElementById(`delFinal-${id}`), note = document.getElementById(`delFinalNote-${id}`);
+  if (fin) fin.textContent = `₹${r.final}`;
+  if (note) note.textContent = nltShopFinalNote(r);
+  // "আজ বকেয়া নেওয়া" ঘর নিজে না বদলালে ফাইনাল প্রাইসের সাথে মিলিয়ে দেওয়া হয়
+  const pay = document.getElementById(`delPay-${id}`);
+  if (pay && pay.dataset.userEdited !== '1') pay.value = r.final;
+}
+function nltBuildDeliveryConfirmText(o, r, paidNow, newDue) {
+  const shop = (typeof erpConfig === 'object' && erpConfig && erpConfig.shopName) || 'নিউ নমিতা লেডিস টেলার';
+  const lines = [
+    `*${shop}*`,
+    `✅ *ডেলিভারি সম্পন্ন হয়েছে*`,
+    ``,
+    `প্রিয় *${o.custName || 'কাস্টমার'}*,`,
+    `অর্ডার (মেমো) নম্বর: *#${o.memoNo || '-'}*`,
+    `মোট বিল: ₹${r.total}`,
+    `অ্যাডভান্স জমা: ₹${r.adv}`,
+    `ডিসকাউন্ট: ₹${r.applied}`,
+    `ফাইনাল প্রাইস: *₹${r.final}*`
+  ];
+  if (paidNow > 0) lines.push(`আজ জমা: ₹${paidNow}`);
+  if (newDue > 0) lines.push(`বাকি: ₹${newDue}`);
+  lines.push(``, `আমাদের সেবা নেওয়ার জন্য ধন্যবাদ। 🙏`);
+  return lines.join('\n');
+}
