@@ -2188,41 +2188,7 @@
       renderDateWiseHistory();
     }
 
-    function renderKarigarLedger() {
-      const sel = document.getElementById('payKarigarSelect');
-      const matSel = document.getElementById('kMatKarigarSelect');
-      const opts = karigarRecords.length
-        ? karigarRecords.map(k => `<option value="${k.id}">${k.name} (${k.phone}) — মোট বকেয়া ₹${k.due}</option>`).join('')
-        : `<option value="">কোনো কারিগর নেই</option>`;
-      if (sel) sel.innerHTML = opts;
-      if (matSel) matSel.innerHTML = opts;
-
-      const box = document.getElementById('karigarLedgerList');
-      box.innerHTML = karigarRecords.map(k => {
-        const histHtml = (k.dueHistory || []).slice(0, 4).map(h =>
-          `<div class="text-[11px] text-slate-600 flex justify-between"><span>📅 ${h.date}: ${h.note || 'হিসাব'}</span><span>+${h.dueAdded ? 'বাকি ₹' + h.dueAdded : ''}${h.paidAdded ? ' জমা ₹' + h.paidAdded : ''}</span></div>`
-        ).join('');
-
-        return `
-          <div class="p-4 rounded-xl border bg-slate-50 space-y-2">
-            <div class="flex justify-between">
-              <div>
-                <h4 class="font-bold text-slate-800">${k.name}</h4>
-                <p class="text-xs text-slate-500">📞 ${k.phone} ${k.work ? '• ' + k.work : ''}</p>
-                <p class="text-xs text-emerald-700 font-semibold mt-0.5">মোট জমা/পরিশোধিত: ₹${k.paid || 0}</p>
-              </div>
-              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${k.due > 0 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">মোট বাকি: ₹${k.due}</span>
-            </div>
-            ${histHtml ? `<div class="p-2 rounded-lg bg-white border space-y-1">${histHtml}</div>` : ''}
-            <div class="pt-2 border-t flex justify-end gap-3 text-xs font-bold">
-              <button type="button" onclick="editKarigarRecord('${k.id}')" class="text-indigo-700 hover:underline">এডিট</button>
-              <button type="button" onclick="shareKarigarWhatsApp('${k.id}')" class="text-emerald-700 hover:underline">WhatsApp</button>
-              <button type="button" onclick="deleteKarigarRecord('${k.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
-            </div>
-          </div>
-        `;
-      }).join('') || `<p class="text-slate-400 col-span-full text-center py-4">কারিগরের খাতা খালি।</p>`;
-    }
+    function renderKarigarLedger() { nltRenderLedger('karigar'); }
 
     // Supplier Ledger
     function mergeOrAddSupplierRecord(name, phone, itemsDesc, paidAdd, dueAdd, dateStr = todayIso) {
@@ -2379,41 +2345,7 @@
       renderDateWiseHistory();
     }
 
-    function renderSupplierLedger() {
-      const sel = document.getElementById('paySupplierSelect');
-      const matSel = document.getElementById('sMatSupplierSelect');
-      const opts = supplierRecords.length
-        ? supplierRecords.map(s => `<option value="${s.id}">${s.name} (${s.phone}) — মোট বকেয়া ₹${s.due}</option>`).join('')
-        : `<option value="">কোনো সাপ্লায়ার নেই</option>`;
-      if (sel) sel.innerHTML = opts;
-      if (matSel) matSel.innerHTML = opts;
-
-      const box = document.getElementById('supplierLedgerList');
-      box.innerHTML = supplierRecords.map(s => {
-        const histHtml = (s.dueHistory || []).slice(0, 4).map(h =>
-          `<div class="text-[11px] text-slate-600 flex justify-between"><span>📅 ${h.date}: ${h.note || 'হিসাব'}</span><span>+${h.dueAdded ? 'বাকি ₹' + h.dueAdded : ''}${h.paidAdded ? ' জমা ₹' + h.paidAdded : ''}</span></div>`
-        ).join('');
-
-        return `
-          <div class="p-4 rounded-xl border bg-slate-50 space-y-2">
-            <div class="flex justify-between">
-              <div>
-                <h4 class="font-bold text-slate-800">${s.name}</h4>
-                <p class="text-xs text-slate-500">📞 ${s.phone} ${s.items ? '• ' + s.items : ''}</p>
-                <p class="text-xs text-emerald-700 font-semibold mt-0.5">মোট জমা/পরিশোধিত: ₹${s.paid || 0}</p>
-              </div>
-              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${s.due > 0 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">মোট বাকি: ₹${s.due}</span>
-            </div>
-            ${histHtml ? `<div class="p-2 rounded-lg bg-white border space-y-1">${histHtml}</div>` : ''}
-            <div class="pt-2 border-t flex justify-end gap-3 text-xs font-bold">
-              <button type="button" onclick="editSupplierRecord('${s.id}')" class="text-indigo-700 hover:underline">এডিট</button>
-              <button type="button" onclick="shareSupplierWhatsApp('${s.id}')" class="text-emerald-700 hover:underline">WhatsApp</button>
-              <button type="button" onclick="deleteSupplierRecord('${s.id}')" class="text-rose-600 hover:underline">ডিলিট</button>
-            </div>
-          </div>
-        `;
-      }).join('') || `<p class="text-slate-400 col-span-full text-center py-4">সাপ্লায়ারের খাতা খালি।</p>`;
-    }
+    function renderSupplierLedger() { nltRenderLedger('supplier'); }
 
     // Photo Measurements
     async function handlePhotoMeasFile(event) {
@@ -2815,8 +2747,7 @@
               </div>
             </div>
             <div class="rounded-lg border bg-white p-3 space-y-2">
-              <p class="text-xs font-bold text-amber-800">কাস্টমারের আসল স্যাম্পল ছবি</p>
-              ${sample ? `<img loading="lazy" decoding="async" src="${sample}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - স্যাম্পল')" class="w-28 h-28 object-cover rounded-lg border cursor-zoom-in">` : '<p class="text-xs text-slate-400">স্যাম্পল ছবি দেওয়া হয়নি</p>'}
+              <div class="flex flex-wrap items-center gap-2">${nltDetailsBtn('pm', item.id)}</div>
               <p class="text-xs font-bold text-slate-700">এই পোশাকের নিজস্ব মাপ</p>
               <div class="rounded-lg border-2 border-indigo-200 bg-indigo-50 p-3 space-y-2">
                 <p class="text-xl font-extrabold text-indigo-950">📏 ${safeText(getKarigarMeasurementTitle(item))}</p>
@@ -2828,7 +2759,6 @@
               </div>
               ${item.designNo ? `<p class="text-xs">ডিজাইন নম্বর: <b>${safeText(item.designNo)}</b></p>` : ''}
             </div>
-            ${catalogs.length ? `<div class="rounded-lg border bg-purple-50 p-3"><p class="text-xs font-bold text-purple-800 mb-2">অ্যাডমিন/কারিগর ক্যাটালগ রেফারেন্স (মেমোতে নয়)</p><div class="flex flex-wrap gap-2">${catalogs.map((p,idx)=>`<img loading="lazy" decoding="async" src="${p}" onclick="openPhotoZoom(this.src, '${item.garment || 'পোশাক'} - ক্যাটালগ ${idx+1}')" class="w-28 h-28 object-contain bg-white rounded-lg border-2 border-purple-200 cursor-zoom-in">`).join('')}</div></div>` : ''}
             <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t text-xs font-bold">
               <button type="button" onclick="shareMeasurementToKarigarWhatsApp('${item.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg">${getRelatedKarigarItems(item).length > 1 ? `📦 সব (${getRelatedKarigarItems(item).length}টি) কার্ড + WhatsApp` : '🖼️ কারিগরকে ইমেজ + WhatsApp'}</button>
               <div class="flex gap-2">
@@ -4969,7 +4899,7 @@ try {
               </span>
             </div>
             <p class="text-xs text-indigo-900 font-medium">আইটেম: ${itemsText || "-"}</p>
-            ${orderPhotosHtml(o)}
+            <div>${nltDetailsBtn('order', o.id)}</div>
 
             <div class="flex flex-wrap items-center gap-2 pt-1">
               <select onchange="updateOrderWorkStatus('${o.id}', this.value)" class="border rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white flex-1 min-w-[180px]">
@@ -5068,7 +4998,7 @@ try {
             </span>
           </div>
 
-          ${orderPhotosHtml(o)}
+          <div>${nltDetailsBtn('order', o.id)}</div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
@@ -5395,4 +5325,411 @@ window.clearNewOrderForm = function (skipConfirm) {
 // কাস্টমার নাম লেখা শুরু করলেও আগের অর্ডারের মেমো কার্ড সরে যাবে
 document.addEventListener('input', e => {
   if (e.target && (e.target.id === 'cust-name' || e.target.id === 'customer-directory-search')) hideLatestMemoCard();
+});
+
+/* =====================================================================
+   v10 আপডেট
+   ১) মোবাইল মেনু (ড্রয়ার + স্ক্রলযোগ্য চিপ-বার, কারিগর/সাপ্লায়ার সহ সব আইটেম)
+   ২) কারিগর ও সাপ্লায়ার খাতায় From/To ডেট-রেঞ্জ ফিল্টার ও রিয়েল-টাইম সামারি
+   ৩) অর্ডার/মাপ/দোকান-ডেলিভারি কার্ডে "বিস্তারিত ও ছবি দেখুন" মডাল
+   ৪) Settings-এ Meta WhatsApp Cloud API কনফিগ (টোকেন স্থায়ীভাবে সেভ হয় না)
+   ===================================================================== */
+
+function nltEsc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+function nltMoney(n) {
+  const x = Math.round((Number(n) || 0) * 100) / 100;
+  return (x < 0 ? '−₹' : '₹') + Math.abs(x);
+}
+
+/* ---------- মোবাইল ড্রয়ার ও চিপ-বার ---------- */
+function nltSyncMobileNav(tabId) {
+  const key = (tabId === 'orders-list' && typeof filterNext7DaysActive !== 'undefined' && filterNext7DaysActive) ? 'orders-7' : tabId;
+  document.querySelectorAll('[data-nlt-tab]').forEach(b => b.classList.toggle('nlt-chip-active', b.getAttribute('data-nlt-tab') === key));
+  const bar = document.getElementById('nlt-chipbar');
+  const act = bar && bar.querySelector('.nlt-chip-active');
+  if (act && act.scrollIntoView) { try { act.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (_) {} }
+}
+function nltOpenDrawer() {
+  const d = document.getElementById('nlt-drawer-modal');
+  if (!d) return;
+  d.classList.remove('hidden');
+  nltSyncMobileNav(activeTabId);
+  const act = d.querySelector('nav .nlt-chip-active');
+  if (act && act.scrollIntoView) { try { act.scrollIntoView({ block: 'center' }); } catch (_) {} }
+}
+function nltCloseDrawer() { document.getElementById('nlt-drawer-modal')?.classList.add('hidden'); }
+
+const nltPrevSwitchTab = switchTab;
+switchTab = function (tabId, pushHistory = true) {
+  nltPrevSwitchTab(tabId, pushHistory);
+  const eff = activeTabId;
+  try {
+    if (eff === 'karigar-ledger') renderKarigarLedger();
+    if (eff === 'supplier-ledger') renderSupplierLedger();
+  } catch (e) { console.warn('ledger render skipped', e); }
+  nltSyncMobileNav(eff);
+};
+
+/* ---------- কারিগর / সাপ্লায়ার খাতা: ডেট-রেঞ্জ ফিল্টার ---------- */
+const NLT_LEDGER = {
+  karigar: {
+    records: () => karigarRecords, list: 'karigarLedgerList', pay: 'payKarigarSelect', mat: 'kMatKarigarSelect',
+    none: 'কোনো কারিগর নেই', empty: 'কারিগরের খাতা খালি।', desc: 'work',
+    edit: 'editKarigarRecord', share: 'shareKarigarWhatsApp', del: 'deleteKarigarRecord', totalLabel: 'মোট কাজ'
+  },
+  supplier: {
+    records: () => supplierRecords, list: 'supplierLedgerList', pay: 'paySupplierSelect', mat: 'sMatSupplierSelect',
+    none: 'কোনো সাপ্লায়ার নেই', empty: 'সাপ্লায়ারের খাতা খালি।', desc: 'items',
+    edit: 'editSupplierRecord', share: 'shareSupplierWhatsApp', del: 'deleteSupplierRecord', totalLabel: 'মোট বিল/কেনা'
+  }
+};
+
+function nltLedgerRange(kind) {
+  let from = document.getElementById(kind + '-date-from')?.value || '';
+  let to = document.getElementById(kind + '-date-to')?.value || '';
+  let swapped = false;
+  if (from && to && from > to) { const t = from; from = to; to = t; swapped = true; }
+  return { from, to, active: !!(from || to), swapped };
+}
+function nltLedgerRows(rec, range) {
+  return (Array.isArray(rec.dueHistory) ? rec.dueHistory : []).filter(h => {
+    const d = String(h.date || '').slice(0, 10);
+    return (!range.from || d >= range.from) && (!range.to || d <= range.to);
+  });
+}
+function nltIsSettlementRow(h) {
+  return !(Number(h.dueAdded) > 0) && /পরিশোধ/.test(String(h.note || ''));
+}
+// Total = নতুন কাজ/বিল (পুরনো বকেয়া পরিশোধ বাদে), Paid = সব জমা/পরিশোধ, Due = Total − Paid
+function nltRowsTotals(rows) {
+  let total = 0, paid = 0;
+  rows.forEach(h => {
+    const da = Number(h.dueAdded) || 0, pa = Number(h.paidAdded) || 0;
+    paid += pa;
+    if (!nltIsSettlementRow(h)) total += da + pa;
+  });
+  return { total, paid, due: total - paid };
+}
+function nltLedgerFilterChanged(kind) { nltRenderLedger(kind); }
+function nltResetLedgerRange(kind) {
+  const f = document.getElementById(kind + '-date-from'), t = document.getElementById(kind + '-date-to');
+  if (f) f.value = '';
+  if (t) t.value = '';
+  nltRenderLedger(kind);
+}
+
+function nltRenderLedger(kind) {
+  const cfg = NLT_LEDGER[kind];
+  const box = document.getElementById(cfg.list);
+  if (!cfg || !box) return;
+  const recs = cfg.records();
+
+  const sel = document.getElementById(cfg.pay), matSel = document.getElementById(cfg.mat);
+  const keepSel = sel ? sel.value : '', keepMat = matSel ? matSel.value : '';
+  const opts = recs.length
+    ? recs.map(r => `<option value="${nltEsc(r.id)}">${nltEsc(r.name)} (${nltEsc(r.phone)}) — মোট বকেয়া ₹${Number(r.due) || 0}</option>`).join('')
+    : `<option value="">${cfg.none}</option>`;
+  if (sel) { sel.innerHTML = opts; if (keepSel && recs.some(r => r.id === keepSel)) sel.value = keepSel; }
+  if (matSel) { matSel.innerHTML = opts; if (keepMat && recs.some(r => r.id === keepMat)) matSel.value = keepMat; }
+
+  const R = nltLedgerRange(kind);
+  const shown = R.active ? recs.filter(r => nltLedgerRows(r, R).length) : recs;
+
+  let tTotal = 0, tPaid = 0, tDue = 0;
+  if (R.active) {
+    shown.forEach(r => { const t = nltRowsTotals(nltLedgerRows(r, R)); tTotal += t.total; tPaid += t.paid; tDue += t.due; });
+  } else {
+    recs.forEach(r => { const p = Number(r.paid) || 0, d = Number(r.due) || 0; tPaid += p; tDue += d; tTotal += p + d; });
+  }
+  const sumBox = document.getElementById(kind + '-range-summary');
+  if (sumBox) {
+    const rangeText = R.active
+      ? `📅 ${R.from || 'শুরু'} থেকে ${R.to || 'আজ পর্যন্ত'} • ${shown.length}টি খাতায় লেনদেন আছে${R.swapped ? ' (তারিখ উল্টে ছিল, ঠিক করে দেখানো হয়েছে)' : ''}`
+      : 'সব সময়ের হিসাব (তারিখ বাছাই করলে সেই সময়ের হিসাব দেখাবে)';
+    sumBox.innerHTML = `
+      <div class="rounded-lg bg-white border p-2"><p class="text-[11px] font-bold text-slate-500">${cfg.totalLabel} (Total)</p><p class="text-base sm:text-lg font-extrabold text-indigo-900">${nltMoney(tTotal)}</p></div>
+      <div class="rounded-lg bg-white border p-2"><p class="text-[11px] font-bold text-slate-500">জমা/পরিশোধ (Paid)</p><p class="text-base sm:text-lg font-extrabold text-emerald-700">${nltMoney(tPaid)}</p></div>
+      <div class="rounded-lg bg-white border p-2"><p class="text-[11px] font-bold text-slate-500">বাকি (Due)</p><p class="text-base sm:text-lg font-extrabold ${tDue > 0 ? 'text-rose-700' : 'text-emerald-700'}">${nltMoney(tDue)}</p></div>
+      <p class="col-span-3 text-[11px] text-slate-600 text-left">${rangeText}${R.active && tDue < 0 ? ' • বাকি ঋণাত্মক মানে এই সময়ে আগের বকেয়াও পরিশোধ হয়েছে' : ''}</p>`;
+  }
+
+  if (!shown.length) {
+    box.innerHTML = `<p class="text-slate-400 col-span-full text-center py-4">${R.active ? 'এই তারিখ-সীমায় কোনো লেনদেন নেই।' : cfg.empty}</p>`;
+    return;
+  }
+  box.innerHTML = shown.map(r => {
+    const rows = R.active ? nltLedgerRows(r, R) : (Array.isArray(r.dueHistory) ? r.dueHistory : []).slice(0, 4);
+    const histHtml = rows.map(h =>
+      `<div class="text-[11px] text-slate-600 flex justify-between gap-2"><span>📅 ${nltEsc(h.date)}: ${nltEsc(h.note || 'হিসাব')}</span><span class="shrink-0">+${h.dueAdded ? 'বাকি ₹' + (Number(h.dueAdded) || 0) : ''}${h.paidAdded ? ' জমা ₹' + (Number(h.paidAdded) || 0) : ''}</span></div>`
+    ).join('');
+    const rt = R.active ? nltRowsTotals(rows) : null;
+    const rangeChips = rt ? `
+      <div class="grid grid-cols-3 gap-1.5 text-center text-[11px] font-bold">
+        <span class="rounded bg-indigo-50 text-indigo-900 py-1">${cfg.totalLabel} ${nltMoney(rt.total)}</span>
+        <span class="rounded bg-emerald-50 text-emerald-800 py-1">জমা ${nltMoney(rt.paid)}</span>
+        <span class="rounded ${rt.due > 0 ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'} py-1">বাকি ${nltMoney(rt.due)}</span>
+      </div>` : '';
+    const id = nltEsc(r.id), due = Number(r.due) || 0;
+    return `
+      <div class="p-4 rounded-xl border bg-slate-50 space-y-2">
+        <div class="flex justify-between gap-2">
+          <div class="min-w-0">
+            <h4 class="font-bold text-slate-800 break-words">${nltEsc(r.name)}</h4>
+            <p class="text-xs text-slate-500 break-words">📞 ${nltEsc(r.phone)} ${r[cfg.desc] ? '• ' + nltEsc(r[cfg.desc]) : ''}</p>
+            <p class="text-xs text-emerald-700 font-semibold mt-0.5">মোট জমা/পরিশোধিত: ₹${Number(r.paid) || 0}</p>
+          </div>
+          <span class="shrink-0 h-fit text-xs font-bold px-2.5 py-0.5 rounded-full ${due > 0 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">মোট বাকি: ₹${due}</span>
+        </div>
+        ${rangeChips}
+        ${histHtml ? `<div class="p-2 rounded-lg bg-white border space-y-1 ${R.active ? 'max-h-48 overflow-y-auto' : ''}">${histHtml}</div>` : ''}
+        <div class="pt-2 border-t flex justify-end gap-3 text-xs font-bold">
+          <button type="button" onclick="${cfg.edit}('${id}')" class="text-indigo-700 hover:underline">এডিট</button>
+          <button type="button" onclick="${cfg.share}('${id}')" class="text-emerald-700 hover:underline">WhatsApp</button>
+          <button type="button" onclick="${cfg.del}('${id}')" class="text-rose-600 hover:underline">ডিলিট</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+/* ---------- ছবি ও ডিটেইলস মডাল ---------- */
+function nltFindDetailRecord(kind, id) {
+  if (kind === 'order') return (window.__erpSavedOrders || []).find(o => o && o.id === id);
+  if (kind === 'pm') return (Array.isArray(photoMeasurements) ? photoMeasurements : []).find(p => p && p.id === id);
+  return null;
+}
+function nltDetailsBtn(kind, id) {
+  const rec = nltFindDetailRecord(kind, id);
+  let n = 0;
+  try {
+    if (rec) {
+      if (kind === 'order') (rec.items || []).forEach(it => { n += collectAllItemPhotos(it).length; });
+      else n = collectAllItemPhotos(rec).length;
+    }
+  } catch (_) {}
+  return `<button type="button" onclick="nltOpenDetails('${kind}','${nltEsc(id)}')" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 font-bold text-xs px-3.5 py-2 rounded-lg">🖼️ বিস্তারিত ও ছবি দেখুন${n ? ` (${n}টি ছবি)` : ''}</button>`;
+}
+function nltPhotoGridHtml(item, titleText) {
+  const photos = collectAllItemPhotos(item || {});
+  if (!photos.length) return '<div class="rounded-lg border border-dashed border-slate-300 bg-white text-slate-500 text-xs text-center py-3">এই আইটেমে কোনো ছবি নেই</div>';
+  return `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${photos.map(p => `
+    <figure class="rounded-lg overflow-hidden border border-slate-200 bg-white">
+      <img loading="lazy" decoding="async" src="${nltEsc(p.src)}" alt="${nltEsc(titleText + ' - ' + p.label)}" onclick="openPhotoZoom(this.src, this.alt)" onerror="photoLoadFailed(this)" class="w-full h-36 object-contain cursor-zoom-in">
+      <figcaption class="text-[11px] font-bold text-center text-slate-700 bg-slate-100 py-0.5">${nltEsc(p.label)} • 🔍 ক্লিকে বড়</figcaption>
+    </figure>`).join('')}</div>`;
+}
+function nltMeasHtml(it) {
+  let meas = '';
+  try { meas = typeof emgItemMeasurements === 'function' ? emgItemMeasurements(it) : ''; } catch (_) {}
+  if (meas) return meas;
+  const legacy = String(it.measText || '').trim();
+  return legacy ? `<p class="whitespace-pre-wrap">${nltEsc(legacy)}</p>` : '<p class="text-slate-400">মাপ উল্লেখ করা হয়নি</p>';
+}
+function nltOrderDetailsHtml(o) {
+  const items = Array.isArray(o.items) ? o.items : [];
+  let emg = '';
+  try { emg = typeof emgLabel === 'function' ? emgLabel(o) : ''; } catch (_) {}
+  const itemsHtml = items.map((it, i) => `
+    <section class="rounded-xl border bg-slate-50 p-3 space-y-2">
+      <p class="font-bold text-indigo-950">${i + 1}. ${nltEsc(it.garment || 'পোশাক')}${it.designNo ? ` <span class="text-xs font-semibold text-slate-500">(ডিজাইন: ${nltEsc(it.designNo)})</span>` : ''}</p>
+      <p class="text-xs text-slate-700">কারিগর: <b>${nltEsc(it.tailor || '-')}</b> • মজুরি: <b>₹${nltEsc(it.price ?? '-')}</b>${it.picoChecked ? ` • পিকো ₹${nltEsc(it.picoPrice)}` : ''}${it.interlockChecked ? ` • ইন্টারলক ₹${nltEsc(it.interlockPrice)}` : ''}</p>
+      <div class="text-xs text-slate-800 space-y-0.5">${nltMeasHtml(it)}</div>
+      ${it.extraNotes ? `<p class="text-xs rounded bg-orange-50 border border-orange-200 px-2 py-1">📝 ${nltEsc(it.extraNotes)}</p>` : ''}
+      ${nltPhotoGridHtml(it, it.garment || 'পোশাক')}
+    </section>`).join('');
+  return `
+    <div class="rounded-xl bg-indigo-50 border border-indigo-100 p-3 space-y-1 text-sm">
+      <p><span class="text-[11px] font-bold bg-indigo-900 text-white px-2 py-0.5 rounded">মেমো #${nltEsc(o.memoNo || '-')}</span>${emg ? ` <span class="text-[11px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded">🚨 ${nltEsc(emg)}</span>` : ''}</p>
+      <p class="font-bold text-slate-900">${nltEsc(o.custName)} <span class="font-normal text-slate-600">📞 ${nltEsc(o.custPhone)}</span></p>
+      ${o.custAddress ? `<p class="text-xs text-slate-600">📍 ${nltEsc(o.custAddress)}</p>` : ''}
+      <p class="text-xs">ডেলিভারি তারিখ: <b>${nltEsc(o.deliveryDate || '-')}</b> • স্ট্যাটাস: <b>${nltEsc(o.delivered ? 'ডেলিভারি সম্পন্ন' : (o.workStatus || 'Processing'))}</b></p>
+      <p class="text-xs">মোট: <b>₹${Number(o.totalBill) || 0}</b> • জমা: <b>₹${Number(o.advance) || 0}</b> • বাকি: <b class="text-rose-700">₹${Number(o.dueAmount) || 0}</b></p>
+    </div>
+    ${itemsHtml || '<p class="text-slate-400 text-center">কোনো আইটেম নেই।</p>'}`;
+}
+function nltPmDetailsHtml(p) {
+  const title = `${p.garment || 'পোশাক'}${p.itemIndex ? ' (আইটেম ' + p.itemIndex + ')' : ''}`;
+  return `
+    <div class="rounded-xl bg-indigo-50 border border-indigo-100 p-3 space-y-1 text-sm">
+      <p>${p.memoNo ? `<span class="text-[11px] font-bold bg-indigo-900 text-white px-2 py-0.5 rounded">মেমো #${nltEsc(p.memoNo)}</span>` : ''}${p.emergency ? ` <span class="text-[11px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded">🚨 এমার্জেন্সি${p.emergencyType ? ' — ' + nltEsc(p.emergencyType) : ''}</span>` : ''}</p>
+      <p class="font-bold text-slate-900">${nltEsc(p.name)} — ${nltEsc(title)}</p>
+      <p class="text-xs text-slate-600">📞 ${nltEsc(p.phone || '-')} • কারিগর: ${nltEsc(p.tailor || '-')}${p.deliveryDate ? ' • ডেলিভারি: ' + nltEsc(p.deliveryDate) : ''}</p>
+      ${p.address ? `<p class="text-xs text-slate-600">📍 ${nltEsc(p.address)}</p>` : ''}
+    </div>
+    <section class="rounded-xl border-2 border-indigo-200 bg-indigo-50/60 p-3 space-y-1">
+      <p class="font-extrabold text-indigo-950">📏 ${nltEsc(typeof getKarigarMeasurementTitle === 'function' ? getKarigarMeasurementTitle(p) : 'মাপ')}</p>
+      <div class="text-sm text-slate-800 space-y-0.5">${nltMeasHtml(p)}</div>
+    </section>
+    <section class="rounded-xl border-2 border-orange-200 bg-orange-50 p-3 space-y-1">
+      <p class="font-extrabold text-orange-900">📝 বিবরণ / বিশেষ নির্দেশনা</p>
+      <p class="text-sm whitespace-pre-wrap">${nltEsc(p.extraNotes || 'বিশেষ কোনো বিবরণ নেই')}</p>
+      ${p.designNo ? `<p class="text-xs">ডিজাইন নম্বর: <b>${nltEsc(p.designNo)}</b></p>` : ''}
+    </section>
+    <section class="space-y-2">
+      <p class="text-xs font-bold text-slate-700">🖼️ স্যাম্পল ও ক্যাটালগ ছবি</p>
+      ${nltPhotoGridHtml(p, title)}
+    </section>`;
+}
+function nltOpenDetails(kind, id) {
+  const rec = nltFindDetailRecord(kind, id);
+  if (!rec) return alert('বিস্তারিত তথ্য পাওয়া যায়নি। পাতাটি রিফ্রেশ করে আবার চেষ্টা করুন।');
+  const titleEl = document.getElementById('nlt-detail-title'), body = document.getElementById('nlt-detail-body'), modal = document.getElementById('nlt-detail-modal');
+  if (!titleEl || !body || !modal) return;
+  if (kind === 'order') {
+    titleEl.textContent = `মেমো #${rec.memoNo || '-'} — ${rec.custName || ''}`;
+    body.innerHTML = nltOrderDetailsHtml(rec);
+  } else {
+    titleEl.textContent = `${rec.name || ''} — ${rec.garment || 'পোশাক'}`;
+    body.innerHTML = nltPmDetailsHtml(rec);
+  }
+  body.scrollTop = 0;
+  modal.classList.remove('hidden');
+}
+function nltCloseDetails() {
+  const modal = document.getElementById('nlt-detail-modal');
+  if (modal) modal.classList.add('hidden');
+  const body = document.getElementById('nlt-detail-body');
+  if (body) body.innerHTML = '';
+}
+function toggleZoomImg(img) {
+  if (!img) return;
+  if (img.dataset.full === '1') {
+    img.dataset.full = '0';
+    img.style.maxHeight = ''; img.style.maxWidth = ''; img.style.width = '';
+    img.classList.add('max-h-[70vh]', 'cursor-zoom-in'); img.classList.remove('cursor-zoom-out');
+  } else {
+    img.dataset.full = '1';
+    img.classList.remove('max-h-[70vh]', 'cursor-zoom-in'); img.classList.add('cursor-zoom-out');
+    img.style.maxHeight = 'none'; img.style.maxWidth = 'none'; img.style.width = '170%';
+  }
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const zoom = document.getElementById('photo-zoom-modal');
+  if (zoom && !zoom.classList.contains('hidden')) return closePhotoZoom();
+  const det = document.getElementById('nlt-detail-modal');
+  if (det && !det.classList.contains('hidden')) return nltCloseDetails();
+  nltCloseDrawer();
+});
+// জুম বন্ধ হলে আবার স্বাভাবিক সাইজে ফেরা
+const nltPrevClosePhotoZoom = closePhotoZoom;
+closePhotoZoom = function () {
+  const img = document.getElementById('zoom-photo-img');
+  if (img && img.dataset.full === '1') toggleZoomImg(img);
+  nltPrevClosePhotoZoom();
+};
+
+/* ---------- Settings: Meta WhatsApp Cloud API ---------- */
+const NLT_META_GRAPH_VERSION = 'v20.0';
+const NLT_META_TOKEN_KEY = 'nlt_meta_token_session';   // শুধু sessionStorage (ট্যাব বন্ধ হলে মুছে যায়); Firestore/localStorage-এ নয়
+
+function nltMetaEl(id) { return document.getElementById(id); }
+function nltMetaStatus(msg, ok) {
+  const b = nltMetaEl('meta-status-box');
+  if (!b) return;
+  b.textContent = msg;
+  b.className = 'text-sm ' + (ok === true ? 'text-emerald-700' : ok === false ? 'text-rose-700' : 'text-slate-700');
+}
+function nltMetaFill() {
+  const c = (typeof erpConfig === 'object' && erpConfig) ? erpConfig : {};
+  const set = (id, v) => { const el = nltMetaEl(id); if (el) el.value = v || ''; };
+  set('meta-phone-number-id', c.metaPhoneNumberId);
+  set('meta-waba-id', c.metaWabaId);
+  set('meta-template-name', c.metaTemplateName);
+  set('meta-template-lang', c.metaTemplateLang);
+  set('meta-proxy-url', c.metaProxyUrl);
+  let tok = '';
+  try { tok = sessionStorage.getItem(NLT_META_TOKEN_KEY) || ''; } catch (_) {}
+  set('meta-access-token', tok);
+}
+function nltMetaToggleToken() {
+  const i = nltMetaEl('meta-access-token'), b = nltMetaEl('meta-token-toggle');
+  if (!i) return;
+  const show = i.type === 'password';
+  i.type = show ? 'text' : 'password';
+  if (b) b.textContent = show ? '🙈' : '👁️';
+}
+function nltMetaRead() {
+  const v = id => (nltMetaEl(id)?.value || '').trim();
+  return {
+    phoneNumberId: v('meta-phone-number-id'), wabaId: v('meta-waba-id'), token: v('meta-access-token'),
+    templateName: v('meta-template-name'), lang: v('meta-template-lang'), proxyUrl: v('meta-proxy-url'), testTo: v('meta-test-to')
+  };
+}
+function nltMetaValidate(f) {
+  if (!/^\d{6,25}$/.test(f.phoneNumberId)) return 'Phone Number ID শুধু সংখ্যা হতে হবে (৬–২৫ ডিজিট)।';
+  if (f.wabaId && !/^\d{6,25}$/.test(f.wabaId)) return 'Business Account ID শুধু সংখ্যা হতে হবে।';
+  if (f.templateName && !/^[a-z0-9_]{1,200}$/.test(f.templateName)) return 'Template Name-এ শুধু ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও _ চলবে।';
+  if (f.lang && !/^[a-z]{2,3}(_[A-Za-z]{2})?$/.test(f.lang)) return 'Language Code ঠিক নয় (যেমন: en_US বা bn)।';
+  if (f.proxyUrl && !/^https:\/\/[^\s]+$/i.test(f.proxyUrl)) return 'প্রক্সি URL অবশ্যই https:// দিয়ে শুরু হতে হবে।';
+  return '';
+}
+async function nltMetaSave() {
+  const f = nltMetaRead();
+  const err = nltMetaValidate(f);
+  if (err) return nltMetaStatus('❌ ' + err, false);
+  try {
+    // টোকেন বাদে বাকি (গোপন নয় এমন) তথ্য শেয়ার্ড সেটিংসে সেভ হয়
+    await waPersist({
+      metaPhoneNumberId: f.phoneNumberId, metaWabaId: f.wabaId,
+      metaTemplateName: f.templateName, metaTemplateLang: f.lang, metaProxyUrl: f.proxyUrl
+    });
+    try {
+      if (f.token) sessionStorage.setItem(NLT_META_TOKEN_KEY, f.token);
+      else sessionStorage.removeItem(NLT_META_TOKEN_KEY);
+    } catch (_) {}
+    nltMetaStatus('✅ Meta সেটিংস সেভ হয়েছে। টোকেন শুধু এই ট্যাবে মনে থাকবে, কোথাও জমা হয়নি।', true);
+  } catch (e) {
+    nltMetaStatus('❌ সেভ হয়নি: ' + (e && e.message ? e.message : 'অজানা সমস্যা'), false);
+  }
+}
+async function nltMetaTest() {
+  const f = nltMetaRead();
+  const err = nltMetaValidate(f);
+  if (err) return nltMetaStatus('❌ ' + err, false);
+  const toRaw = f.testTo || (erpConfig && (erpConfig.waShopNumber || erpConfig.shopPhone)) || '';
+  const to = typeof waNormalizePhone === 'function' ? waNormalizePhone(toRaw) : String(toRaw).replace(/\D/g, '');
+  if (!to) return nltMetaStatus('❌ টেস্ট নম্বর দিন (বা Settings-এ দোকানের ফোন নম্বর সেভ করুন)।', false);
+  const template = f.templateName || 'hello_world', language = f.lang || 'en_US';
+  if (!f.proxyUrl && !f.token) return nltMetaStatus('❌ Access Token দিন, অথবা ব্যাকএন্ড প্রক্সি URL দিন।', false);
+
+  nltMetaStatus('⏳ টেস্ট মেসেজ পাঠানো হচ্ছে...', null);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    let res, data, ok;
+    if (f.proxyUrl) {
+      res = await fetch(f.proxyUrl, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
+        body: JSON.stringify({ action: 'meta-test', to, phoneNumberId: f.phoneNumberId, wabaId: f.wabaId, templateName: template, language })
+      });
+      data = await res.json().catch(() => ({}));
+      ok = res.ok && data.ok !== false && !data.error;
+    } else {
+      res = await fetch(`https://graph.facebook.com/${NLT_META_GRAPH_VERSION}/${encodeURIComponent(f.phoneNumberId)}/messages`, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Authorization': 'Bearer ' + f.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: template, language: { code: language } } })
+      });
+      data = await res.json().catch(() => ({}));
+      ok = res.ok && Array.isArray(data.messages) && data.messages.length > 0;
+    }
+    if (!ok) {
+      const em = (data && data.error && (data.error.message || (typeof data.error === 'string' ? data.error : ''))) || `গেটওয়ে ত্রুটি (${res.status})`;
+      throw new Error(String(em));
+    }
+    nltMetaStatus(`✅ টেস্ট মেসেজ পাঠানো হয়েছে (${template} → +${to})।`, true);
+  } catch (e) {
+    if (e && e.name === 'AbortError') nltMetaStatus('❌ সময় শেষ (২০ সেকেন্ড)। ইন্টারনেট/URL পরীক্ষা করুন।', false);
+    else if (e instanceof TypeError) nltMetaStatus('❌ সংযোগ হয়নি। ব্রাউজার থেকে সরাসরি Meta কল CORS-এ আটকে থাকতে পারে — ব্যাকএন্ড প্রক্সি URL ব্যবহার করুন।', false);
+    else nltMetaStatus('❌ ' + (e && e.message ? e.message : 'অজানা সমস্যা'), false);
+  } finally { clearTimeout(timer); }
+}
+const nltPrevWaFillSettingsForm = waFillSettingsForm;
+waFillSettingsForm = function () { nltPrevWaFillSettingsForm(); nltMetaFill(); };
+
+document.addEventListener('DOMContentLoaded', () => {
+  nltMetaFill();
+  nltSyncMobileNav(activeTabId || 'dashboard');
 });
