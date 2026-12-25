@@ -121,6 +121,14 @@
     localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
     localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
 
+    // কারিগর/সাপ্লায়ার খাতার ক্লাউড-সিঙ্ক অবস্থা (বিস্তারিত ফাইলের শেষে)
+    var nltLedgerSync = {
+      karigar:  { state: 'loading', dirty: false, timer: null, localOnly: [], firstApplied: false, lastSyncAt: null, error: '' },
+      supplier: { state: 'loading', dirty: false, timer: null, localOnly: [], firstApplied: false, lastSyncAt: null, error: '' },
+      refreshing: false
+    };
+    var NLT_LEDGER_KEYS = { karigar: 'nlt_karigar_records_v7', supplier: 'nlt_supplier_records_v7' };
+
     function consolidateLedgerRecords(records, kind) {
       const groups = new Map();
       (records || []).forEach(rec => {
@@ -2064,7 +2072,7 @@
           }]
         });
       }
-      localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+      nltPersistLedger('karigar');
     }
 
     function previewKarigarLedgerDue() {
@@ -2145,7 +2153,7 @@
         hist.unshift({ date: dNow, dueAdded: 0, paidAdded: actualPay, note: 'বকেয়া পরিশোধ' });
         return { ...k, paid: (Number(k.paid || 0) + actualPay), due: Math.max(0, Number(k.due || 0) - amt), date: dNow, dueHistory: hist };
       });
-      localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+      nltPersistLedger('karigar');
       document.getElementById('payKarigarAmt').value = '';
       if (paidKarigar && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(paidKarigar.phone, `*${erpConfig.shopName}*\nকারিগর: *${paidKarigar.name}*\nআজ কাজ/পুরনো বকেয়া বাবদ পরিশোধ: ₹${karigarPaidNow}\nপরিশোধের পর বাকি: ₹${Math.max(0,(Number(paidKarigar.due)||0)-karigarPaidNow)}\nধন্যবাদ।`);
       renderKarigarLedger();
@@ -2166,7 +2174,7 @@
       k.name = newName.trim() || k.name;
       k.due = Math.max(0, Number(newDue) || 0);
       k.paid = Math.max(0, Number(newPaid) || 0);
-      localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+      nltPersistLedger('karigar');
       renderKarigarLedger();
       recalculateAllReports();
       renderDateWiseHistory();
@@ -2182,7 +2190,7 @@
     function deleteKarigarRecord(id) {
       if (!confirm('এই কারিগরের রেকর্ডটি ডিলিট করতে চান?')) return;
       karigarRecords = karigarRecords.filter(k => k.id !== id);
-      localStorage.setItem('nlt_karigar_records_v7', JSON.stringify(karigarRecords));
+      nltPersistLedger('karigar');
       renderKarigarLedger();
       recalculateAllReports();
       renderDateWiseHistory();
@@ -2230,7 +2238,7 @@
           }]
         });
       }
-      localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+      nltPersistLedger('supplier');
     }
 
     function previewSupplierLedgerDue() {
@@ -2302,7 +2310,7 @@
         hist.unshift({ date: dNow, dueAdded: 0, paidAdded: actualPay, note: 'বকেয়া পরিশোধ' });
         return { ...s, paid: (Number(s.paid || 0) + actualPay), due: Math.max(0, Number(s.due || 0) - amt), date: dNow, dueHistory: hist };
       });
-      localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+      nltPersistLedger('supplier');
       document.getElementById('paySupplierAmt').value = '';
       if (document.getElementById('paySupplierWhatsApp')?.checked && paidSupplier && typeof window.__openWhatsAppDirect === 'function') window.__openWhatsAppDirect(paidSupplier.phone, `*${erpConfig.shopName}*\nসাপ্লায়ার: *${paidSupplier.name}*\nআজ জমা/পরিশোধ: ₹${Math.min(Number(paidSupplier.due)||0,amt)}\nপরিশোধের পর বাকি: ₹${Math.max(0,(Number(paidSupplier.due)||0)-amt)}\nধন্যবাদ।`);
       renderSupplierLedger();
@@ -2323,7 +2331,7 @@
       s.name = newName.trim() || s.name;
       s.due = Math.max(0, Number(newDue) || 0);
       s.paid = Math.max(0, Number(newPaid) || 0);
-      localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+      nltPersistLedger('supplier');
       renderSupplierLedger();
       recalculateAllReports();
       renderDateWiseHistory();
@@ -2339,7 +2347,7 @@
     function deleteSupplierRecord(id) {
       if (!confirm('এই সাপ্লায়ারের রেকর্ডটি ডিলিট করতে চান?')) return;
       supplierRecords = supplierRecords.filter(s => s.id !== id);
-      localStorage.setItem('nlt_supplier_records_v7', JSON.stringify(supplierRecords));
+      nltPersistLedger('supplier');
       renderSupplierLedger();
       recalculateAllReports();
       renderDateWiseHistory();
@@ -3178,31 +3186,29 @@
       box.innerHTML = `<div class="p-3 rounded-lg bg-amber-100 border border-amber-200 font-bold">এই কাস্টমারের সর্বমোট বকেয়া: ₹${totalDue}</div><div class="space-y-1">${orderRows}</div><h5 class="font-bold pt-2">পেমেন্ট হিস্টরি</h5>${logRows || '<p class="text-slate-400">পেমেন্ট হিস্টরি নেই।</p>'}`;
     }
 
-    // Reports & Net Profit Calculation
+    // Reports & Net Profit Calculation — ডেস্কটপ ও মোবাইল দুটোই এই একটিই ফাংশন ও nltComputeNetProfit() ব্যবহার করে
     function recalculateAllReports() {
-      const orders = window.__erpSavedOrders || [];
-      const totalBill = orders.reduce((s, o) => s + (Number(o.totalBill) || 0), 0);
-      const totalCollected = orders.reduce((s, o) => s + (Number(o.advance) || 0), 0);
-      const customerDue = orders.reduce((s, o) => s + (Number(o.dueAmount) || 0), 0);
-
-      const karigarCost = karigarRecords.reduce((s, k) => s + (Number(k.paid) || 0) + (Number(k.due) || 0), 0);
-      const supplierCost = supplierRecords.reduce((s, sp) => s + (Number(sp.paid) || 0) + (Number(sp.due) || 0), 0);
-      const netProfit = totalCollected - karigarCost - supplierCost;
-
+      const r = nltComputeNetProfit(window.__erpSavedOrders, karigarRecords, supplierRecords);
+      const ls = nltLedgerSync;
+      const ordersLoading = window.__erpOrdersLoading !== false && !ls.timedOut;
+      const ledgerLoading = ls.karigar.state === 'loading' || ls.supplier.state === 'loading';
+      const PEND = '⏳ লোড হচ্ছে…';
       const setText = (id, val) => {
         const el = document.getElementById(id);
-        if (el) el.innerText = val;
+        if (el) el.textContent = val;
       };
+      const money = (v, pending) => pending ? PEND : `₹ ${v}`;
 
-      setText('rep-total-bill', `₹ ${totalBill}`);
-      setText('rep-total-collected', `₹ ${totalCollected}`);
-      setText('rep-customer-due', `₹ ${customerDue}`);
-      setText('rep-karigar-cost', `₹ ${karigarCost}`);
-      setText('rep-supplier-cost', `₹ ${supplierCost}`);
-      setText('rep-net-profit', `₹ ${netProfit}`);
-      setText('rep-formula-col', totalCollected);
-      setText('rep-formula-kar', karigarCost);
-      setText('rep-formula-sup', supplierCost);
+      setText('rep-total-bill', money(r.totalBill, ordersLoading));
+      setText('rep-total-collected', money(r.collection, ordersLoading));
+      setText('rep-customer-due', money(r.customerDue, ordersLoading));
+      setText('rep-karigar-cost', money(r.tailorExpense, ledgerLoading));
+      setText('rep-supplier-cost', money(r.rawMaterialExpense, ledgerLoading));
+      setText('rep-net-profit', money(r.netProfit, ordersLoading || ledgerLoading));
+      setText('rep-formula-col', ordersLoading ? '…' : r.collection);
+      setText('rep-formula-kar', ledgerLoading ? '…' : r.tailorExpense);
+      setText('rep-formula-sup', ledgerLoading ? '…' : r.rawMaterialExpense);
+      try { nltUpdateSyncBar(); } catch (_) {}
     }
 
     function getOrderDateIso(order) {
@@ -3968,7 +3974,7 @@ try {
     const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
     const { getAuth, RecaptchaVerifier, signInWithPhoneNumber } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
     const {
-      getFirestore, collection, onSnapshot,
+      getFirestore, collection, onSnapshot, getDocFromServer,
       doc, setDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, runTransaction
     } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
 
@@ -3983,6 +3989,21 @@ try {
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+
+    // কারিগর/সাপ্লায়ার খাতা সব ডিভাইসে এক রাখতে ক্লাউড ব্রিজ (erp_ledgers/karigar, erp_ledgers/supplier)
+    window.__nltLedgerCloud = {
+      push: (kind, records) => setDoc(doc(db, 'erp_ledgers', kind), {
+        records, updatedAtIso: new Date().toISOString(), device: String(navigator.userAgent || '').slice(0, 90)
+      }),
+      pull: async (kind) => {
+        const s = await getDocFromServer(doc(db, 'erp_ledgers', kind));
+        return s.exists() ? s.data() : null;
+      },
+      listen: (kind, cb, errCb) => onSnapshot(doc(db, 'erp_ledgers', kind), (snap) => {
+        cb(snap.exists() ? snap.data() : null, { pending: snap.metadata.hasPendingWrites, fromCache: snap.metadata.fromCache });
+      }, errCb)
+    };
+    window.dispatchEvent(new Event('nlt-ledger-cloud-ready'));
     const auth = getAuth(app);
     let adminResetConfirmation = null;
     let adminResetRecaptcha = null;
@@ -5812,3 +5833,217 @@ function nltBuildDeliveryConfirmText(o, r, paidNow, newDue) {
   lines.push(``, `আমাদের সেবা নেওয়ার জন্য ধন্যবাদ। 🙏`);
   return lines.join('\n');
 }
+
+/* ===== নেট প্রফিট: একটিই শেয়ার্ড হিসাব + কারিগর/সাপ্লায়ার খাতার ক্লাউড সিঙ্ক (v11) ===== */
+function nltNum(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+function nltSumLedger(list) {
+  return (Array.isArray(list) ? list : []).reduce((s, r) => s + nltNum(r && r.paid) + nltNum(r && r.due), 0);
+}
+// একমাত্র হিসাব-ফাংশন: নেট প্রফিট = কালেকশন − কারিগর খরচ − কাঁচামাল/সাপ্লায়ার খরচ
+function nltComputeNetProfit(orders, tailorRecords, supplierRecs) {
+  const o = Array.isArray(orders) ? orders : [];
+  const totalBill = o.reduce((s, x) => s + nltNum(x && x.totalBill), 0);
+  const collection = o.reduce((s, x) => s + nltNum(x && x.advance), 0);
+  const customerDue = o.reduce((s, x) => s + nltNum(x && x.dueAmount), 0);
+  const tailorExpense = nltSumLedger(tailorRecords);
+  const rawMaterialExpense = nltSumLedger(supplierRecs);
+  return { totalBill, collection, customerDue, tailorExpense, rawMaterialExpense,
+           netProfit: collection - tailorExpense - rawMaterialExpense };
+}
+window.nltComputeNetProfit = nltComputeNetProfit;
+
+function nltNormLedger(kind, arr) {
+  const today = new Date().toISOString().slice(0, 10);
+  return (Array.isArray(arr) ? arr : []).filter(r => r && typeof r === 'object').map(r => {
+    const paid = nltNum(r.paid), due = nltNum(r.due), date = r.date || today;
+    return { ...r, paid, due, date,
+      dueHistory: Array.isArray(r.dueHistory) ? r.dueHistory
+        : [{ date, dueAdded: due, paidAdded: paid, note: (kind === 'karigar' ? r.work : r.items) || 'প্রারম্ভিক এন্ট্রি' }] };
+  });
+}
+function nltGetLedger(kind) { return kind === 'karigar' ? karigarRecords : supplierRecords; }
+function nltSetLedger(kind, arr) {
+  if (kind === 'karigar') karigarRecords = arr; else supplierRecords = arr;
+  try { localStorage.setItem(NLT_LEDGER_KEYS[kind], JSON.stringify(arr)); } catch (_) {}
+}
+
+// প্রতিটি সেভের পর: লোকাল সেভ + ক্লাউডে পাঠানো
+function nltPersistLedger(kind) {
+  try { localStorage.setItem(NLT_LEDGER_KEYS[kind], JSON.stringify(nltGetLedger(kind))); } catch (_) {}
+  nltLedgerSync[kind].dirty = true;
+  nltPushLedger(kind);
+}
+async function nltPushNow(kind) {
+  const s = nltLedgerSync[kind], cloud = window.__nltLedgerCloud;
+  if (!cloud) throw new Error('ক্লাউড সংযোগ নেই');
+  await cloud.push(kind, JSON.parse(JSON.stringify(nltGetLedger(kind))));
+  s.dirty = false; s.lastSyncAt = new Date(); s.error = '';
+  if (s.state !== 'loading') s.state = 'synced';
+}
+function nltPushLedger(kind) {
+  const s = nltLedgerSync[kind];
+  // ক্লাউডের উত্তর আসার আগে পাঠালে ক্লাউডের ডেটা মুছে যেতে পারে — তাই অপেক্ষা
+  if (!window.__nltLedgerCloud || !s.firstApplied) { nltUpdateSyncBar(); return; }
+  clearTimeout(s.timer);
+  s.timer = setTimeout(async () => {
+    try { await nltPushNow(kind); }
+    catch (e) { s.state = 'error'; s.error = (e && e.message) || String(e); console.error('Ledger push failed:', e); }
+    nltUpdateSyncBar(); recalculateAllReports();
+  }, 350);
+}
+
+function nltAfterLedgerChange() {
+  try { if (typeof renderKarigarLedger === 'function') renderKarigarLedger(); } catch (e) { console.warn(e); }
+  try { if (typeof renderSupplierLedger === 'function') renderSupplierLedger(); } catch (e) { console.warn(e); }
+  try { recalculateAllReports(); } catch (e) { console.warn(e); }
+  try { if (typeof renderDateWiseHistory === 'function') renderDateWiseHistory(); } catch (e) { console.warn(e); }
+  nltRenderMergeBox();
+}
+
+// ক্লাউড থেকে আসা ডেটা প্রয়োগ
+function nltApplyRemoteLedger(kind, data) {
+  const s = nltLedgerSync[kind];
+  const local = nltGetLedger(kind);
+  if (!data) {
+    // ক্লাউডে এখনো খাতা নেই: এই ডিভাইসে ডেটা থাকলে প্রথমবার ক্লাউডে তুলে দিই (খালি হলে কিছুই পাঠাই না)
+    s.state = 'synced'; s.firstApplied = true; s.lastSyncAt = new Date();
+    if (local.length) { s.dirty = true; nltPushLedger(kind); }
+  } else {
+    const remote = nltNormLedger(kind, data.records);
+    if (!s.firstApplied || s.dirty) {
+      const ids = new Set(remote.map(r => r.id));
+      const localOnly = local.filter(r => !ids.has(r.id));
+      if (localOnly.length) {
+        try { localStorage.setItem(NLT_LEDGER_KEYS[kind] + '_backup_before_cloud', JSON.stringify(local)); } catch (_) {}
+        s.localOnly = localOnly;
+      }
+    }
+    nltSetLedger(kind, remote);
+    s.state = 'synced'; s.firstApplied = true; s.lastSyncAt = new Date(); s.error = '';
+  }
+  nltAfterLedgerChange();
+}
+
+// এই ডিভাইসের আলাদা রেকর্ড: মার্জ বা বাদ — ব্যবহারকারী ঠিক করবেন (ডাবল গণনা এড়াতে)
+function nltRenderMergeBox() {
+  const box = document.getElementById('rep-merge-box');
+  if (!box) return;
+  const names = { karigar: 'কারিগর খাতা', supplier: 'সাপ্লায়ার খাতা' };
+  const parts = ['karigar', 'supplier'].filter(k => nltLedgerSync[k].localOnly.length).map(k => {
+    const list = nltLedgerSync[k].localOnly;
+    const total = nltSumLedger(list);
+    const rows = list.slice(0, 6).map(r => `${nltEsc(r.name || '-')} (₹${nltNum(r.paid) + nltNum(r.due)})`).join(', ');
+    return `<div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs space-y-2">
+      <p class="font-bold text-amber-900">⚠️ ${names[k]}: এই ডিভাইসে ${list.length}টি রেকর্ড আছে যা ক্লাউডে নেই (মোট ₹${total})।</p>
+      <p class="text-amber-800 break-words">${rows}${list.length > 6 ? ' …' : ''}</p>
+      <p class="text-amber-800">একই এন্ট্রি অন্য ডিভাইসে আগেই তোলা থাকলে "মার্জ" করবেন না — হিসাব দ্বিগুণ হবে। এই ডিভাইসের পুরনো কপি ব্রাউজারে ব্যাকআপ রাখা আছে।</p>
+      <div class="flex gap-2">
+        <button type="button" onclick="nltMergeLocalOnly('${k}')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold">✅ ক্লাউডে মার্জ করুন</button>
+        <button type="button" onclick="nltDiscardLocalOnly('${k}')" class="bg-white border text-slate-700 px-3 py-1.5 rounded-lg font-bold">বাদ দিন</button>
+      </div></div>`;
+  });
+  box.innerHTML = parts.join('');
+  box.classList.toggle('hidden', !parts.length);
+}
+function nltMergeLocalOnly(kind) {
+  const s = nltLedgerSync[kind];
+  let merged = [...nltGetLedger(kind), ...s.localOnly];
+  try { if (typeof consolidateLedgerRecords === 'function') merged = consolidateLedgerRecords(merged, kind); } catch (_) {}
+  s.localOnly = [];
+  nltSetLedger(kind, merged);
+  nltPersistLedger(kind);
+  nltAfterLedgerChange();
+}
+function nltDiscardLocalOnly(kind) {
+  nltLedgerSync[kind].localOnly = [];
+  nltLedgerSync[kind].dirty = false;
+  nltAfterLedgerChange();
+}
+
+// হেডারের সিঙ্ক স্ট্যাটাস
+function nltUpdateSyncBar() {
+  const badge = document.getElementById('rep-sync-badge'), det = document.getElementById('rep-sync-detail');
+  if (!badge || !det) return;
+  const ls = nltLedgerSync;
+  const ordersLoading = window.__erpOrdersLoading !== false && !ls.timedOut;
+  const st = (k) => ls[k].state;
+  const bad = ['karigar', 'supplier'].filter(k => st(k) === 'error' || st(k) === 'offline');
+  const loading = ls.refreshing || ordersLoading || st('karigar') === 'loading' || st('supplier') === 'loading';
+  const dirty = ls.karigar.dirty || ls.supplier.dirty;
+  let cls = 'bg-emerald-100 text-emerald-800', text = '✅ সব ডেটা সিঙ্ক হয়েছে';
+  if (loading) { cls = 'bg-amber-100 text-amber-800'; text = ls.refreshing ? '🔄 রিফ্রেশ হচ্ছে…' : '⏳ ক্লাউড থেকে ডেটা লোড হচ্ছে…'; }
+  else if (bad.length) { cls = 'bg-rose-100 text-rose-800'; text = '⚠️ ক্লাউড থেকে আনা যায়নি — এই ডিভাইসে সংরক্ষিত ডেটা দেখাচ্ছে (হিসাব ভুল হতে পারে)'; }
+  else if (dirty) { cls = 'bg-amber-100 text-amber-800'; text = '⏳ ক্লাউডে সেভ হচ্ছে…'; }
+  badge.className = 'inline-block text-xs font-bold px-3 py-1 rounded-full ' + cls;
+  badge.textContent = text;
+  const lab = { loading: 'লোড হচ্ছে', synced: 'সিঙ্কড', error: 'ত্রুটি', offline: 'সংযোগ নেই' };
+  const last = [ls.karigar.lastSyncAt, ls.supplier.lastSyncAt].filter(Boolean).sort((a, b) => b - a)[0];
+  const errMsg = ls.karigar.error || ls.supplier.error;
+  det.textContent = `অর্ডার: ${ordersLoading ? 'লোড হচ্ছে' : 'লোড হয়েছে'} • কারিগর খাতা: ${lab[st('karigar')]} • সাপ্লায়ার খাতা: ${lab[st('supplier')]}`
+    + (last ? ` • সর্বশেষ সিঙ্ক: ${last.toLocaleTimeString('bn-BD')}` : '')
+    + ` • ভার্সন: ${nltCurrentBuild()}` + (errMsg ? ` • ${errMsg}` : '');
+}
+function nltCurrentBuild() {
+  const sc = document.querySelector('script[src*="app.js"]');
+  const m = sc && /[?&]v=([^&]+)/.exec(sc.getAttribute('src') || '');
+  return m ? 'v' + m[1] : 'v11';
+}
+
+// রিফ্রেশ: লোকাল অসেভড কিছু থাকলে আগে পাঠায়, তারপর সার্ভার থেকে সরাসরি টেনে আনে
+async function nltReportRefresh() {
+  const cloud = window.__nltLedgerCloud, ls = nltLedgerSync;
+  if (!cloud) { alert('ক্লাউড সংযোগ এখনো তৈরি হয়নি। ইন্টারনেট দেখে কিছুক্ষণ পরে আবার চেষ্টা করুন।'); return; }
+  if (ls.refreshing) return;
+  ls.refreshing = true; nltUpdateSyncBar();
+  try {
+    for (const kind of ['karigar', 'supplier']) {
+      const s = ls[kind];
+      try {
+        if (s.dirty && s.firstApplied) await nltPushNow(kind);
+        const data = await cloud.pull(kind);
+        nltApplyRemoteLedger(kind, data);
+      } catch (e) { s.state = 'error'; s.error = (e && e.message) || String(e); }
+    }
+    await nltCheckNewVersion();
+  } finally { ls.refreshing = false; nltAfterLedgerChange(); nltUpdateSyncBar(); }
+}
+async function nltCheckNewVersion() {
+  try {
+    const r = await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const m = /app\.js\?v=([^"'&\s]+)/.exec(await r.text());
+    const cur = /[?&]v=([^&]+)/.exec((document.querySelector('script[src*="app.js"]') || {}).getAttribute?.('src') || '');
+    if (m && cur && m[1] !== cur[1] && confirm('অ্যাপের নতুন ভার্সন পাওয়া গেছে। এখনই হার্ড রিফ্রেশ করবেন?')) nltHardReload();
+  } catch (_) { /* অফলাইন/লোকাল ফাইল — উপেক্ষা */ }
+}
+async function nltHardReload() {
+  try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (_) {}
+  try { if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (_) {}
+  location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+}
+
+function nltStartLedgerSync() {
+  const cloud = window.__nltLedgerCloud;
+  if (!cloud) return;
+  ['karigar', 'supplier'].forEach(kind => {
+    cloud.listen(kind, (data, info) => {
+      if (info && info.pending) return;                 // আমার নিজের লেখার প্রতিধ্বনি
+      if (!data && info && info.fromCache) return;      // ক্যাশের "নেই" মানে সত্যিই নেই নয়
+      nltApplyRemoteLedger(kind, data);
+    }, (err) => {
+      const s = nltLedgerSync[kind];
+      s.state = 'error'; s.error = (err && err.code) || (err && err.message) || 'ত্রুটি';
+      console.error('Ledger listener failed:', err);
+      nltUpdateSyncBar(); recalculateAllReports();
+    });
+  });
+}
+if (window.__nltLedgerCloud) nltStartLedgerSync();
+else window.addEventListener('nlt-ledger-cloud-ready', nltStartLedgerSync, { once: true });
+// ১২ সেকেন্ডে ক্লাউডের উত্তর না এলে "লোড হচ্ছে" আটকে না রেখে স্থানীয় ডেটা + সতর্কতা দেখাই
+setTimeout(() => {
+  nltLedgerSync.timedOut = true;
+  ['karigar', 'supplier'].forEach(k => { if (nltLedgerSync[k].state === 'loading') nltLedgerSync[k].state = 'offline'; });
+  try { recalculateAllReports(); } catch (_) {}
+  nltUpdateSyncBar();
+}, 12000);

@@ -932,6 +932,18 @@
               </div>
             </div>
 
+            <div id="rep-sync-bar" class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-between">
+              <div class="min-w-0">
+                <span id="rep-sync-badge" class="inline-block text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800">⏳ ডেটা লোড হচ্ছে…</span>
+                <p id="rep-sync-detail" class="text-[11px] text-slate-500 mt-1 break-words"></p>
+              </div>
+              <div class="flex gap-2 shrink-0">
+                <button type="button" id="rep-refresh-btn" onclick="nltReportRefresh()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">🔄 রিফ্রেশ</button>
+                <button type="button" onclick="nltHardReload()" class="bg-white hover:bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold border" title="ব্রাউজারের পুরনো ক্যাশ মুছে নতুন ভার্সন লোড করে">♻️ হার্ড রিফ্রেশ</button>
+              </div>
+            </div>
+            <div id="rep-merge-box" class="hidden space-y-2"></div>
+
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="p-4 rounded-2xl bg-indigo-50 border-2 border-indigo-300 shadow-sm hover:shadow-md transition">
                 <p class="text-xs font-bold text-indigo-700">মোট অর্ডার বিল</p>
@@ -1252,7 +1264,7 @@
   </div>
 
   <!-- Local State, Canvas Image Generator & UI Controller -->
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 
 </body>
 </html>
