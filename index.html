@@ -1218,7 +1218,12 @@
               <div class="flex gap-2">
                 <input type="password" id="meta-access-token" autocomplete="off" spellcheck="false" placeholder="••••••••••••••••" class="w-full border rounded-lg px-3 py-2 text-sm font-mono">
                 <button type="button" id="meta-token-toggle" onclick="nltMetaToggleToken()" class="shrink-0 border rounded-lg px-3 text-xs font-bold" aria-label="টোকেন দেখান/লুকান">👁️</button>
+                <button type="button" onclick="nltMetaClearToken()" class="shrink-0 border border-rose-300 text-rose-700 rounded-lg px-3 text-xs font-bold">Clear Token</button>
               </div>
+              <label class="flex items-start gap-2 mt-2 text-xs text-slate-700">
+                <input type="checkbox" id="meta-remember-token" onchange="nltMetaRememberChanged()" class="mt-0.5">
+                <span>শুধু এই ডিভাইসে লোকালি মনে রাখুন <b class="text-rose-700">(ঝুঁকিপূর্ণ)</b> — অনির্বাচিত থাকলে টোকেন রিলোডে মুছে যায়।</span>
+              </label>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -1232,8 +1237,8 @@
             </div>
             <div>
               <label for="meta-template-params" class="block text-xs font-semibold text-slate-600 mb-1">Template প্যারামিটার (ক্রমানুযায়ী, কমা দিয়ে)</label>
-              <input type="text" id="meta-template-params" autocomplete="off" placeholder="name, memo, total, advance, due" class="w-full border rounded-lg px-3 py-2 text-sm">
-              <p class="text-[11px] text-slate-500 mt-1">টেমপ্লেটে {{1}}, {{2}}… যতগুলো ভ্যারিয়েবল, ততগুলো নাম ক্রমে দিন। চলবে: name, memo, total, advance, due, delivery_date, status, phone, shop, link, discount, final, paid_now, text। ভ্যারিয়েবল না থাকলে ফাঁকা রাখুন।</p>
+              <input type="text" id="meta-template-params" autocomplete="off" placeholder="ফাঁকা রাখুন (টেমপ্লেটে {{1}} না থাকলে)" class="w-full border rounded-lg px-3 py-2 text-sm">
+              <p class="text-[11px] text-slate-500 mt-1">টেমপ্লেটে {{1}}, {{2}}… যতগুলো ভ্যারিয়েবল, ততগুলো নাম ক্রমে দিন (উদাহরণ: name, memo, total, advance, due)। ঘর ফাঁকা থাকলে কোনো প্যারামিটারই পাঠানো হয় না। চলবে: name, memo, total, advance, due, delivery_date, status, phone, shop, link, discount, final, paid_now, text। ভ্যারিয়েবল না থাকলে ফাঁকা রাখুন।</p>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -1292,7 +1297,7 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=14"></script>
 
 </body>
 </html>

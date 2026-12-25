@@ -5698,6 +5698,7 @@ closePhotoZoom = function () {
 
 /* ---------- Settings: Meta WhatsApp Cloud API ---------- */
 const NLT_META_GRAPH_VERSION = 'v20.0';
+var NLT_META_LOCAL_KEY = 'nlt_meta_token_local', NLT_META_REMEMBER_KEY = 'nlt_meta_token_remember';   // শুধু ব্যবহারকারী চেকবক্স দিলে
 const NLT_META_TOKEN_KEY = 'nlt_meta_token_session';   // শুধু sessionStorage (ট্যাব বন্ধ হলে মুছে যায়); Firestore/localStorage-এ নয়
 
 function nltMetaEl(id) { return document.getElementById(id); }
@@ -5716,9 +5717,9 @@ function nltMetaFill() {
   set('meta-template-lang', c.metaTemplateLang);
   set('meta-template-params', c.metaTemplateParams);
   set('meta-proxy-url', c.metaProxyUrl);
-  let tok = '';
-  try { tok = sessionStorage.getItem(NLT_META_TOKEN_KEY) || ''; } catch (_) {}
-  set('meta-access-token', tok);
+  set('meta-access-token', nltMetaStoredToken());
+  const rem = nltMetaEl('meta-remember-token');
+  if (rem) rem.checked = nltMetaRemembered();
 }
 function nltMetaToggleToken() {
   const i = nltMetaEl('meta-access-token'), b = nltMetaEl('meta-token-toggle');
@@ -5731,7 +5732,7 @@ function nltMetaRead() {
   const v = id => (nltMetaEl(id)?.value || '').trim();
   return {
     phoneNumberId: v('meta-phone-number-id'), wabaId: v('meta-waba-id'), token: v('meta-access-token'),
-    templateName: v('meta-template-name'), lang: v('meta-template-lang'), paramsRaw: v('meta-template-params'), proxyUrl: v('meta-proxy-url'), testTo: v('meta-test-to')
+    templateName: v('meta-template-name'), lang: v('meta-template-lang'), paramsRaw: v('meta-template-params'), proxyUrl: v('meta-proxy-url'), testTo: v('meta-test-to'), remember: !!nltMetaEl('meta-remember-token')?.checked
   };
 }
 function nltMetaValidate(f) {
@@ -5752,15 +5753,14 @@ async function nltMetaSave() {
   if (err) return nltMetaStatus('❌ ' + err, false);
   try {
     // টোকেন বাদে বাকি (গোপন নয় এমন) তথ্য শেয়ার্ড সেটিংসে সেভ হয়
+    const plan = nltMetaPlan(f.paramsRaw);   // ফাঁকা হলে []; placeholder কখনো মান নয়
     await waPersist({
       metaPhoneNumberId: f.phoneNumberId, metaWabaId: f.wabaId,
-      metaTemplateName: f.templateName, metaTemplateLang: f.lang, metaTemplateParams: f.paramsRaw, metaProxyUrl: f.proxyUrl
+      metaTemplateName: f.templateName, metaTemplateLang: f.lang, metaTemplateParams: plan.join(', '), metaProxyUrl: f.proxyUrl
     });
-    try {
-      if (f.token) sessionStorage.setItem(NLT_META_TOKEN_KEY, f.token);
-      else sessionStorage.removeItem(NLT_META_TOKEN_KEY);
-    } catch (_) {}
-    nltMetaStatus('✅ Meta সেটিংস সেভ হয়েছে। টোকেন শুধু এই ট্যাবে মনে থাকবে, কোথাও জমা হয়নি।', true);
+    nltMetaEl('meta-template-params') && (nltMetaEl('meta-template-params').value = plan.join(', '));
+    nltMetaStoreToken(f.token, f.remember);
+    nltMetaStatus(`✅ Meta সেটিংস সেভ হয়েছে (টেমপ্লেট প্যারামিটার: ${plan.length}টি)। ` + (f.token && f.remember ? '⚠️ টোকেন এই ডিভাইসের localStorage-এ মনে রাখা হয়েছে।' : 'টোকেন শুধু এই ট্যাবে মনে থাকবে, কোথাও জমা হয়নি।'), true);
   } catch (e) {
     nltMetaStatus('❌ সেভ হয়নি: ' + (e && e.message ? e.message : 'অজানা সমস্যা'), false);
   }
@@ -5776,10 +5776,10 @@ async function nltMetaTest() {
   // টেমপ্লেট নাম ফাঁকা থাকলে Meta-র নিজস্ব নমুনা টেমপ্লেট (কোনো প্যারামিটার ছাড়া) দিয়ে সংযোগ পরীক্ষা
   const m = { phoneNumberId: f.phoneNumberId, wabaId: f.wabaId, templateName: f.templateName || 'hello_world', lang: f.lang || 'en_US', proxyUrl: f.proxyUrl, token: f.token };
   const params = f.templateName ? nltMetaBuildParams(nltMetaPlan(f.paramsRaw), nltMetaSampleCtx(), 'টেস্ট') : [];
-  nltMetaStatus('⏳ টেস্ট মেসেজ পাঠানো হচ্ছে...', null);
+  nltMetaStatus(`⏳ টেস্ট মেসেজ পাঠানো হচ্ছে (প্যারামিটার ${params.length}টি)...`, null);
   try {
     await nltMetaPost(m, to, params, 'meta-test');
-    nltMetaStatus(`✅ টেস্ট মেসেজ পাঠানো হয়েছে (${m.templateName} → +${to})।`, true);
+    nltMetaStatus(`✅ টেস্ট মেসেজ পাঠানো হয়েছে (${m.templateName}, ভাষা ${m.lang}, প্যারামিটার ${params.length}টি → +${to})।`, true);
   } catch (e) { nltMetaStatus('❌ ' + (e && e.message ? e.message : 'অজানা সমস্যা'), false); }
 }
 const nltPrevWaFillSettingsForm = waFillSettingsForm;
@@ -5987,7 +5987,7 @@ function nltUpdateSyncBar() {
 function nltCurrentBuild() {
   const sc = document.querySelector('script[src*="app.js"]');
   const m = sc && /[?&]v=([^&]+)/.exec(sc.getAttribute('src') || '');
-  return m ? 'v' + m[1] : 'v13';
+  return m ? 'v' + m[1] : 'v14';
 }
 
 // রিফ্রেশ: লোকাল অসেভড কিছু থাকলে আগে পাঠায়, তারপর সার্ভার থেকে সরাসরি টেনে আনে
@@ -6217,7 +6217,7 @@ function nltMetaSampleCtx() {
 // পাঠানোর সময় ব্যবহৃত সেভ-করা Meta সেটিংস (টোকেন শুধু এই ট্যাবের sessionStorage-এ)
 function nltMetaSettings(cfg) {
   const c = { ...(typeof erpConfig === 'object' && erpConfig ? erpConfig : {}), ...(cfg || {}) };
-  let token = ''; try { token = sessionStorage.getItem(NLT_META_TOKEN_KEY) || ''; } catch (_) {}
+  const token = nltMetaStoredToken();
   return { phoneNumberId: String(c.metaPhoneNumberId || '').trim(), wabaId: String(c.metaWabaId || '').trim(),
            templateName: String(c.metaTemplateName || '').trim(), lang: String(c.metaTemplateLang || '').trim(),
            proxyUrl: String(c.metaProxyUrl || '').trim(), token, plan: nltMetaPlan(c.metaTemplateParams) };
@@ -6236,7 +6236,7 @@ async function nltMetaPost(m, to, params, action) {
     let res, data, ok;
     if (m.proxyUrl) {   // প্রক্সি: অ্যাপ টোকেন পাঠায় না
       res = await fetch(m.proxyUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-        body: JSON.stringify({ action, to, phoneNumberId: m.phoneNumberId, wabaId: m.wabaId, templateName: m.templateName, language: m.lang, bodyParams: params }) });
+        body: JSON.stringify({ action, to, phoneNumberId: m.phoneNumberId, wabaId: m.wabaId, templateName: m.templateName, language: m.lang, ...(params.length ? { bodyParams: params } : {}) }) });
       data = await res.json().catch(() => ({}));
       ok = res.ok && data.ok !== false && !data.error;
     } else {
@@ -6262,4 +6262,30 @@ async function nltMetaSend(phone, text, cfg, ctx) {
   const miss = nltMetaMissing(m);
   if (miss) throw new Error(miss);
   return nltMetaPost(m, phone, nltMetaBuildParams(m.plan, ctx, text), 'meta-send');
+}
+
+/* ===== Meta টোকেন: ডিফল্টে শুধু ট্যাব; ঐচ্ছিকভাবে এই ডিভাইসে মনে রাখা; Clear Token (v14) ===== */
+function nltMetaRemembered() { try { return localStorage.getItem(NLT_META_REMEMBER_KEY) === '1'; } catch (_) { return false; } }
+function nltMetaStoredToken() {
+  let t = '';
+  try { t = sessionStorage.getItem(NLT_META_TOKEN_KEY) || ''; } catch (_) {}
+  if (!t && nltMetaRemembered()) { try { t = localStorage.getItem(NLT_META_LOCAL_KEY) || ''; } catch (_) {} }
+  return t;
+}
+function nltMetaStoreToken(token, remember) {
+  try {
+    if (token) sessionStorage.setItem(NLT_META_TOKEN_KEY, token); else sessionStorage.removeItem(NLT_META_TOKEN_KEY);
+    if (token && remember) { localStorage.setItem(NLT_META_LOCAL_KEY, token); localStorage.setItem(NLT_META_REMEMBER_KEY, '1'); }
+    else { localStorage.removeItem(NLT_META_LOCAL_KEY); localStorage.removeItem(NLT_META_REMEMBER_KEY); }   // আনচেক = রিলোডে ফাঁকা
+  } catch (_) {}
+}
+function nltMetaRememberChanged() {
+  const c = nltMetaEl('meta-remember-token');
+  if (c && c.checked && !confirm('⚠️ ঝুঁকিপূর্ণ: টোকেন এই ডিভাইসের ব্রাউজারে (localStorage) সেভ থাকবে। কম্পিউটার/ব্রাউজার অন্য কেউ ব্যবহার করলে বা পেজে কোনো ক্ষতিকর স্ক্রিপ্ট চললে টোকেন চুরি যেতে পারে। তবুও রাখবেন?')) c.checked = false;
+}
+function nltMetaClearToken() {
+  try { sessionStorage.removeItem(NLT_META_TOKEN_KEY); localStorage.removeItem(NLT_META_LOCAL_KEY); localStorage.removeItem(NLT_META_REMEMBER_KEY); } catch (_) {}
+  const i = nltMetaEl('meta-access-token'); if (i) i.value = '';
+  const c = nltMetaEl('meta-remember-token'); if (c) c.checked = false;
+  nltMetaStatus('🧹 টোকেন এই ট্যাব ও এই ডিভাইস থেকে মুছে ফেলা হয়েছে।', true);
 }
