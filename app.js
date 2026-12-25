@@ -49,14 +49,16 @@
       shopAddress: 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ',
       homeDeliveryCharge: 50,
       shopTerms: DEFAULT_TERMS,
-      ownerPass: '1234',
       waAutoEnabled: false
     };
+    delete erpConfig.ownerPass;
+    try { localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig)); } catch (_) {}
     // Cross-device settings are loaded from Firebase before owner login is accepted.
     window.__erpConfigReady = false;
     window.__applyRemoteErpConfig = function(remoteConfig) {
       if (!remoteConfig || typeof remoteConfig !== 'object') return;
       erpConfig = { ...erpConfig, ...remoteConfig };
+      delete erpConfig.ownerPass;
       if (!erpConfig.shopTerms) erpConfig.shopTerms = DEFAULT_TERMS;
       localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
       const hint = document.getElementById('hintDefaultPass');
@@ -363,51 +365,38 @@
       const label = document.getElementById('admin-reset-phone-label');
       if (label) label.innerText = erpConfig.adminPhone ? `OTP যাবে: ${erpConfig.adminPhone}` : 'প্রথমে Settings-এ Admin ফোন নম্বর সংরক্ষণ করুন।';
     }
-    async function sendAdminResetOtp() {
-      const phone = String(erpConfig.adminPhone || '').trim();
-      if (!/^\+[1-9]\d{7,14}$/.test(phone)) return alert('Settings-এ Admin ফোন নম্বর +91XXXXXXXXXX ফরম্যাটে সংরক্ষণ করুন।');
-      if (typeof window.__sendAdminResetOtp !== 'function') return alert('Firebase Phone Authentication প্রস্তুত হয়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।');
-      try { await window.__sendAdminResetOtp(phone); alert('OTP পাঠানো হয়েছে। SMS দেখে ৬ সংখ্যার OTP লিখুন।'); }
-      catch (err) { console.error(err); alert('OTP পাঠানো যায়নি: ' + (err?.message || 'Firebase Phone Auth / SMS সেটিংস পরীক্ষা করুন।')); }
-    }
-    async function confirmAdminPasswordReset() {
-      const code = document.getElementById('admin-reset-otp').value.trim();
-      const newPass = document.getElementById('admin-reset-newpass').value;
-      if (!/^\d{6}$/.test(code)) return alert('৬ সংখ্যার সঠিক OTP লিখুন।');
-      if (newPass.length < 6) return alert('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
-      if (typeof window.__confirmAdminResetOtp !== 'function') return alert('OTP যাচাই ব্যবস্থা প্রস্তুত নয়।');
-      try {
-        await window.__confirmAdminResetOtp(code, newPass);
-        erpConfig.ownerPass = newPass;
-        localStorage.setItem('nlt_erp_cfg_v7', JSON.stringify(erpConfig));
-        document.getElementById('loginOwnerPass').value = '';
-        document.getElementById('admin-reset-otp').value = '';
-        document.getElementById('admin-reset-newpass').value = '';
-        document.getElementById('admin-forgot-panel').classList.add('hidden');
-        alert('OTP যাচাই হয়েছে এবং Admin পাসওয়ার্ড পরিবর্তন হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগইন করুন।');
-      } catch (err) { console.error(err); alert('পাসওয়ার্ড পরিবর্তন হয়নি: ' + (err?.message || 'OTP ভুল/মেয়াদ শেষ অথবা Firebase Rules অনুমতি দেয়নি।')); }
-    }
+    const NLT_RESET_MSG = 'নিরাপত্তার কারণে এই পদ্ধতি বন্ধ (এটা পাসওয়ার্ড ডেটাবেসে লিখত)।\n\nপাসওয়ার্ড ভুলে গেলে: Firebase Console → Authentication → Users → owner@nlt-erp.local মুছে নতুন করে Add user করুন (নতুন পাসওয়ার্ডসহ)। তারপর আমাকে জানান — নিরাপদ রিসেটের ধাপ বলে দেব।';
+    async function sendAdminResetOtp() { alert(NLT_RESET_MSG); }
+    async function confirmAdminPasswordReset() { alert(NLT_RESET_MSG); }
 
-    document.getElementById('ownerLoginForm').addEventListener('submit', (e) => {
+    document.getElementById('ownerLoginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (window.__erpConfigReady !== true) {
-        alert('⚠️ Firebase থেকে সর্বশেষ সেটিংস লোড হচ্ছে। ইন্টারনেট সংযোগ পরীক্ষা করে কয়েক সেকেন্ড পরে আবার লগইন করুন।');
-        return;
-      }
+      const A = window.__nltAuth;
+      if (!A) { alert('⚠️ Firebase লগইন ব্যবস্থা এখনো প্রস্তুত হয়নি। ইন্টারনেট পরীক্ষা করে কয়েক সেকেন্ড পরে আবার চেষ্টা করুন।'); return; }
       const pass = document.getElementById('loginOwnerPass').value;
-      if (pass === (erpConfig.ownerPass || '1234')) {
+      window.__nltLoggingIn = true;
+      try {
+        const u = await A.signIn(A.ownerEmail, pass);
+        let rd = await A.loadRole(u.uid);
+        if (!rd) {   // প্রথমবার: মালিকের ভূমিকা-ডক তৈরি (Rules কড়া হওয়ার আগের ধাপে কাজ করে)
+          try { await A.setRole(u.uid, { role: 'owner', active: true, permissions: [], name: 'মালিক' }); rd = await A.loadRole(u.uid); }
+          catch (err) { console.error(err); await A.signOut(); alert('❌ মালিকের ভূমিকা (erp_roles) তৈরি করা যায়নি। গাইড অনুযায়ী Firebase Console-এ erp_roles/<UID> ডক বানান।'); return; }
+        }
+        if (!rd || rd.role !== 'owner' || rd.active !== true) { await A.signOut(); alert('❌ এই অ্যাকাউন্টে মালিকের অনুমতি নেই।'); return; }
+        window.__nltSession = { uid: u.uid, role: 'owner' };
         localStorage.setItem('nlt_owner_until', String(Date.now() + 12 * 3600 * 1000));
         document.getElementById('loginOwnerPass').value = '';
         initScreens();
-      } else {
-        alert('❌ ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।');
-      }
+        A.purgeSecrets().catch(() => {});   // Firestore-এ পড়ে থাকা পুরনো ownerPass মুছে ফেলা
+      } catch (err) { console.error(err); alert(nltAuthErrorText(err, true)); }
+      finally { window.__nltLoggingIn = false; }
     });
 
     function ownerLogout() {
       if (window.__nltStaff) return staffLogout();
       localStorage.removeItem('nlt_owner_until');
-      initScreens();
+      window.__nltSession = null;
+      Promise.resolve(window.__nltAuth && window.__nltAuth.signOut()).catch(() => {}).finally(() => initScreens());
     }
 
     function extractOrderPhotosAndDetails(order) {
@@ -629,42 +618,28 @@
       checkCustomerOrderByOtp();
     }
 
-    document.getElementById('memberPortalLoginForm').addEventListener('submit', (e) => {
+    document.getElementById('memberPortalLoginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const A = window.__nltAuth;
+      if (!A) return alert('⚠️ Firebase লগইন ব্যবস্থা এখনো প্রস্তুত হয়নি। কয়েক সেকেন্ড পরে আবার চেষ্টা করুন।');
       const mode = getPortalMode();
       const loginValue = (document.getElementById('memberLoginPhone').value || '').trim();
-      const loginKey = loginValue.toLowerCase();
-      const inputPhoneKey = normalizePhoneKey(loginValue);
       const pass = (document.getElementById('memberLoginPass').value || '').trim();
-      const expectedRole = mode === 'delivery' ? 'ডেলিভারি বয়' : 'দোকানের স্টাফ';
+      const expected = mode === 'delivery' ? 'delivery' : 'staff';
+      window.__nltLoggingIn = true;
+      try {
+        const u = await A.signIn(nltAuthEmail(loginValue), pass);
+        const rd = await A.loadRole(u.uid);
+        if (!rd || rd.role !== expected || rd.tenantId !== 'nlt') { await A.signOut(); alert('❌ ইউজার আইডি/ফোন নম্বর, পাসওয়ার্ড বা পোর্টাল সঠিক নয়।'); return; }
+        if (rd.active !== true) { await A.signOut(); alert('⚠️ আপনার অ্যাকাউন্টটি বর্তমানে Inactive রয়েছে। মালিকের সাথে যোগাযোগ করুন।'); return; }
+        window.__nltSession = { uid: u.uid, role: rd.role, memberId: rd.memberId };
+        document.getElementById('memberLoginPass').value = '';
+        nltProceedMemberLogin(nltMemberFromRole(u.uid, rd), mode);
+      } catch (err) { console.error(err); alert(nltAuthErrorText(err, false)); }
+      finally { window.__nltLoggingIn = false; }
+    });
 
-      const allMembersMap = new Map();
-      [...portalMembers, ...(window.__erpFirebaseMembers || [])].forEach(m => {
-        if (!m) return;
-        const key = m.id || `${normalizePhoneKey(m.phone)}:${String(m.username || '').toLowerCase()}`;
-        allMembersMap.set(key, { ...(allMembersMap.get(key) || {}), ...m });
-      });
-      const allMembers = Array.from(allMembersMap.values());
-
-      const member = allMembers.find(m => {
-        const username = String(m.username || '').trim().toLowerCase();
-        const memberId = String(m.id || '').trim().toLowerCase();
-        const phoneMatches = inputPhoneKey && normalizePhoneKey(m.phone) === inputPhoneKey;
-        const idMatches = loginKey && (username === loginKey || memberId === loginKey);
-        return (phoneMatches || idMatches) &&
-          String(m.password || '').trim() === pass &&
-          String(m.role || '').trim() === expectedRole;
-      });
-
-      if (!member) {
-        alert('❌ ইউজার আইডি/ফোন নম্বর, পাসওয়ার্ড বা পোর্টাল সঠিক নয়।');
-        return;
-      }
-      if (member.active === false) {
-        alert('⚠️ আপনার অ্যাকাউন্টটি বর্তমানে Inactive রয়েছে। মালিকের সাথে যোগাযোগ করুন।');
-        return;
-      }
-
+    function nltProceedMemberLogin(member, mode) {
       document.getElementById('memberPortalDashboard').classList.remove('hidden');
       document.getElementById('memberWelcomeText').innerText = `স্বাগতম, ${member.name} (${member.role})`;
       const perms = member.permissions || [];
@@ -694,7 +669,7 @@
         html = `<p class="text-slate-500">আপনার অ্যাকাউন্টে বাড়তি কোনো ট্যাবের পারমিশন সক্রিয় নেই। মালিকের সাথে যোগাযোগ করুন।</p>`;
       }
       workArea.innerHTML = html;
-    });
+    }
 
     let activeDeliveryPortalMember = null;
 
@@ -1898,48 +1873,50 @@
     }
 
     // Staff & Permissions CRUD (Local + Firebase Sync)
-    document.getElementById('staffAccountForm').addEventListener('submit', (e) => {
+    document.getElementById('staffAccountForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const A = window.__nltAuth;
+      if (!A || !nltOwnerLoggedIn()) return alert('মালিক হিসেবে লগইন করে অ্যাকাউন্ট খুলুন।');
       const editId = document.getElementById('editMemberId').value;
       const name = document.getElementById('staff-name').value.trim();
       const phone = document.getElementById('staff-phone').value.trim();
       const username = (document.getElementById('staff-username')?.value || '').trim() || phone;
       const password = document.getElementById('staff-password').value.trim();
       const role = document.getElementById('staff-role').value;
-      const deliveryRatePerPiece = role === 'ডেলিভারি বয়' ? Math.max(0, Number(document.getElementById('staff-delivery-rate').value) || 0) : 0;
+      const deliveryRatePerPiece = role === 'ডেলিভারি বয়' ? Math.max(0, Number(document.getElementById('staff-delivery-rate').value) || 0) : 0;
       const permissions = Array.from(document.querySelectorAll('.perm-chk:checked')).map(c => c.value);
-
-      let savedObj;
-      if (editId) {
-        const existing = portalMembers.find(m => m.id === editId) || { active: true };
-        savedObj = { ...existing, id: editId, name, username, phone, password, role, permissions, deliveryRatePerPiece };
-        portalMembers = portalMembers.map(m => m.id === editId ? savedObj : m);
-        document.getElementById('editMemberId').value = '';
-        document.getElementById('saveMemberBtn').innerText = 'অ্যাকাউন্ট ও পারমিশন সেভ করুন';
-      } else {
-        savedObj = {
-          id: 'mem_' + Date.now(),
-          name,
-          username,
-          phone,
-          password,
-          role,
-          permissions,
-          deliveryRatePerPiece,
-          active: true
-        };
-        portalMembers.unshift(savedObj);
-      }
-
-      localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
-      if (typeof window.__syncMemberToFirebase === 'function') {
-        window.__syncMemberToFirebase(savedObj);
-      }
-      e.target.reset();
-      document.getElementById('staff-delivery-rate').value = '0';
-      renderPortalMembers();
-      renderHomeDeliveries();
-      alert('✅ অ্যাকাউন্ট ও পারমিশন সেভ হয়েছে!');
+      const existing = editId ? (portalMembers.find(m => m.id === editId) || {}) : null;
+      const needsAccount = !existing || !existing.authUid;
+      if (needsAccount && password.length < 6) return alert('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন।');
+      if (!needsAccount && password) return alert('🔒 খোলা অ্যাকাউন্টের পাসওয়ার্ড এখানে বদলানো যায় না। ব্যবহারকারী লগইন করে ঘরে থাকা "🔑 পাসওয়ার্ড বদলান" বোতাম ব্যবহার করবেন। ভুলে গেলে অ্যাকাউন্টটি ডিলিট করে নতুন আইডিতে আবার খুলুন।');
+      const btn = document.getElementById('saveMemberBtn');
+      const btnText = btn.innerText; btn.disabled = true;
+      try {
+        let savedObj;
+        if (existing) {
+          savedObj = { ...existing, id: editId, name, username, phone, role, permissions, deliveryRatePerPiece };
+        } else {
+          savedObj = { id: 'mem_' + Date.now(), name, username, phone, role, permissions, deliveryRatePerPiece, active: true };
+        }
+        delete savedObj.password;
+        if (needsAccount) {
+          savedObj.loginId = username;
+          const uid = await A.createAccount(nltAuthEmail(username), password);
+          savedObj.authUid = uid;
+          try { await A.setRole(uid, nltRoleDoc(savedObj)); }
+          catch (err) { alert('⚠️ অ্যাকাউন্ট খোলা হয়েছে কিন্তু ভূমিকা সেভ হয়নি। আইডি "' + username + '" ব্যবহার হয়ে গেছে — অন্য ইউজার আইডি দিয়ে আবার চেষ্টা করুন।\n' + (err.message || '')); throw err; }
+        }
+        portalMembers = existing ? portalMembers.map(m => m.id === editId ? savedObj : m) : [savedObj, ...portalMembers];
+        localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
+        await window.__syncMemberToFirebase(savedObj);   // প্রোফাইল + ভূমিকা-ডক (পাসওয়ার্ড ছাড়া)
+        if (existing) { document.getElementById('editMemberId').value = ''; btn.innerText = 'অ্যাকাউন্ট ও পারমিশন সেভ করুন'; }
+        e.target.reset();
+        document.getElementById('staff-delivery-rate').value = '0';
+        renderPortalMembers();
+        renderHomeDeliveries();
+        alert('✅ অ্যাকাউন্ট ও পারমিশন সেভ হয়েছে!' + (needsAccount ? `\nলগইন আইডি: ${savedObj.loginId}\n(পাসওয়ার্ড কোথাও সেভ থাকে না — সরাসরি জানিয়ে দিন।)` : ''));
+      } catch (err) { console.error(err); if (!/ভূমিকা সেভ/.test(String(err && err.message))) alert('❌ ' + nltAuthErrorText(err, true)); }
+      finally { btn.disabled = false; if (!document.getElementById('editMemberId').value) btn.innerText = 'অ্যাকাউন্ট ও পারমিশন সেভ করুন'; else btn.innerText = btnText; }
     });
 
     function editPortalMember(id) {
@@ -1949,7 +1926,7 @@
       document.getElementById('staff-name').value = m.name;
       document.getElementById('staff-username').value = m.username || m.phone || '';
       document.getElementById('staff-phone').value = m.phone;
-      document.getElementById('staff-password').value = m.password;
+      document.getElementById('staff-password').value = '';
       document.getElementById('staff-role').value = m.role;
       document.getElementById('staff-delivery-rate').value = Number(m.deliveryRatePerPiece || 0);
       const perms = m.permissions || [];
@@ -1975,10 +1952,11 @@
 
     function deletePortalMember(id) {
       if (!confirm('এই অ্যাকাউন্টটি ডিলিট করতে চান?')) return;
+      const delAuthUid = (portalMembers.find(m => m.id === id) || {}).authUid;
       portalMembers = portalMembers.filter(m => m.id !== id);
       localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
       if (typeof window.__deleteMemberFromFirebase === 'function') {
-        window.__deleteMemberFromFirebase(id);
+        window.__deleteMemberFromFirebase(id, delAuthUid);
       }
       renderPortalMembers();
     }
@@ -1993,7 +1971,8 @@
         `আপনার পোর্টাল লগইন তথ্য:\n` +
         `নাম: *${m.name}* (${m.role})\n` +
         `ফোন: *${m.phone}*\n` +
-        `পাসওয়ার্ড: *${m.password}*\n` +
+        `লগইন আইডি: *${m.loginId || m.username || m.phone}*\n` +
+        `পাসওয়ার্ড: (মালিকের কাছ থেকে জেনে নিন)\n` +
         `পারমিশন: ${permText}\n` +
         `লিংক: ${portalUrl}`;
       window.__openWhatsAppDirect(m.phone, msg);
@@ -2014,7 +1993,7 @@
                 <h4 class="font-bold text-slate-800">${m.name}</h4>
                 <p class="text-xs text-slate-500">আইডি: ${m.username || m.phone} • 📞 ${m.phone} • ${m.role}</p>
                 ${m.role === 'ডেলিভারি বয়' ? `<p class="text-sm font-bold text-indigo-800 mt-1">প্রতি পিস পারিশ্রমিক: ₹${Number(m.deliveryRatePerPiece || 0).toFixed(2)}</p>` : ''}
-                <p class="text-xs text-indigo-800 mt-0.5">পাসওয়ার্ড: <b>${m.password}</b></p>
+                <p class="text-xs text-indigo-800 mt-0.5">লগইন আইডি: <b>${nltEsc(m.loginId || m.username || m.phone)}</b> ${m.authUid ? '🔒' : '<span class="text-rose-700 font-bold">⚠️ মাইগ্রেট করা হয়নি</span>'}</p>
               </div>
               <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${m.active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
                 ${m.active ? 'Active' : 'Inactive'}
@@ -3336,7 +3315,6 @@
       document.getElementById('cfg-shop-address').value = erpConfig.shopAddress;
       document.getElementById('cfg-home-delivery-charge').value = erpConfig.homeDeliveryCharge ?? 50;
       document.getElementById('cfg-shop-terms').value = erpConfig.shopTerms || DEFAULT_TERMS;
-      document.getElementById('cfg-owner-password').value = erpConfig.ownerPass || '1234';
       document.getElementById('cfg-admin-phone').value = erpConfig.adminPhone || '';
       const resetPhoneLabel = document.getElementById('admin-reset-phone-label');
       if (resetPhoneLabel) resetPhoneLabel.innerText = erpConfig.adminPhone ? `OTP যাবে: ${erpConfig.adminPhone}` : 'প্রথমে Settings-এ Admin ফোন নম্বর সংরক্ষণ করুন।';
@@ -3350,7 +3328,6 @@
         shopAddress: document.getElementById('cfg-shop-address').value.trim() || 'বাগডহর মোড়, জিয়াগঞ্জ, মুর্শিদাবাদ',
         homeDeliveryCharge: Number(document.getElementById('cfg-home-delivery-charge').value) || 0,
         shopTerms: document.getElementById('cfg-shop-terms').value.trim() || DEFAULT_TERMS,
-        ownerPass: document.getElementById('cfg-owner-password').value.trim() || '1234',
         adminPhone: document.getElementById('cfg-admin-phone').value.trim()
       };
 
@@ -3903,7 +3880,7 @@ window.addEventListener('nlt-backend-ready', () => { if (nltOwnerLoggedIn()) swi
 
 /* ---- ১২ ঘণ্টা পর্যন্ত লগইন মনে রাখা ---- */
 function nltOwnerLoggedIn() {
-  return Date.now() < Number(localStorage.getItem('nlt_owner_until') || 0);
+  return !!(window.__nltSession && window.__nltSession.role === 'owner') && Date.now() < Number(localStorage.getItem('nlt_owner_until') || 0);
 }
 
 /* ---- স্টাফ প্যানেল: মালিকের আসল ফর্ম/বোতাম, শুধু অনুমোদিত অংশ দেখা যায় ---- */
@@ -3942,7 +3919,8 @@ function enterStaffMode(member) {
 
 function staffLogout() {
   localStorage.removeItem('nlt_staff_session');
-  location.reload();
+  window.__nltSession = null;
+  Promise.resolve(window.__nltAuth && window.__nltAuth.signOut()).catch(() => {}).finally(() => location.reload());
 }
 
 const staffSwitchTab = switchTab;
@@ -3956,6 +3934,7 @@ setInterval(() => {
   if (getPortalMode() !== 'staff') return;
   let session; try { session = JSON.parse(localStorage.getItem('nlt_staff_session')); } catch (_) {}
   if (!session) return;
+  if (!window.__nltSession || window.__nltSession.memberId !== session.id) return;   // Firebase লগইন ছাড়া শুধু localStorage দিয়ে ঢোকা যাবে না
   if (Date.now() > session.until) return staffLogout();
   const m = (window.__erpFirebaseMembers || []).find(x => x.id === session.id);
   if (!m) return;
@@ -3972,9 +3951,9 @@ setInterval(() => {
 try {
 
     const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
-    const { getAuth, RecaptchaVerifier, signInWithPhoneNumber } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+    const { getAuth, RecaptchaVerifier, signInWithPhoneNumber, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, reauthenticateWithCredential, EmailAuthProvider } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
     const {
-      getFirestore, collection, onSnapshot, getDocFromServer,
+      getFirestore, collection, onSnapshot, getDocFromServer, getDoc, deleteField,
       doc, setDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, runTransaction
     } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
 
@@ -4015,8 +3994,7 @@ try {
     };
     window.__confirmAdminResetOtp = async function(code, newPassword) {
       if (!adminResetConfirmation) throw new Error('আগে OTP পাঠান।');
-      await adminResetConfirmation.confirm(code);
-      await setDoc(doc(db, 'erp_settings', 'main'), { ownerPass: newPassword, updatedAtIso: new Date().toISOString() }, { merge: true });
+      throw new Error('পাসওয়ার্ড রিসেট এখন বন্ধ।');
       adminResetConfirmation = null;
       if (adminResetRecaptcha) { try { adminResetRecaptcha.clear(); } catch (_) {} adminResetRecaptcha = null; }
       return true;
@@ -4030,6 +4008,28 @@ try {
     const counterDocRef = doc(db, "erp_counters", "memo_counter");
     // One shared settings document is the source of truth for every device.
     const erpSettingsDocRef = doc(db, "erp_settings", "main");
+
+    // ---- Firebase Authentication ব্রিজ ----
+    let nltSecondaryAuth = null;
+    const nltGetSecondaryAuth = () => { if (!nltSecondaryAuth) nltSecondaryAuth = getAuth(initializeApp(firebaseConfig, 'nlt-secondary')); return nltSecondaryAuth; };
+    window.__nltAuth = {
+      ownerEmail: 'owner@nlt-erp.local',
+      signIn: async (email, pass) => { const c = await signInWithEmailAndPassword(auth, email, pass); return { uid: c.user.uid, email: c.user.email }; },
+      signOut: () => signOut(auth),
+      current: () => auth.currentUser ? { uid: auth.currentUser.uid, email: auth.currentUser.email } : null,
+      onChange: (cb) => onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, email: u.email } : null)),
+      loadRole: async (uid) => { const s = await getDoc(doc(db, 'erp_roles', uid)); return s.exists() ? s.data() : null; },
+      setRole: (uid, data) => setDoc(doc(db, 'erp_roles', uid), { ...data, tenantId: 'nlt', updatedAtIso: new Date().toISOString() }),
+      // মালিকের সেশন না ছেড়ে নতুন স্টাফ/ডেলিভারি অ্যাকাউন্ট: আলাদা (secondary) অ্যাপ দিয়ে
+      createAccount: async (email, password) => { const a2 = nltGetSecondaryAuth(); const c = await createUserWithEmailAndPassword(a2, email, password); const uid = c.user.uid; await signOut(a2); return uid; },
+      changePassword: async (current, next) => {
+        const u = auth.currentUser; if (!u || !u.email) throw new Error('লগইন নেই');
+        await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, current));
+        await updatePassword(u, next);
+      },
+      purgeSecrets: () => setDoc(erpSettingsDocRef, { ownerPass: deleteField() }, { merge: true })
+    };
+    window.dispatchEvent(new Event('nlt-auth-ready'));
 
 
     // Shared customer directory: one record per normalized phone number.
@@ -4114,15 +4114,24 @@ try {
     // Sync Staff & Delivery Boy Accounts across Firebase & LocalStorage
     window.__syncMemberToFirebase = async function(memberObj) {
       try {
-        await setDoc(doc(membersCol, memberObj.id), memberObj, { merge: true });
+        // পাসওয়ার্ড কখনোই Firestore-এ যাবে না; থাকলে মুছে যায়
+        await setDoc(doc(membersCol, memberObj.id), { ...memberObj, password: deleteField() }, { merge: true });
+        if (memberObj.authUid) {
+          await setDoc(doc(db, 'erp_roles', memberObj.authUid), {
+            role: memberObj.role === 'ডেলিভারি বয়' ? 'delivery' : 'staff', active: memberObj.active !== false, tenantId: 'nlt',
+            permissions: Array.isArray(memberObj.permissions) ? memberObj.permissions : [], name: memberObj.name || '', memberId: memberObj.id,
+            phoneKey: String(memberObj.phone || '').replace(/\D/g, '').slice(-10), updatedAtIso: new Date().toISOString()
+          });
+        }
       } catch (err) {
         console.warn("Member sync warning:", err);
       }
     };
 
-    window.__deleteMemberFromFirebase = async function(memberId) {
+    window.__deleteMemberFromFirebase = async function(memberId, authUid) {
       try {
         await deleteDoc(doc(membersCol, memberId));
+        if (authUid) await deleteDoc(doc(db, 'erp_roles', authUid));
       } catch (err) {
         console.warn("Member delete warning:", err);
       }
@@ -5040,7 +5049,7 @@ try {
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">🔑 কাস্টমারের মেমো OTP</label>
-              <input type="text" id="delOtp-${o.id}" placeholder="মেমো OTP (যেমন: ${o.memoOtp || '1234'})" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
+              <input type="text" id="delOtp-${o.id}" placeholder="মেমো OTP (কাস্টমারের ৪ সংখ্যার OTP)" class="w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white">
             </div>
           </div>
 
@@ -5986,7 +5995,7 @@ function nltUpdateSyncBar() {
 function nltCurrentBuild() {
   const sc = document.querySelector('script[src*="app.js"]');
   const m = sc && /[?&]v=([^&]+)/.exec(sc.getAttribute('src') || '');
-  return m ? 'v' + m[1] : 'v11';
+  return m ? 'v' + m[1] : 'v12';
 }
 
 // রিফ্রেশ: লোকাল অসেভড কিছু থাকলে আগে পাঠায়, তারপর সার্ভার থেকে সরাসরি টেনে আনে
@@ -6047,3 +6056,127 @@ setTimeout(() => {
   try { recalculateAllReports(); } catch (_) {}
   nltUpdateSyncBar();
 }, 12000);
+
+/* ===== ধাপ ১: Firebase Authentication — পাসওয়ার্ড আর Firestore/ব্রাউজারে নেই (v12) ===== */
+// লগইন আইডি -> Firebase-এর ভেতরের ইমেইল (ব্যবহারকারীকে দেখানো হয় না)
+function nltAuthEmail(loginId) {
+  let s = String(loginId || '').trim().toLowerCase();
+  const digits = s.replace(/\D/g, '');
+  if (digits.length >= 10 && /^[+\d\s-]+$/.test(s)) s = digits.slice(-10);
+  if (!/^[a-z0-9._-]+$/.test(s) || !s) {
+    s = 'u' + Array.from(new TextEncoder().encode(s || 'x')).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return s.slice(0, 60) + '@nlt-erp.local';
+}
+function nltAuthErrorText(err, isOwner) {
+  const c = (err && err.code) || '';
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(c))
+    return isOwner ? '❌ ভুল পাসওয়ার্ড! (প্রথমবার হলে Firebase-এ মালিকের অ্যাকাউন্ট তৈরি আছে কিনা দেখুন।)' : '❌ ইউজার আইডি/ফোন নম্বর, পাসওয়ার্ড বা পোর্টাল সঠিক নয়।';
+  if (/too-many-requests/.test(c)) return '⏳ অনেকবার ভুল চেষ্টা হয়েছে। প্রায় ১৫ মিনিট পরে আবার চেষ্টা করুন।';
+  if (/network/.test(c)) return '⚠️ ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।';
+  if (/email-already-in-use/.test(c)) return '⚠️ এই আইডি/ফোন আগেই ব্যবহার হয়েছে। অন্য একটি ইউজার আইডি দিন।';
+  if (/weak-password/.test(c)) return '⚠️ পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।';
+  if (/requires-recent-login/.test(c)) return '⚠️ নিরাপত্তার জন্য আবার লগইন করে চেষ্টা করুন।';
+  return (err && err.message) || 'অজানা সমস্যা';
+}
+function nltRoleLabel(r) { return r === 'delivery' ? 'ডেলিভারি বয়' : 'দোকানের স্টাফ'; }
+function nltMemberFromRole(uid, rd) {
+  const prof = [...(window.__erpFirebaseMembers || []), ...(portalMembers || [])].find(m => m && m.id === rd.memberId) || {};
+  const m = { ...prof, id: rd.memberId || prof.id || uid, name: rd.name || prof.name || '', role: nltRoleLabel(rd.role),
+              permissions: Array.isArray(rd.permissions) ? rd.permissions : (prof.permissions || []), active: rd.active !== false, authUid: uid };
+  delete m.password;
+  return m;
+}
+function nltRefreshAfterAuth() { try { initScreens(); } catch (_) {} }
+
+// লগইন ছাড়া/মেয়াদ শেষ হলে সেশন বন্ধ; পেজ রিলোডে সেশন ফেরানো
+function nltStartAuthWatch() {
+  const A = window.__nltAuth;
+  if (!A || window.__nltAuthWatching) return;
+  window.__nltAuthWatching = true;
+  A.onChange(async (u) => {
+    if (!u) { window.__nltSession = null; nltRefreshAfterAuth(); return; }
+    if (window.__nltLoggingIn || window.__nltSession) return;
+    try {
+      const rd = await A.loadRole(u.uid);
+      if (!rd || rd.active !== true || rd.tenantId !== 'nlt') { await A.signOut(); return; }
+      if (rd.role === 'owner') {
+        if (Date.now() < Number(localStorage.getItem('nlt_owner_until') || 0)) {
+          window.__nltSession = { uid: u.uid, role: 'owner' };
+          nltRefreshAfterAuth();
+          if (!getPortalMode()) { try { switchTab(activeTabId, false); } catch (_) {} }
+        } else { await A.signOut(); }
+      } else {
+        window.__nltSession = { uid: u.uid, role: rd.role, memberId: rd.memberId };
+      }
+    } catch (e) { console.warn('auth restore skipped', e); }
+  });
+}
+if (window.__nltAuth) nltStartAuthWatch();
+else window.addEventListener('nlt-auth-ready', nltStartAuthWatch, { once: true });
+setInterval(() => {   // ১২ ঘণ্টা পর মালিকের লগইন নিজে বন্ধ
+  if (window.__nltSession && window.__nltSession.role === 'owner' && !nltOwnerLoggedIn() && !window.__nltLoggingIn) ownerLogout();
+}, 60000);
+
+// ---- পাসওয়ার্ড বদল (মালিক/স্টাফ/ডেলিভারি নিজে) ----
+function nltOpenPwModal() {
+  ['nlt-pw-cur', 'nlt-pw-new', 'nlt-pw-new2'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  document.getElementById('nlt-pw-modal')?.classList.remove('hidden');
+}
+function nltClosePwModal() { document.getElementById('nlt-pw-modal')?.classList.add('hidden'); }
+async function nltChangePassword() {
+  const A = window.__nltAuth;
+  const cur = document.getElementById('nlt-pw-cur').value, nw = document.getElementById('nlt-pw-new').value, nw2 = document.getElementById('nlt-pw-new2').value;
+  if (!A || !A.current()) return alert('আগে লগইন করুন।');
+  if (nw.length < 6) return alert('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+  if (nw !== nw2) return alert('নতুন পাসওয়ার্ড দুই ঘরে একরকম নয়।');
+  if (nw === cur) return alert('নতুন পাসওয়ার্ড আগেরটার মতো হতে পারবে না।');
+  try { await A.changePassword(cur, nw); nltClosePwModal(); alert('✅ পাসওয়ার্ড বদলেছে। এখন থেকে নতুনটি ব্যবহার করুন।'); }
+  catch (err) { console.error(err); alert(/invalid-credential|wrong-password/.test(err.code || '') ? '❌ বর্তমান পাসওয়ার্ড ভুল।' : '❌ ' + nltAuthErrorText(err, true)); }
+}
+
+// ---- পুরনো স্টাফ/ডেলিভারি অ্যাকাউন্ট (সাদা-লেখা পাসওয়ার্ড) নিরাপদ লগইনে আনা ----
+async function nltMigrateMembers() {
+  const A = window.__nltAuth;
+  if (!A || !nltOwnerLoggedIn()) return alert('মালিক হিসেবে লগইন করে চালান।');
+  const byId = new Map();
+  [...portalMembers, ...(window.__erpFirebaseMembers || [])].forEach(m => { if (m && m.id) byId.set(m.id, { ...(byId.get(m.id) || {}), ...m }); });
+  const done = [], short = [], exists = [], failed = [];
+  for (const m of byId.values()) {
+    const pw = String(m.password || '').trim();
+    if (m.authUid) { if (m.password !== undefined) await window.__syncMemberToFirebase({ ...m, password: undefined }); continue; }
+    if (!pw) continue;
+    if (pw.length < 6) { short.push(m.name || m.id); continue; }
+    const loginId = m.loginId || m.username || m.phone;
+    try {
+      const uid = await A.createAccount(nltAuthEmail(loginId), pw);
+      const clean = { ...m, loginId, authUid: uid, active: m.active !== false }; delete clean.password;
+      await A.setRole(uid, nltRoleDoc(clean));
+      await window.__syncMemberToFirebase(clean);
+      portalMembers = portalMembers.some(x => x.id === m.id) ? portalMembers.map(x => x.id === m.id ? { ...x, ...clean } : x) : [...portalMembers, clean];
+      done.push(m.name || m.id);
+    } catch (err) {
+      if (/email-already-in-use/.test(err.code || '')) exists.push(m.name || m.id); else { failed.push((m.name || m.id) + ' (' + nltAuthErrorText(err) + ')'); }
+    }
+  }
+  portalMembers = portalMembers.map(x => { const y = { ...x }; if (y.authUid) delete y.password; return y; });
+  try { localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers)); } catch (_) {}
+  if (!short.length && !exists.length && !failed.length) { try { localStorage.setItem('nlt_auth_migrated', '1'); } catch (_) {} }
+  try { renderPortalMembers(); } catch (_) {}
+  alert([`✅ নিরাপদ লগইনে আনা হয়েছে: ${done.length} জন${done.length ? ' (' + done.join(', ') + ')' : ''}`,
+    short.length ? `⚠️ পাসওয়ার্ড ৬ অক্ষরের কম, তাই আনা যায়নি: ${short.join(', ')} → এদের ডিলিট করে নতুন ৬+ অক্ষরের পাসওয়ার্ডে আবার খুলুন।` : '',
+    exists.length ? `⚠️ আইডি আগেই Firebase-এ আছে (লিংক করা যায়নি): ${exists.join(', ')} → ডিলিট করে অন্য আইডিতে আবার খুলুন।` : '',
+    failed.length ? `❌ ব্যর্থ: ${failed.join('; ')}` : ''].filter(Boolean).join('\n\n'));
+}
+function nltRoleDoc(m) {
+  return { role: m.role === 'ডেলিভারি বয়' ? 'delivery' : 'staff', active: m.active !== false, permissions: Array.isArray(m.permissions) ? m.permissions : [],
+           name: m.name || '', memberId: m.id, phoneKey: normalizePhoneKey(m.phone) };
+}
+(function nltBootStrip() {   // মাইগ্রেশনের পর ব্রাউজারে আর কোনো পাসওয়ার্ড নয়
+  try {
+    if (localStorage.getItem('nlt_auth_migrated') === '1') {
+      portalMembers = portalMembers.map(x => { const y = { ...x }; delete y.password; return y; });
+      localStorage.setItem('nlt_portal_members_v7', JSON.stringify(portalMembers));
+    }
+  } catch (_) {}
+})();
