@@ -3468,9 +3468,10 @@ function waGatewayUrl(cfg, action) {
 }
 
 // ব্যাকগ্রাউন্ডে মেসেজ পাঠায়; কোনো ট্যাব বা WhatsApp পেজ খোলে না
-async function waGatewaySend(phoneRaw, text, cfg = erpConfig) {
+async function waGatewaySend(phoneRaw, text, cfg = erpConfig, ctx = null) {
   const phone = waNormalizePhone(phoneRaw);
   if (!phone) throw new Error('সঠিক মোবাইল নম্বর নেই');
+  if (nltWaGateway(cfg) === 'meta') return nltMetaSend(phone, text, cfg, ctx);   // Meta: Instance ID/Token কখনোই লাগে না
   if (!cfg.waInstanceId || !cfg.waApiToken) throw new Error('Instance ID / Token সেট করা নেই');
   const options = cfg.waGateway === 'ultramsg'
     ? { method: 'POST', body: new URLSearchParams({ token: cfg.waApiToken, to: '+' + phone, body: text }) }
@@ -3498,7 +3499,7 @@ function waToast(message, ok = true) {
 async function waAutoSendMemo(order) {
   if (erpConfig.waAutoEnabled !== true) return;
   try {
-    await waGatewaySend(order.custPhone, waBuildMemoMessage(order));
+    await waGatewaySend(order.custPhone, waBuildMemoMessage(order), erpConfig, nltMetaCtxFromOrder(order));
     waToast(`✅ মেমো #${order.memoNo} কাস্টমারের WhatsApp-এ পাঠানোর জন্য জমা হয়েছে`);
   } catch (err) {
     console.error('WhatsApp memo send failed:', err);
@@ -3512,7 +3513,11 @@ async function waAutoSendDelivery(payload) {
   const phone = waNormalizePhone(shop);
   const text = waBuildDeliveryMessage(payload);
   if (erpConfig.waAutoEnabled === true && phone) {
-    try { await waGatewaySend(phone, text); return { sent: true }; }
+    try {
+      await waGatewaySend(phone, text, erpConfig, { name: payload.name, memo: payload.memoNo, total: payload.totalBill, advance: payload.advance,
+        due: payload.totalDueAmount, delivery_date: payload.deliveryDate, phone: payload.phone });
+      return { sent: true };
+    }
     catch (err) { console.error('WhatsApp delivery alert failed:', err); }
   }
   // গেটওয়ে বন্ধ/ব্যর্থ হলে কাস্টমারের WhatsApp থেকে দোকানে পাঠানোর লিংক
@@ -3542,6 +3547,7 @@ function waShowDeliveryResult(title, result) {
 function waIsOn() { return erpConfig.waAutoEnabled === true; }
 
 async function waSendFile(phoneRaw, file) {
+  if (nltWaGateway(erpConfig) === 'meta') throw new Error('Meta মোডে ছবি/ফাইল পাঠানো সমর্থিত নয়');
   const phone = waNormalizePhone(phoneRaw), cfg = erpConfig;
   let url, body;
   if (cfg.waGateway === 'ultramsg') {
@@ -3568,16 +3574,17 @@ async function waSendFile(phoneRaw, file) {
 }
 
 const waRecent = new Map(); // ভুল করে দু'বার চাপলে একই মেসেজ দু'বার যাবে না
-async function waDeliver(phoneRaw, text, files = []) {
+async function waDeliver(phoneRaw, text, files = [], ctx = null) {
   const phone = waNormalizePhone(phoneRaw);
   if (!phone) { waToast('❌ সঠিক মোবাইল নম্বর নেই, তাই মেসেজ যায়নি', false); return; }
   const key = `${phone}|${text}`;
   if (Date.now() - (waRecent.get(key) || 0) < 5000) return;
   waRecent.set(key, Date.now());
   try {
-    if (text) await waGatewaySend(phone, text);
-    for (const file of files) await waSendFile(phone, file);
-    waToast(`✅ ${phone} নম্বরে WhatsApp মেসেজ পাঠানোর জন্য জমা হয়েছে`);
+    const isMeta = nltWaGateway(erpConfig) === 'meta';
+    if (text) await waGatewaySend(phone, text, erpConfig, ctx);
+    if (!isMeta) for (const file of files) await waSendFile(phone, file);
+    waToast(`✅ ${phone} নম্বরে WhatsApp মেসেজ পাঠানোর জন্য জমা হয়েছে` + (isMeta && files.length ? ' (Meta মোডে ছবি যায় না)' : ''));
   } catch (err) {
     waRecent.delete(key);
     console.error('WhatsApp background send failed:', err);
@@ -3597,6 +3604,7 @@ const WA_FIELDS = { waGateway: 'wa-gateway', waApiUrl: 'wa-api-url', waInstanceI
 function waReadForm() {
   const out = {};
   Object.entries(WA_FIELDS).forEach(([key, id]) => { out[key] = (document.getElementById(id)?.value || '').trim(); });
+  out.waGateway = nltWaGateway(out);   // "meta" | "green-api" | "ultramsg"
   return out;
 }
 
@@ -3610,11 +3618,13 @@ function waRenderToggle() {
 }
 
 function waFillSettingsForm() {
-  const defaults = { waGateway: 'greenapi', waMemoTemplate: WA_DEFAULT_MEMO_TEMPLATE, waDeliveryTemplate: WA_DEFAULT_DELIVERY_TEMPLATE };
+  const defaults = { waMemoTemplate: WA_DEFAULT_MEMO_TEMPLATE, waDeliveryTemplate: WA_DEFAULT_DELIVERY_TEMPLATE };
   Object.entries(WA_FIELDS).forEach(([key, id]) => {
     const el = document.getElementById(id);
-    if (el) el.value = erpConfig[key] || defaults[key] || '';
+    if (!el) return;
+    el.value = key === 'waGateway' ? nltWaGateway(erpConfig) : (erpConfig[key] || defaults[key] || '');
   });
+  nltWaGatewayChanged();
   waRenderToggle();
 }
 
@@ -3648,6 +3658,7 @@ window.saveWhatsAppSettings = async function() {
 
 window.checkWhatsAppConnection = async function() {
   const box = document.getElementById('wa-status-box');
+  if (nltWaGateway(waReadForm()) === 'meta') { box.textContent = 'Meta Cloud API-তে আলাদা কানেকশন-চেক নেই। "টেস্ট মেসেজ পাঠান" বোতামে পরীক্ষা করুন।'; return; }
   box.textContent = 'পরীক্ষা হচ্ছে...';
   try {
     const res = await fetch(waGatewayUrl(waReadForm(), 'status'));
@@ -3661,6 +3672,7 @@ window.checkWhatsAppConnection = async function() {
 
 window.showWhatsAppQr = async function() {
   const cfg = waReadForm(), box = document.getElementById('wa-status-box');
+  if (cfg.waGateway === 'meta') { box.textContent = 'Meta Cloud API-তে QR স্ক্যান লাগে না।'; return; }
   if (!cfg.waInstanceId || !cfg.waApiToken) { box.textContent = 'আগে Instance ID ও Token দিন।'; return; }
   box.textContent = 'QR আনা হচ্ছে...';
   const img = document.createElement('img');
@@ -3686,8 +3698,8 @@ window.sendWhatsAppTest = async function() {
   if (!waIsOn()) { box.textContent = 'অটোমেশন বন্ধ আছে। টেস্ট করতে আগে চালু করুন।'; return; }
   box.textContent = 'টেস্ট পাঠানো হচ্ছে...';
   try {
-    await waGatewaySend(cfg.waShopNumber || erpConfig.shopPhone, `✅ টেস্ট মেসেজ — ${erpConfig.shopName}`, cfg);
-    box.textContent = '✅ দোকানের নম্বরে টেস্ট মেসেজ পাঠানো হয়েছে।';
+    await waGatewaySend(cfg.waShopNumber || erpConfig.shopPhone, `✅ টেস্ট মেসেজ — ${erpConfig.shopName}`, cfg, cfg.waGateway === 'meta' ? nltMetaSampleCtx() : null);
+    box.textContent = cfg.waGateway === 'meta' ? '✅ Meta (Cloud API) দিয়ে দোকানের নম্বরে টেস্ট মেসেজ পাঠানো হয়েছে।' : '✅ দোকানের নম্বরে টেস্ট মেসেজ পাঠানো হয়েছে।';
   } catch (err) {
     box.textContent = '❌ ' + err.message;
   }
@@ -4715,8 +4727,8 @@ try {
         `🔗 স্ট্যাটাস ও হোম ডেলিভারি লিংক: ${getCustomerStatusLink(order)}`;
     }
 
-    function openWhatsAppDirect(phoneRaw, text) {
-      if (waIsOn()) { waDeliver(phoneRaw, text); return; }
+    function openWhatsAppDirect(phoneRaw, text, ctx) {
+      if (waIsOn()) { waDeliver(phoneRaw, text, [], ctx || null); return; }
       const phone = waRecipient(phoneRaw);
       const url = phone
         ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
@@ -4850,7 +4862,7 @@ try {
         workStatus: "মাল রেডি হয়েছে (Ready)",
         delivered: false
       });
-      openWhatsAppDirect(o.custPhone, buildReadyMessageText({ ...o, workStatus: "মাল রেডি হয়েছে (Ready)" }));
+      openWhatsAppDirect(o.custPhone, buildReadyMessageText({ ...o, workStatus: "মাল রেডি হয়েছে (Ready)" }), nltMetaCtxFromOrder({ ...o, workStatus: "মাল রেডি হয়েছে (Ready)" }));
     };
 
     function updateDashboard() {
@@ -4957,7 +4969,7 @@ try {
     window.sendOrderMemoNow = function(id) {
       const o = savedOrders.find(x => x.id === id);
       if (!o) return;
-      if (waIsOn()) { waDeliver(o.custPhone, waBuildMemoMessage(o)); return; }
+      if (waIsOn()) { waDeliver(o.custPhone, waBuildMemoMessage(o), [], nltMetaCtxFromOrder(o)); return; }
       const text = buildDirectMemoText(o);
       if (!isKarigarMobileDevice()) return openWhatsAppDirect(o.custPhone, text);
       (async () => {
@@ -5108,7 +5120,7 @@ try {
         if (!waNormalizePhone(o.custPhone)) {
           waNote = '\n⚠️ কাস্টমারের মোবাইল নম্বর ঠিক নেই, তাই WhatsApp মেসেজ যায়নি।';
         } else {
-          openWhatsAppDirect(o.custPhone, nltBuildDeliveryConfirmText(o, fin, paidNow, newDue));
+          openWhatsAppDirect(o.custPhone, nltBuildDeliveryConfirmText(o, fin, paidNow, newDue), { name: o.custName, memo: o.memoNo, total: fin.total, advance: fin.adv, discount: fin.applied, final: fin.final, paid_now: paidNow, due: newDue, phone: o.custPhone });
           waNote = waIsOn() ? '\n📲 কাস্টমারকে WhatsApp কনফার্মেশন পাঠানো হয়েছে।' : '\n📲 WhatsApp খুলেছে — মেসেজটি "Send" চাপুন।';
         }
       } catch (err) {
@@ -5702,6 +5714,7 @@ function nltMetaFill() {
   set('meta-waba-id', c.metaWabaId);
   set('meta-template-name', c.metaTemplateName);
   set('meta-template-lang', c.metaTemplateLang);
+  set('meta-template-params', c.metaTemplateParams);
   set('meta-proxy-url', c.metaProxyUrl);
   let tok = '';
   try { tok = sessionStorage.getItem(NLT_META_TOKEN_KEY) || ''; } catch (_) {}
@@ -5718,7 +5731,7 @@ function nltMetaRead() {
   const v = id => (nltMetaEl(id)?.value || '').trim();
   return {
     phoneNumberId: v('meta-phone-number-id'), wabaId: v('meta-waba-id'), token: v('meta-access-token'),
-    templateName: v('meta-template-name'), lang: v('meta-template-lang'), proxyUrl: v('meta-proxy-url'), testTo: v('meta-test-to')
+    templateName: v('meta-template-name'), lang: v('meta-template-lang'), paramsRaw: v('meta-template-params'), proxyUrl: v('meta-proxy-url'), testTo: v('meta-test-to')
   };
 }
 function nltMetaValidate(f) {
@@ -5726,7 +5739,11 @@ function nltMetaValidate(f) {
   if (f.wabaId && !/^\d{6,25}$/.test(f.wabaId)) return 'Business Account ID শুধু সংখ্যা হতে হবে।';
   if (f.templateName && !/^[a-z0-9_]{1,200}$/.test(f.templateName)) return 'Template Name-এ শুধু ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও _ চলবে।';
   if (f.lang && !/^[a-z]{2,3}(_[A-Za-z]{2})?$/.test(f.lang)) return 'Language Code ঠিক নয় (যেমন: en_US বা bn)।';
-  if (f.proxyUrl && !/^https:\/\/[^\s]+$/i.test(f.proxyUrl)) return 'প্রক্সি URL অবশ্যই https:// দিয়ে শুরু হতে হবে।';
+  if (f.proxyUrl && !/^https:\/\/[^\s]+$/i.test(f.proxyUrl)) return 'প্রক্সি URL অবশ্যই https:// দিয়ে শুরু হতে হবে।';
+  const plan = nltMetaPlan(f.paramsRaw);
+  if (plan.length > 10) return 'টেমপ্লেট প্যারামিটার সর্বোচ্চ ১০টি।';
+  const bad = plan.find(t => !NLT_META_TOKENS.includes(t));
+  if (bad) return `অজানা প্যারামিটার "${bad}"। চলবে: ${NLT_META_TOKENS.join(', ')}`;
   return '';
 }
 async function nltMetaSave() {
@@ -5737,7 +5754,7 @@ async function nltMetaSave() {
     // টোকেন বাদে বাকি (গোপন নয় এমন) তথ্য শেয়ার্ড সেটিংসে সেভ হয়
     await waPersist({
       metaPhoneNumberId: f.phoneNumberId, metaWabaId: f.wabaId,
-      metaTemplateName: f.templateName, metaTemplateLang: f.lang, metaProxyUrl: f.proxyUrl
+      metaTemplateName: f.templateName, metaTemplateLang: f.lang, metaTemplateParams: f.paramsRaw, metaProxyUrl: f.proxyUrl
     });
     try {
       if (f.token) sessionStorage.setItem(NLT_META_TOKEN_KEY, f.token);
@@ -5755,40 +5772,15 @@ async function nltMetaTest() {
   const toRaw = f.testTo || (erpConfig && (erpConfig.waShopNumber || erpConfig.shopPhone)) || '';
   const to = typeof waNormalizePhone === 'function' ? waNormalizePhone(toRaw) : String(toRaw).replace(/\D/g, '');
   if (!to) return nltMetaStatus('❌ টেস্ট নম্বর দিন (বা Settings-এ দোকানের ফোন নম্বর সেভ করুন)।', false);
-  const template = f.templateName || 'hello_world', language = f.lang || 'en_US';
   if (!f.proxyUrl && !f.token) return nltMetaStatus('❌ Access Token দিন, অথবা ব্যাকএন্ড প্রক্সি URL দিন।', false);
-
+  // টেমপ্লেট নাম ফাঁকা থাকলে Meta-র নিজস্ব নমুনা টেমপ্লেট (কোনো প্যারামিটার ছাড়া) দিয়ে সংযোগ পরীক্ষা
+  const m = { phoneNumberId: f.phoneNumberId, wabaId: f.wabaId, templateName: f.templateName || 'hello_world', lang: f.lang || 'en_US', proxyUrl: f.proxyUrl, token: f.token };
+  const params = f.templateName ? nltMetaBuildParams(nltMetaPlan(f.paramsRaw), nltMetaSampleCtx(), 'টেস্ট') : [];
   nltMetaStatus('⏳ টেস্ট মেসেজ পাঠানো হচ্ছে...', null);
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
-    let res, data, ok;
-    if (f.proxyUrl) {
-      res = await fetch(f.proxyUrl, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-        body: JSON.stringify({ action: 'meta-test', to, phoneNumberId: f.phoneNumberId, wabaId: f.wabaId, templateName: template, language })
-      });
-      data = await res.json().catch(() => ({}));
-      ok = res.ok && data.ok !== false && !data.error;
-    } else {
-      res = await fetch(`https://graph.facebook.com/${NLT_META_GRAPH_VERSION}/${encodeURIComponent(f.phoneNumberId)}/messages`, {
-        method: 'POST', signal: ctrl.signal,
-        headers: { 'Authorization': 'Bearer ' + f.token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: template, language: { code: language } } })
-      });
-      data = await res.json().catch(() => ({}));
-      ok = res.ok && Array.isArray(data.messages) && data.messages.length > 0;
-    }
-    if (!ok) {
-      const em = (data && data.error && (data.error.message || (typeof data.error === 'string' ? data.error : ''))) || `গেটওয়ে ত্রুটি (${res.status})`;
-      throw new Error(String(em));
-    }
-    nltMetaStatus(`✅ টেস্ট মেসেজ পাঠানো হয়েছে (${template} → +${to})।`, true);
-  } catch (e) {
-    if (e && e.name === 'AbortError') nltMetaStatus('❌ সময় শেষ (২০ সেকেন্ড)। ইন্টারনেট/URL পরীক্ষা করুন।', false);
-    else if (e instanceof TypeError) nltMetaStatus('❌ সংযোগ হয়নি। ব্রাউজার থেকে সরাসরি Meta কল CORS-এ আটকে থাকতে পারে — ব্যাকএন্ড প্রক্সি URL ব্যবহার করুন।', false);
-    else nltMetaStatus('❌ ' + (e && e.message ? e.message : 'অজানা সমস্যা'), false);
-  } finally { clearTimeout(timer); }
+    await nltMetaPost(m, to, params, 'meta-test');
+    nltMetaStatus(`✅ টেস্ট মেসেজ পাঠানো হয়েছে (${m.templateName} → +${to})।`, true);
+  } catch (e) { nltMetaStatus('❌ ' + (e && e.message ? e.message : 'অজানা সমস্যা'), false); }
 }
 const nltPrevWaFillSettingsForm = waFillSettingsForm;
 waFillSettingsForm = function () { nltPrevWaFillSettingsForm(); nltMetaFill(); };
@@ -5995,7 +5987,7 @@ function nltUpdateSyncBar() {
 function nltCurrentBuild() {
   const sc = document.querySelector('script[src*="app.js"]');
   const m = sc && /[?&]v=([^&]+)/.exec(sc.getAttribute('src') || '');
-  return m ? 'v' + m[1] : 'v12';
+  return m ? 'v' + m[1] : 'v13';
 }
 
 // রিফ্রেশ: লোকাল অসেভড কিছু থাকলে আগে পাঠায়, তারপর সার্ভার থেকে সরাসরি টেনে আনে
@@ -6180,3 +6172,94 @@ function nltRoleDoc(m) {
     }
   } catch (_) {}
 })();
+
+/* ===== WhatsApp গেটওয়ে: green-api | ultramsg | meta — নির্বাচিত গেটওয়ে ধরে কঠোরভাবে আলাদা পথ (v13) ===== */
+function nltWaGateway(cfg) {
+  const g = String((cfg && cfg.waGateway) || '').toLowerCase().replace(/[^a-z]/g, '');
+  return g === 'meta' ? 'meta' : g === 'ultramsg' ? 'ultramsg' : 'green-api';   // পুরনো 'greenapi'ও green-api
+}
+
+// সেটিংস স্ক্রিনে Meta বাছলে Green-API/UltraMsg ঘর লুকায় ও নিষ্ক্রিয় হয় (ভ্যালু মুছে যায় না, ফেরত গেলে আবার পাওয়া যাবে)
+function nltWaGatewayChanged() {
+  const sel = document.getElementById('wa-gateway');
+  const meta = !!sel && sel.value === 'meta';
+  const box = document.getElementById('wa-legacy-fields');
+  if (box) { box.classList.toggle('hidden', meta); box.querySelectorAll('input').forEach(i => { i.disabled = meta; }); }
+  document.querySelectorAll('[data-wa-legacy-btn]').forEach(b => b.classList.toggle('hidden', meta));
+  const hint = document.getElementById('wa-meta-hint');
+  if (hint) hint.classList.toggle('hidden', !meta);
+}
+
+var NLT_META_TOKENS = ['name', 'memo', 'total', 'advance', 'due', 'delivery_date', 'status', 'phone', 'shop', 'link', 'discount', 'final', 'paid_now', 'text'];
+function nltMetaPlan(raw) { return String(raw || '').split(/[,\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean); }
+function nltMetaClean(v, max) {   // Meta প্যারামিটারে নতুন লাইন/ট্যাব/৪+ স্পেস চলে না, ফাঁকাও চলে না
+  const s = String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').replace(/ {3,}/g, ' ').trim();
+  return (s || '-').slice(0, max || 200);
+}
+function nltMetaBuildParams(plan, ctx, text) {
+  const c = ctx || {};
+  return plan.map(tok => {
+    if (tok === 'shop') return nltMetaClean(erpConfig.shopName);
+    if (tok === 'text') return nltMetaClean(text, 900);
+    return nltMetaClean(c[tok]);
+  });
+}
+function nltMetaCtxFromOrder(o) {
+  o = o || {};
+  let link = '';
+  try { link = typeof window.__getCustomerStatusLink === 'function' ? window.__getCustomerStatusLink(o) : ''; } catch (_) {}
+  return { name: o.custName, memo: o.memoNo, total: o.totalBill, advance: o.advance, due: o.dueAmount, delivery_date: o.deliveryDate,
+           status: o.workStatus, phone: o.custPhone, link };
+}
+function nltMetaSampleCtx() {
+  return { name: 'টেস্ট', memo: '0', total: 0, advance: 0, due: 0, delivery_date: '-', status: '-', phone: '-', link: '-', discount: 0, final: 0, paid_now: 0 };
+}
+// পাঠানোর সময় ব্যবহৃত সেভ-করা Meta সেটিংস (টোকেন শুধু এই ট্যাবের sessionStorage-এ)
+function nltMetaSettings(cfg) {
+  const c = { ...(typeof erpConfig === 'object' && erpConfig ? erpConfig : {}), ...(cfg || {}) };
+  let token = ''; try { token = sessionStorage.getItem(NLT_META_TOKEN_KEY) || ''; } catch (_) {}
+  return { phoneNumberId: String(c.metaPhoneNumberId || '').trim(), wabaId: String(c.metaWabaId || '').trim(),
+           templateName: String(c.metaTemplateName || '').trim(), lang: String(c.metaTemplateLang || '').trim(),
+           proxyUrl: String(c.metaProxyUrl || '').trim(), token, plan: nltMetaPlan(c.metaTemplateParams) };
+}
+function nltMetaMissing(m) {
+  if (!m.phoneNumberId) return 'Meta: Phone Number ID সেট করা নেই (সেটিংস → Meta WhatsApp Cloud API)';
+  if (!m.templateName) return 'Meta: Template Name সেট করা নেই (সেটিংস → Meta WhatsApp Cloud API)';
+  if (!m.lang) return 'Meta: Template Language Code সেট করা নেই (সেটিংস → Meta WhatsApp Cloud API)';
+  if (!m.proxyUrl && !m.token) return 'Meta: Access Token (এই ট্যাবের জন্য) অথবা ব্যাকএন্ড প্রক্সি URL দিয়ে Meta সেটিংস সেভ করুন';
+  return '';
+}
+async function nltMetaPost(m, to, params, action) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    let res, data, ok;
+    if (m.proxyUrl) {   // প্রক্সি: অ্যাপ টোকেন পাঠায় না
+      res = await fetch(m.proxyUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
+        body: JSON.stringify({ action, to, phoneNumberId: m.phoneNumberId, wabaId: m.wabaId, templateName: m.templateName, language: m.lang, bodyParams: params }) });
+      data = await res.json().catch(() => ({}));
+      ok = res.ok && data.ok !== false && !data.error;
+    } else {
+      const template = { name: m.templateName, language: { code: m.lang } };
+      if (params.length) template.components = [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: t })) }];
+      res = await fetch(`https://graph.facebook.com/${NLT_META_GRAPH_VERSION}/${encodeURIComponent(m.phoneNumberId)}/messages`, {
+        method: 'POST', signal: ctrl.signal, headers: { 'Authorization': 'Bearer ' + m.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template }) });
+      data = await res.json().catch(() => ({}));
+      ok = res.ok && Array.isArray(data.messages) && data.messages.length > 0;
+    }
+    if (!ok) throw new Error(String((data && data.error && (data.error.message || (typeof data.error === 'string' ? data.error : ''))) || `Meta/প্রক্সি ত্রুটি (${res.status})`));
+    return data;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('সময় শেষ (২০ সেকেন্ড)। ইন্টারনেট/URL পরীক্ষা করুন।');
+    if (e instanceof TypeError) throw new Error('সংযোগ হয়নি। ব্রাউজার থেকে সরাসরি Meta কল CORS-এ আটকে থাকতে পারে — ব্যাকএন্ড প্রক্সি URL ব্যবহার করুন।');
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+// Meta মোডে সব ব্যাকগ্রাউন্ড মেসেজ এই পথে (Instance ID/Token-এর কোনো পরীক্ষা নয়)
+async function nltMetaSend(phone, text, cfg, ctx) {
+  const m = nltMetaSettings(cfg);
+  const miss = nltMetaMissing(m);
+  if (miss) throw new Error(miss);
+  return nltMetaPost(m, phone, nltMetaBuildParams(m.plan, ctx, text), 'meta-send');
+}
