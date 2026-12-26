@@ -78,6 +78,17 @@
         <textarea id="edit-pm-meas" rows="2" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
       </div>
 
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">বিশেষ নির্দেশনা</label>
+          <textarea id="edit-pm-notes" rows="2" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">ডিজাইন নং</label>
+          <input type="text" id="edit-pm-design" class="w-full border rounded-lg px-3 py-2 text-sm">
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 rounded-xl bg-slate-50 border">
         <div class="space-y-2">
           <label class="block text-xs font-bold text-indigo-900">স্যাম্পল ফটো এডিট / বদলান</label>
@@ -267,6 +278,8 @@
           <button type="button" id="header-hd-notif-btn" onclick="switchTab('home-delivery')" class="hidden bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-md text-xs animate-pulse">
             🔔 নতুন হোম ডেলিভারি রিকোয়েস্ট (<span id="header-hd-count">0</span>)
           </button>
+          <button type="button" id="nlt-refresh-btn" onclick="nltGlobalRefresh()" title="লগআউট ছাড়াই সার্ভার থেকে সর্বশেষ তথ্য আনুন" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold px-2.5 py-1 rounded-md text-xs">🔄 Refresh</button>
+          <button type="button" id="nlt-hard-refresh-btn" onclick="nltGlobalHardRefresh()" title="ক্যাশ ও সার্ভিস ওয়ার্কার মুছে নতুন করে লোড" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-2.5 py-1 rounded-md text-xs">⚡ Hard Refresh</button>
           <span id="live-clock" class="hidden sm:inline-block text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md"></span>
           <div class="bg-indigo-100 text-indigo-800 font-bold px-2.5 py-1 rounded-md text-xs nlt-user-label">লালটু বৈরাগ্য (রাকেশ)</div>
           <button type="button" onclick="ownerLogout()" class="bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-2.5 py-1 rounded-md text-xs">
@@ -1297,7 +1310,7 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 
 </body>
 </html>

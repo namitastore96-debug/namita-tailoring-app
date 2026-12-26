@@ -1394,7 +1394,7 @@
           phone: order.custPhone || order.customerPhone || '',
           address: order.custAddress || order.customerAddress || '',
           tailor: item.tailor || 'কারিগর',
-          measText: measurementsText || item.extraNotes || 'মাপ উল্লেখ করা হয়নি',
+          measText: item.measTextOverride || measurementsText || item.extraNotes || 'মাপ উল্লেখ করা হয়নি',
           measurementCategories: categories || {},
           samplePhoto,
           catalogPhotos,
@@ -1402,6 +1402,7 @@
           photo: samplePhoto,
           extraNotes: item.extraNotes || '',
           designNo: item.designNo || '',
+          updatedAtMs: Number(order.updatedAtMs) || 0,
           emergency: order.emergency === true,
           emergencyType: emgLabel(order),
           deliveryDate: order.deliveryDate || '',
@@ -2366,6 +2367,7 @@
         photo: currentPmPhotosBase64[0] || ''
       });
       savePmSafe();
+      try { nltPmPush(photoMeasurements[0]); } catch (e) { nltFail('স্যাম্পল মাপ সেভ', e); }
       document.getElementById('pm-name').value = '';
       document.getElementById('pm-phone').value = '';
       document.getElementById('pm-address').value = '';
@@ -2380,6 +2382,11 @@
     function editPhotoMeasurement(id) {
       const item = photoMeasurements.find(x => x.id === id);
       if (!item) return;
+      if (item.orderId && typeof nltOpenOrderEdit === 'function' && (window.__erpSavedOrders || []).some(o => o.id === item.orderId)) {
+        return nltOpenOrderEdit(item.orderId, (Number(item.itemIndex) || 1) - 1);
+      }
+      document.getElementById('edit-pm-notes').value = item.extraNotes || '';
+      document.getElementById('edit-pm-design').value = item.designNo || '';
       document.getElementById('edit-pm-id').value = item.id;
       document.getElementById('edit-pm-name').value = item.name || '';
       document.getElementById('edit-pm-phone').value = item.phone || '';
@@ -2450,17 +2457,22 @@
         tailor: document.getElementById('edit-pm-tailor').value.trim() || photoMeasurements[idx].tailor,
         measText: document.getElementById('edit-pm-meas').value.trim() || photoMeasurements[idx].measText,
         photos: combinedPhotos.slice(0, 4),
-        photo: combinedPhotos[0] || ''
+        photo: combinedPhotos[0] || '',
+        extraNotes: document.getElementById('edit-pm-notes').value.trim(),
+        designNo: document.getElementById('edit-pm-design').value.trim()
       };
       savePmSafe();
+      try { nltPmPush(photoMeasurements[idx]); } catch (e) { nltFail('স্যাম্পল মাপ আপডেট', e); }
       closePmEditModal();
       renderPhotoMeasurements();
     }
 
     function deletePhotoMeasurement(id) {
       if (!confirm('এই রেকর্ডটি ডিলিট করতে চান?')) return;
+      const __gone = photoMeasurements.find(x => x.id === id);
       photoMeasurements = photoMeasurements.filter(x => x.id !== id);
       savePmSafe();
+      if (__gone && !__gone.orderId) { try { nltPmRemove(id); } catch (e) { nltFail('স্যাম্পল মাপ মোছা', e); } }
       renderPhotoMeasurements();
     }
 
@@ -3965,9 +3977,27 @@ try {
     const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
     const { getAuth, RecaptchaVerifier, signInWithPhoneNumber, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, reauthenticateWithCredential, EmailAuthProvider } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
     const {
-      getFirestore, collection, onSnapshot, getDocFromServer, getDoc, deleteField,
+      getFirestore, collection, onSnapshot: rawOnSnapshot, getDocFromServer, getDoc, deleteField,
       doc, setDoc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, runTransaction
     } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+
+    // Refresh বোতামের জন্য: সব লাইভ লিসেনার মনে রাখি, দরকারে বন্ধ করে সার্ভার থেকে আবার চালু করি
+    const __nltSnapReg = [];
+    const onSnapshot = (...args) => {
+      const entry = { args, un: null, dead: false };
+      entry.un = rawOnSnapshot(...args);
+      __nltSnapReg.push(entry);
+      return () => { entry.dead = true; try { entry.un && entry.un(); } catch (_) {} };
+    };
+    window.__nltRestartListeners = () => {
+      let n = 0;
+      __nltSnapReg.forEach(e => {
+        if (e.dead) return;
+        try { e.un && e.un(); } catch (_) {}
+        try { e.un = rawOnSnapshot(...e.args); n++; } catch (err) { console.error('listener restart failed', err); }
+      });
+      return n;
+    };
 
     const firebaseConfig = {
       apiKey: "AIzaSyAvEWjBVXpqQNwB3w2yCPbkyeu5Lk4SjWg",
@@ -3995,6 +4025,19 @@ try {
       }, errCb)
     };
     window.dispatchEvent(new Event('nlt-ledger-cloud-ready'));
+    // ম্যানুয়াল স্যাম্পল মাপ ক্লাউডে (erp_photo_measurements) + সেভ করা অর্ডার আপডেট
+    const pmCloudCol = collection(db, 'erp_photo_measurements');
+    window.__nltPmCloud = {
+      push: (rec) => setDoc(doc(db, 'erp_photo_measurements', rec.id), {
+        ...JSON.parse(JSON.stringify(rec)), deleted: false, updatedAtMs: Date.now(), updatedAt: serverTimestamp()
+      }),
+      remove: (id) => setDoc(doc(db, 'erp_photo_measurements', id), { id, deleted: true, updatedAtMs: Date.now(), updatedAt: serverTimestamp() }),
+      listen: (cb, errCb) => onSnapshot(pmCloudCol, (snap) => {
+        cb(snap.docs.map(d => ({ ...d.data(), id: d.id })), { pending: snap.metadata.hasPendingWrites, fromCache: snap.metadata.fromCache });
+      }, errCb)
+    };
+    window.__nltUpdateOrder = (orderId, patch) => updateDoc(doc(db, 'erp_orders', orderId), { ...patch, updatedAt: serverTimestamp(), updatedAtMs: Date.now() });
+    window.dispatchEvent(new Event('nlt-pm-cloud-ready'));
     const auth = getAuth(app);
     let adminResetConfirmation = null;
     let adminResetRecaptcha = null;
@@ -4663,6 +4706,7 @@ try {
     }, (err) => {
       window.__erpOrdersLoading = false;
       console.error(err);
+      try { if (typeof nltFail === 'function') nltFail('অর্ডার তালিকা লোড', err); } catch (_) {}
       const badge = document.getElementById("firebase-status-badge");
       if (badge) {
         badge.className = "mt-3 inline-block bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full font-semibold";
@@ -4994,7 +5038,11 @@ try {
     };
     window.__sendOrderMemoNow = sendOrderMemoNow;
 
-    window.editOrderCustomer = async function(id) {
+    window.editOrderCustomer = function(id) {
+      if (typeof nltOpenOrderEdit === 'function') return nltOpenOrderEdit(id);
+      return window.__legacyEditOrderCustomer(id);
+    };
+    window.__legacyEditOrderCustomer = async function(id) {
       const o = savedOrders.find(x => x.id === id);
       if (!o) return;
       const newName = prompt("কাস্টমারের নাম:", o.custName);
@@ -5987,7 +6035,7 @@ function nltUpdateSyncBar() {
 function nltCurrentBuild() {
   const sc = document.querySelector('script[src*="app.js"]');
   const m = sc && /[?&]v=([^&]+)/.exec(sc.getAttribute('src') || '');
-  return m ? 'v' + m[1] : 'v14';
+  return m ? 'v' + m[1] : 'v15';
 }
 
 // রিফ্রেশ: লোকাল অসেভড কিছু থাকলে আগে পাঠায়, তারপর সার্ভার থেকে সরাসরি টেনে আনে
@@ -6020,7 +6068,14 @@ async function nltCheckNewVersion() {
 async function nltHardReload() {
   try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (_) {}
   try { if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (_) {}
-  location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+  // সার্ভার থেকে সরাসরি নতুন index.html ও app.js নামিয়ে HTTP ক্যাশ ঠেলে দিই, তারপর ?v=timestamp দিয়ে লোড
+  try {
+    const sc = document.querySelector('script[src*="app.js"]');
+    await Promise.all([fetch(location.pathname, { cache: 'reload' }), sc ? fetch(sc.src, { cache: 'reload' }) : Promise.resolve()]);
+  } catch (_) {}
+  const u = new URL(location.href);
+  u.searchParams.delete('r'); u.searchParams.set('v', String(Date.now()));
+  location.replace(u.toString());
 }
 
 function nltStartLedgerSync() {
@@ -6288,4 +6343,288 @@ function nltMetaClearToken() {
   const i = nltMetaEl('meta-access-token'); if (i) i.value = '';
   const c = nltMetaEl('meta-remember-token'); if (c) c.checked = false;
   nltMetaStatus('🧹 টোকেন এই ট্যাব ও এই ডিভাইস থেকে মুছে ফেলা হয়েছে।', true);
+}
+
+// ===================== v15: Refresh / Hard Refresh, অর্ডার এডিট, মাপ ক্লাউড সিঙ্ক, এরর দৃশ্যমানতা =====================
+var nltPm = { dirty: {}, seeded: false, lastErrAt: 0, state: 'loading' };
+
+function nltToast(msg, ok = true, ms = 6000) {
+  try {
+    const el = document.createElement('div');
+    el.setAttribute('role', ok ? 'status' : 'alert');
+    el.className = `fixed left-3 right-3 bottom-20 md:left-auto md:right-4 md:max-w-md z-[10000] px-4 py-3 rounded-xl text-sm font-bold text-white shadow-lg cursor-pointer ${ok ? 'bg-emerald-700' : 'bg-rose-700'}`;
+    el.textContent = msg;
+    el.onclick = () => el.remove();
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), ms);
+  } catch (_) { try { alert(msg); } catch (__) {} }
+}
+function nltReason(err) {
+  const c = String((err && err.code) || ''), m = String((err && err.message) || err || '');
+  const all = c + ' ' + m;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'ইন্টারনেট সংযোগ নেই';
+  if (/permission-denied|insufficient permissions/i.test(all)) return 'অনুমতি নেই (লগইন বা Firestore Rules পরীক্ষা করুন)';
+  if (/unauthenticated/i.test(all)) return 'লগইনের মেয়াদ শেষ, আবার লগইন করুন';
+  if (/unavailable|network|offline|failed to fetch/i.test(all)) return 'সার্ভারে পৌঁছানো যায়নি (নেটওয়ার্ক সমস্যা)';
+  if (/exceed|too large|invalid-argument|resource-exhausted|1048576|size/i.test(all)) return 'ডেটা বা ছবি বেশি বড় (ছবি ছোট করে বা কমিয়ে আবার দিন)';
+  if (/not-found/i.test(all)) return 'রেকর্ড সার্ভারে পাওয়া যায়নি';
+  return m || c || 'অজানা ত্রুটি';
+}
+function nltFail(ctx, err) {
+  console.error(ctx, err);
+  const msg = `❌ ${ctx} হয়নি: ${nltReason(err)}`;
+  nltToast(msg, false, 9000);
+  return msg;
+}
+
+// ---------- হেডার: Refresh / Hard Refresh ----------
+var nltRefreshBusy = false;
+async function nltGlobalRefresh() {
+  if (nltRefreshBusy) return;
+  nltRefreshBusy = true;
+  const btn = document.getElementById('nlt-refresh-btn');
+  const old = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Refresh…'; }
+  const problems = [];
+  try {
+    if (navigator.onLine === false) throw new Error('ইন্টারনেট সংযোগ নেই');
+    // ১) সব লাইভ লিসেনার বন্ধ করে সার্ভার থেকে নতুন করে চালু (অর্ডার, ড্যাশবোর্ড, মাপ, খাতা ইত্যাদি নিজে রি-রেন্ডার হয়)
+    let n = 0;
+    try { n = window.__nltRestartListeners ? window.__nltRestartListeners() : 0; }
+    catch (e) { problems.push('লিসেনার: ' + nltReason(e)); }
+    if (!window.__nltRestartListeners) problems.push('ক্লাউড সংযোগ এখনো তৈরি হয়নি');
+    // ২) কারিগর/সাপ্লায়ার খাতা সার্ভার থেকে সরাসরি
+    try {
+      const cloud = window.__nltLedgerCloud;
+      if (cloud) {
+        for (const kind of ['karigar', 'supplier']) {
+          const s = nltLedgerSync[kind];
+          if (s.dirty && s.firstApplied) await nltPushNow(kind);
+          nltApplyRemoteLedger(kind, await cloud.pull(kind));
+        }
+      }
+    } catch (e) { problems.push('খাতা: ' + nltReason(e)); }
+    // ৩) বর্তমান ট্যাব আবার আঁকা (লোকাল ক্যাশ নয়, লাইভ ডেটা থেকে)
+    await new Promise(r => setTimeout(r, 700));
+    try { renderPhotoMeasurements(); } catch (_) {}
+    try { recalculateAllReports(); } catch (_) {}
+    try { if (typeof renderDateWiseHistory === 'function') renderDateWiseHistory(); } catch (_) {}
+    try { if (typeof renderCustomerDirectoryManager === 'function') renderCustomerDirectoryManager(); } catch (_) {}
+    try { if (typeof renderOrdersList === 'function' && window.renderOrdersList) window.renderOrdersList(); } catch (_) {}
+    try { switchTab(activeTabId, false); } catch (_) {}
+    try { nltUpdateSyncBar(); } catch (_) {}
+    if (problems.length) nltToast('⚠️ Refresh আংশিক হয়েছে — ' + problems.join(' | '), false, 9000);
+    else nltToast('✅ Refresh হয়েছে — সার্ভারের সর্বশেষ তথ্য দেখানো হচ্ছে (লগইন আছে)');
+  } catch (e) { nltFail('Refresh', e); }
+  finally { nltRefreshBusy = false; if (btn) { btn.disabled = false; btn.innerHTML = old; } }
+}
+async function nltGlobalHardRefresh() {
+  if (!confirm('Hard Refresh: ব্রাউজারের ক্যাশ ও সার্ভিস ওয়ার্কার মুছে পেজ নতুন করে লোড হবে।\nলগইন থাকবে। এগিয়ে যাবেন?')) return;
+  const btn = document.getElementById('nlt-hard-refresh-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ …'; }
+  try {
+    // সেভ হয়নি এমন খাতার তথ্য আগে ক্লাউডে পাঠাই
+    for (const kind of ['karigar', 'supplier']) {
+      const s = nltLedgerSync[kind];
+      if (s && s.dirty && s.firstApplied) { try { await nltPushNow(kind); } catch (_) {} }
+    }
+    await nltHardReload();
+  } catch (e) { nltFail('Hard Refresh', e); if (btn) { btn.disabled = false; btn.textContent = '⚡ Hard Refresh'; } }
+}
+
+// ---------- স্যাম্পল মাপ (ম্যানুয়াল রেকর্ড) ক্লাউড সিঙ্ক: erp_photo_measurements ----------
+async function nltPmPrepare(rec) {
+  const copy = JSON.parse(JSON.stringify(rec));
+  const squeeze = async (dim, q) => {
+    const one = async (x) => (typeof x === 'string' && x.startsWith('data:image/')) ? await compressDataUrlAsync(x, dim, q) : x;
+    if (Array.isArray(copy.photos)) { const out = []; for (const p of copy.photos) out.push(await one(p)); copy.photos = out; }
+    if (Array.isArray(copy.catalogPhotos)) { const out = []; for (const p of copy.catalogPhotos) out.push(await one(p)); copy.catalogPhotos = out; }
+    if (copy.samplePhoto) copy.samplePhoto = await one(copy.samplePhoto);
+    copy.photo = (copy.photos && copy.photos[0]) || copy.samplePhoto || '';
+  };
+  for (const [d, q] of [[800, 0.65], [560, 0.55], [400, 0.45]]) {
+    await squeeze(d, q);
+    if (JSON.stringify(copy).length < 900000) return copy;
+  }
+  throw new Error('ছবিগুলো বেশি বড় (১ MB সীমা) — কিছু ছবি কমান');
+}
+async function nltPmPush(rec) {
+  if (!rec || rec.orderId) return;            // অর্ডার থেকে তৈরি রেকর্ডের আসল ঠিকানা অর্ডার নিজেই
+  nltPm.dirty[rec.id] = true;
+  const cloud = window.__nltPmCloud;
+  if (!cloud) { nltToast('⚠️ ক্লাউড সংযোগ এখনো নেই — এই মাপ আপাতত শুধু এই ডিভাইসে আছে', false, 8000); return; }
+  try {
+    const p = await nltPmPrepare(rec);
+    await cloud.push(p);
+    delete nltPm.dirty[rec.id];
+  } catch (e) { nltFail('স্যাম্পল মাপ ক্লাউডে সেভ', e); }
+}
+async function nltPmRemove(id) {
+  nltPm.dirty[id] = true;
+  const cloud = window.__nltPmCloud;
+  if (!cloud) { nltToast('⚠️ ক্লাউড সংযোগ নেই — অন্য ডিভাইস থেকে এটি মুছবে না', false, 8000); return; }
+  try { await cloud.remove(id); delete nltPm.dirty[id]; }
+  catch (e) { nltFail('স্যাম্পল মাপ মোছা (ক্লাউডে)', e); }
+}
+function nltApplyRemotePm(list, info) {
+  const remoteIds = new Set();
+  let changed = false;
+  (Array.isArray(list) ? list : []).forEach(r => {
+    if (!r || !r.id) return;
+    remoteIds.add(r.id);
+    if (r.orderId || nltPm.dirty[r.id]) return;
+    const i = photoMeasurements.findIndex(x => x.id === r.id);
+    if (r.deleted) { if (i >= 0) { photoMeasurements.splice(i, 1); changed = true; } return; }
+    const rec = { ...r }; delete rec.deleted;
+    if (i < 0) { photoMeasurements.unshift(rec); changed = true; }
+    else if ((photoMeasurements[i].updatedAtMs || 0) !== (rec.updatedAtMs || 0)) { photoMeasurements[i] = rec; changed = true; }
+  });
+  nltPm.state = 'ok';
+  // প্রথম সত্যিকারের সার্ভার-উত্তরের পর: শুধু এই ডিভাইসে থাকা ম্যানুয়াল রেকর্ড ক্লাউডে তুলি
+  if (!nltPm.seeded && info && !info.fromCache) {
+    nltPm.seeded = true;
+    photoMeasurements.filter(x => x && !x.orderId && !remoteIds.has(x.id)).forEach(x => { nltPmPush(x); });
+  }
+  if (changed) { try { savePmSafe(); } catch (_) {} try { renderPhotoMeasurements(); } catch (_) {} }
+}
+function nltStartPmSync() {
+  const cloud = window.__nltPmCloud;
+  if (!cloud || nltPm.started) return;
+  nltPm.started = true;
+  cloud.listen((list, info) => {
+    if (info && info.pending) return;
+    nltApplyRemotePm(list, info);
+  }, (err) => {
+    nltPm.state = 'error';
+    if (Date.now() - nltPm.lastErrAt > 60000) { nltPm.lastErrAt = Date.now(); nltFail('স্যাম্পল মাপ সিঙ্ক', err); }
+  });
+}
+if (window.__nltPmCloud) nltStartPmSync();
+else window.addEventListener('nlt-pm-cloud-ready', nltStartPmSync, { once: true });
+
+// ---------- সেভ করা অর্ডার এডিট: বিশেষ নির্দেশনা, ডিজাইন, স্যাম্পল মাপ, স্যাম্পল ছবি, ক্যাটলগ ছবি ----------
+var nltOE = null;
+function nltEsc(s) { return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+function nltOpenOrderEdit(orderId, focusIdx) {
+  const o = (window.__erpSavedOrders || []).find(x => x.id === orderId);
+  if (!o) { nltToast('❌ অর্ডারটি পাওয়া যায়নি — উপরের Refresh চেপে আবার চেষ্টা করুন', false); return; }
+  const items = JSON.parse(JSON.stringify(Array.isArray(o.items) ? o.items : []));
+  const orig = items.map((it, i) => {
+    const pm = photoMeasurements.find(x => x.id === `pm_${orderId}_${i}`);
+    return it.measTextOverride || (pm && pm.measText) || '';
+  });
+  nltOE = { orderId, items, orig, busy: false };
+  const old = document.getElementById('nlt-oe-modal'); if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'nlt-oe-modal';
+  box.className = 'fixed inset-0 bg-black/70 z-40 flex items-center justify-center p-3';
+  const cards = items.map((it, i) => `
+    <section class="border rounded-xl p-3 bg-slate-50 space-y-2" id="nlt-oe-item-${i}">
+      <h5 class="font-bold text-sm text-indigo-950">আইটেম ${i + 1} — ${nltEsc(it.garment || it.name || 'পোশাক')}</h5>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">ডিজাইন নং</label>
+          <input type="text" id="nlt-oe-design-${i}" value="${nltEsc(it.designNo || '')}" class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">বিশেষ নির্দেশনা</label>
+          <textarea id="nlt-oe-notes-${i}" rows="2" class="w-full border rounded-lg px-3 py-2 text-sm">${nltEsc(it.extraNotes || '')}</textarea></div>
+      </div>
+      <div><label class="block text-xs font-bold text-slate-600 mb-1">স্যাম্পল মাপ (লেখা)</label>
+        <textarea id="nlt-oe-meas-${i}" rows="2" class="w-full border rounded-lg px-3 py-2 text-sm">${nltEsc(orig[i])}</textarea></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="space-y-1"><label class="block text-xs font-bold text-indigo-900">স্যাম্পল ছবি (বদলান/নতুন)</label>
+          <input type="file" accept="image/*" onchange="nltOEPhoto(${i},'sample',event)" class="text-xs w-full"></div>
+        <div class="space-y-1"><label class="block text-xs font-bold text-purple-900">নতুন ক্যাটলগ ছবি (সর্বোচ্চ ৩টি)</label>
+          <input type="file" accept="image/*" multiple onchange="nltOEPhoto(${i},'catalog',event)" class="text-xs w-full"></div>
+      </div>
+      <div id="nlt-oe-prev-${i}" class="flex flex-wrap gap-2 items-center"></div>
+    </section>`).join('');
+  box.innerHTML = `
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h4 class="font-bold text-base text-indigo-950">✏️ অর্ডার এডিট — মেমো #${nltEsc(o.memoNo || '')}</h4>
+        <button type="button" onclick="nltOEClose()" class="text-xs bg-slate-200 hover:bg-slate-300 px-3 py-1 rounded-lg font-bold">বন্ধ</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">কাস্টমারের নাম</label><input type="text" id="nlt-oe-name" value="${nltEsc(o.custName || '')}" class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">ঠিকানা</label><input type="text" id="nlt-oe-addr" value="${nltEsc(o.custAddress || '')}" class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">ডেলিভারি তারিখ</label><input type="text" id="nlt-oe-date" value="${nltEsc(o.deliveryDate || '')}" class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+      </div>
+      ${cards || '<p class="text-sm text-slate-500">এই অর্ডারে কোনো আইটেম নেই।</p>'}
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="nltOEClose()" class="bg-slate-200 text-slate-800 px-4 py-2 rounded-lg text-xs font-bold">বাতিল</button>
+        <button type="button" id="nlt-oe-save" onclick="nltOESave()" class="bg-indigo-700 hover:bg-indigo-800 text-white px-5 py-2 rounded-lg text-xs font-bold">💾 সেভ করুন</button>
+      </div>
+    </div>`;
+  document.body.appendChild(box);
+  items.forEach((_, i) => nltOERenderPrev(i));
+  if (typeof focusIdx === 'number') { const el = document.getElementById('nlt-oe-item-' + focusIdx); if (el && el.scrollIntoView) el.scrollIntoView(); }
+}
+function nltOEClose() { const m = document.getElementById('nlt-oe-modal'); if (m) m.remove(); nltOE = null; }
+function nltOERenderPrev(i) {
+  const box = document.getElementById('nlt-oe-prev-' + i), it = nltOE && nltOE.items[i];
+  if (!box || !it) return;
+  const sample = it.samplePhoto || it.sampleImage || '';
+  const cats = Array.isArray(it.catalogPhotos) ? it.catalogPhotos : (Array.isArray(it.catalogImages) ? it.catalogImages : []);
+  box.innerHTML =
+    (sample ? `<div class="relative"><img src="${sample}" class="h-14 w-14 object-cover rounded-lg border" alt="স্যাম্পল"><button type="button" onclick="nltOEDel(${i},'sample',0)" class="absolute -top-1.5 -right-1.5 bg-rose-600 text-white rounded-full w-4 h-4 text-[10px] leading-none">✕</button><span class="block text-[9px] text-slate-500">স্যাম্পল</span></div>` : '<span class="text-xs text-slate-400">স্যাম্পল ছবি নেই</span>') +
+    cats.map((src, k) => `<div class="relative"><img src="${src}" class="h-14 w-14 object-cover rounded-lg border" alt="ক্যাটলগ"><button type="button" onclick="nltOEDel(${i},'catalog',${k})" class="absolute -top-1.5 -right-1.5 bg-rose-600 text-white rounded-full w-4 h-4 text-[10px] leading-none">✕</button><span class="block text-[9px] text-slate-500">ক্যাটলগ ${k + 1}</span></div>`).join('');
+}
+function nltOEDel(i, kind, k) {
+  const it = nltOE && nltOE.items[i]; if (!it) return;
+  if (kind === 'sample') { it.samplePhoto = ''; it.sampleImage = ''; it.photo = ''; }
+  else { const a = (Array.isArray(it.catalogPhotos) ? it.catalogPhotos : (Array.isArray(it.catalogImages) ? it.catalogImages : [])).slice(); a.splice(k, 1); it.catalogPhotos = a; delete it.catalogImages; }
+  nltOERenderPrev(i);
+}
+async function nltOEPhoto(i, kind, ev) {
+  const files = Array.from((ev.target && ev.target.files) || []);
+  try { ev.target.value = ''; } catch (_) {}
+  if (!files.length || !nltOE) return;
+  try {
+    const imgs = [];
+    for (const f of files) {
+      if (!/^image\//.test(f.type || '')) throw new Error('শুধু ছবি (JPG/PNG) দেওয়া যাবে: ' + (f.name || ''));
+      imgs.push(await compressDataUrlAsync(await readFileAsDataURL(f), 900, 0.7));
+    }
+    const it = nltOE.items[i];
+    if (kind === 'sample') { it.samplePhoto = imgs[0]; it.sampleImage = ''; it.photo = ''; }
+    else {
+      const cur = Array.isArray(it.catalogPhotos) ? it.catalogPhotos : (Array.isArray(it.catalogImages) ? it.catalogImages : []);
+      it.catalogPhotos = [...cur, ...imgs].slice(-3); delete it.catalogImages;
+    }
+    nltOERenderPrev(i);
+  } catch (e) { nltFail('ছবি আপলোড', e); }
+}
+async function nltOESave() {
+  const S = nltOE; if (!S || S.busy) return;
+  const g = id => document.getElementById(id);
+  const btn = g('nlt-oe-save');
+  S.busy = true; if (btn) { btn.disabled = true; btn.textContent = '⏳ সেভ হচ্ছে…'; }
+  try {
+    if (!window.__nltUpdateOrder) throw new Error('ক্লাউড সংযোগ এখনো তৈরি হয়নি, কিছুক্ষণ পরে আবার চেষ্টা করুন');
+    const o = (window.__erpSavedOrders || []).find(x => x.id === S.orderId) || {};
+    let items = S.items.map((it, i) => {
+      const out = { ...it, extraNotes: g('nlt-oe-notes-' + i).value.trim(), designNo: g('nlt-oe-design-' + i).value.trim() };
+      const m = g('nlt-oe-meas-' + i).value.trim();
+      if (m !== S.orig[i]) { if (m) out.measTextOverride = m; else delete out.measTextOverride; }
+      return out;
+    });
+    items = await window.__optimizeOrderItemsForFirestore(items);
+    const json = JSON.stringify(items);
+    if (new TextEncoder().encode(json).length > 950000) throw new Error('ছবিগুলো বেশি বড় (১ MB সীমা) — কিছু ছবি কমান');
+    const patch = {
+      custName: g('nlt-oe-name').value.trim() || o.custName || '',
+      custAddress: g('nlt-oe-addr').value.trim(),
+      deliveryDate: g('nlt-oe-date').value.trim() || o.deliveryDate || '',
+      _itemsJson: json,
+      specialInstructions: items.map(it => it.extraNotes).filter(Boolean).join(' | '),
+      // হালকা সারাংশ (ছবি নয়): রিপোর্ট/অন্য ডিভাইস দ্রুত পড়তে পারে
+      catalogSnapshot: items.map((it, i) => ({ itemIndex: i + 1, garment: it.garment || it.name || '', designNo: it.designNo || '', catalogPhotoCount: (it.catalogPhotos || []).length })),
+      sampleMeasurements: items.map((it, i) => ({ itemIndex: i + 1, garment: it.garment || it.name || '', measText: it.measTextOverride || S.orig[i] || '', hasSamplePhoto: !!(it.samplePhoto || it.sampleImage) }))
+    };
+    await window.__nltUpdateOrder(S.orderId, patch);
+    nltToast('✅ অর্ডার আপডেট হয়েছে — মোবাইল ও কম্পিউটার (রিপোর্টসহ) সব জায়গায় নতুন তথ্য আসবে');
+    nltOEClose();
+  } catch (e) {
+    nltFail('অর্ডার আপডেট সেভ', e);
+    S.busy = false; if (btn) { btn.disabled = false; btn.textContent = '💾 সেভ করুন'; }
+  }
 }
